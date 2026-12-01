@@ -21,7 +21,7 @@ export class Collector {
   status = { running: false, lastError: null as string | null, lastErrorAt: 0, fatal: false, errorsThisRun: 0, savedThisRun: 0, timelinesThisRun: 0, backfilledThisRun: 0 };
   /** Workers currently busy per regional cluster (europe, americas, asia, sea). */
   private busy = new Map<string, number>();
-  private stopping = false; private loops: Promise<void>[] = []; private tick = 0;
+  private stopping = false; private restart = false; private loops: Promise<void>[] = []; private tick = 0;
   private inFlight = new Set<string>(); private failedUntil = new Map<string, number>();
   /** Matches that were downloaded but not stored (older than the 5 kept patches, remakes), so the next crawl does not download them again. Emptied when large; it only saves requests. */
   private skipped = new Set<string>();
@@ -37,13 +37,16 @@ export class Collector {
   get running() { return this.loops.length > 0; }
 
   start() {
-    if (this.loops.length) return;
-    this.stopping = false; this.status = { running: true, lastError: null, lastErrorAt: 0, fatal: false, errorsThisRun: 0, savedThisRun: 0, timelinesThisRun: 0, backfilledThisRun: 0 };
+    // Still winding down after a stop: remember the wish and start again once the old workers are done (a second start never doubles the workers).
+    if (this.loops.length) { if (this.stopping) { this.restart = true; this.status.running = true; } return; }
+    this.stopping = false; this.restart = false; this.status = { running: true, lastError: null, lastErrorAt: 0, fatal: false, errorsThisRun: 0, savedThisRun: 0, timelinesThisRun: 0, backfilledThisRun: 0 };
     const loops = Array.from({ length: Math.max(1, this.cfg.concurrency) }, () => this.run());
     this.loops = loops;
-    void Promise.all(loops).finally(() => { if (this.loops === loops) { this.loops = []; this.status.running = false; } });
+    void Promise.all(loops).finally(() => { if (this.loops === loops) { this.loops = []; this.status.running = false; if (this.restart) this.start(); } });
   }
-  async halt() { this.stopping = true; await Promise.all(this.loops); }
+  /** Stops at once (no waiting): the status says paused immediately, workers finish their current Riot call in the background. */
+  stop() { this.stopping = true; this.restart = false; this.status.running = false; }
+  async halt() { this.stop(); await Promise.all(this.loops); }
   private async nap(ms: number) { for (let t = 0; t < ms && !this.stopping; t += 250) await this.sleep(250); }
 
   /** Reads one ladder that has not been read for a week. Returns false when none is due. */

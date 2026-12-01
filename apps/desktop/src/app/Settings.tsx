@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Chip, spring } from "../components/ui";
 import { combo } from "../lib/hotkeys";
@@ -56,8 +57,18 @@ function Advanced({ children }: { children: ReactNode }) {
 }
 
 function CollectorRow() {
-  const { data, refetch } = useCollector(), base = useUi((s) => s.backendUrl), adminToken = useUi((s) => s.adminToken), cover = useFilterOptions(false).data;
-  const act = async (cmd: "start" | "stop") => { try { await collectorCommand(base, cmd, adminToken); await refetch(); } catch (e) { toast(e instanceof Error && /private|admin token/.test(e.message) ? e.message : unreachableText(base), "error"); } };
+  const { data } = useCollector(), base = useUi((s) => s.backendUrl), adminToken = useUi((s) => s.adminToken), cover = useFilterOptions(false).data;
+  const qc = useQueryClient(), [busy, setBusy] = useState(false);
+  // Shows the new state at once (the server also answers instantly) and takes the real status from the reply; on an error the old state comes back.
+  const act = async (cmd: "start" | "stop") => {
+    if (busy || !data) return; setBusy(true);
+    const key = ["collector", base], before = data;
+    await qc.cancelQueries({ queryKey: key });   // a poll still in flight must not overwrite the new state with the old one
+    qc.setQueryData(key, { ...before, running: cmd === "start" });
+    try { qc.setQueryData(key, await collectorCommand(base, cmd, adminToken)); }
+    catch (e) { qc.setQueryData(key, before); toast(e instanceof Error && /private|admin token/.test(e.message) ? e.message : unreachableText(base), "error"); }
+    finally { setBusy(false); }
+  };
   const withData = (cover?.platforms ?? []).filter((p) => p.matches > 0).sort((a, b) => b.matches - a.matches);
   return (
     <Row label="Data collector" hint="Runs by itself whenever the backend is running and covers every region and rank, using half of your Riot rate limit. You can pause it, and everything keeps working with what is already collected.">
@@ -65,7 +76,7 @@ function CollectorRow() {
         <div className="text-sm" aria-live="polite">{data ? `${data.running ? "Collecting" : "Paused"} · ${data.matches.toLocaleString()} games · ${data.crawled.toLocaleString()} players crawled · ladders ${data.ladders.seeded}/${data.ladders.total}` : "Backend not reachable (check address and token below)"}</div>
         {data && withData.length > 0 && <div className="text-xs text-muted">{withData.map((p) => `${platformName(p.id)} ${p.matches.toLocaleString()}`).join(" · ")}</div>}
         {data?.lastError && <div className={`text-xs ${data.fatal ? "text-bad" : "text-muted"}`}>{data.fatal ? data.lastError : `Recent hiccup, retrying automatically: ${data.lastError}`}</div>}
-        <Button variant="ghost" disabled={!data} onClick={() => void act(data?.running ? "stop" : "start")}>{data?.running ? "Pause collector" : "Resume collector"}</Button>
+        <Button variant="ghost" disabled={!data || busy} onClick={() => void act(data?.running ? "stop" : "start")}>{data?.running ? "Pause collector" : "Resume collector"}</Button>
       </div>
     </Row>
   );

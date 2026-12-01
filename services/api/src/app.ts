@@ -534,6 +534,6 @@ export async function buildApp(deps: Deps) {
   const collectorStatus = () => ({ ...collector.status, lastError: collector.status.lastError && (collector.status.fatal || now() - collector.status.lastErrorAt < 3 * MIN) ? collector.status.lastError : null, ...store.counts(), latestPatch: store.latestPatch() ?? null, ladders: collector.progress(), workers: collector.cfg.concurrency });
   app.get("/v1/collector", async () => collectorStatus());
   app.post("/v1/collector/start", async (req) => { guard(req); collector.start(); return collectorStatus(); });
-  app.post("/v1/collector/stop", async (req) => { guard(req); await collector.halt(); return collectorStatus(); });
+  app.post("/v1/collector/stop", async (req) => { guard(req); collector.stop(); return collectorStatus(); });
   return app;
 }
