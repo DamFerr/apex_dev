@@ -24,6 +24,8 @@ import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type
 export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; clientRatePerMin?: number; trustProxy?: boolean }
 const ROLE_IDS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
 const MIN = 60_000, DAY = 24 * 60 * MIN;
+/** `?fresh=1` may skip the 5 minute profile cache, but never more often than every 30 s per player: a client cannot turn it into a Riot-call machine (S.5b). */
+const FRESH_MIN = 30_000;
 /** Raw match ids read per page and at most per request when the queue filter cannot be done by Riot (Arena). */
 const QUEUE_SCAN_PAGE = 20, QUEUE_SCAN_MAX = 40, OVERVIEW_MAX_GAMES = 50, OVERVIEW_SCAN_MAX = 100;
 
@@ -54,10 +56,20 @@ export async function buildApp(deps: Deps) {
     });
   }
 
+  /**
+   * Cached lookup. Identical requests that arrive while one is still running share ONE call (S.5b single-flight): ten users opening the same
+   * ladder page, or the ten rank lookups of one live game asked twice, cost Riot one request, not ten. Callers get their own parsed copy.
+   */
+  const inflight = new Map<string, Promise<string>>();
   async function cached<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
     const hit = cache.get(key);
     if (hit && now() - hit.at < ttl) return JSON.parse(hit.value) as T;
-    const value = await fn(); cache.set(key, JSON.stringify(value), now()); return value;
+    let run = inflight.get(key);
+    if (!run) {
+      run = (async () => { const json = JSON.stringify(await fn()); cache.set(key, json, now()); return json; })().finally(() => inflight.delete(key));
+      inflight.set(key, run);
+    }
+    return JSON.parse(await run) as T;
   }
   /**
    * Cache for the endpoints that scan the whole participants table (patch history and patch trends). 10 minutes, like /v1/draft/data (the
@@ -73,8 +85,12 @@ export async function buildApp(deps: Deps) {
   }
   /** Resolves a Riot ID to a puuid. Riot IDs are global, so no region is needed (cached for a day). */
   async function identity(raw: string) {
-    const [name, tag] = parseRiotId(raw);
-    return cached(`acct:${name.toLowerCase()}#${tag.toLowerCase()}`, DAY, () => riot.account(name, tag, regionOf(deps.defaultPlatform)));
+    const [name, tag] = parseRiotId(raw), id = `${name.toLowerCase()}#${tag.toLowerCase()}`;
+    // S.5b: a Riot ID that does not exist is remembered for 5 minutes, so a typo (or a script) cannot make Riot answer the same 404 again and again. The prefix is not "acct:", so player search ignores it.
+    const miss = cache.get(`acctmiss:${id}`);
+    if (miss && now() - miss.at < 5 * MIN) throw new HttpError(404, miss.value);
+    try { return await cached(`acct:${id}`, DAY, () => riot.account(name, tag, regionOf(deps.defaultPlatform))); }
+    catch (e) { if (e instanceof HttpError && e.status === 404) cache.set(`acctmiss:${id}`, e.message, now()); throw e; }
   }
   /**
    * Finds which region a player plays on, so searches need no region. Match ids start with the platform ("EUW1_..."), so
@@ -109,7 +125,7 @@ export async function buildApp(deps: Deps) {
   app.get("/health", async () => ({ ok: true, hasKey: deps.hasKey ?? true }));
 
   /** Profile (level + Ranked Solo rank), cached 5 minutes. Every fresh lookup also records a rank snapshot for the LP history. */
-  const profileOf = (acct: { puuid: string; gameName: string; tagLine: string }, platform: string, fresh = false) => cached<Summoner>(`profile:${platform}:${acct.puuid}`, fresh ? 0 : 5 * MIN, async () => {
+  const profileOf = (acct: { puuid: string; gameName: string; tagLine: string }, platform: string, fresh = false) => cached<Summoner>(`profile:${platform}:${acct.puuid}`, fresh ? FRESH_MIN : 5 * MIN, async () => {
     const [s, entries] = await Promise.all([riot.summoner(acct.puuid, platform), riot.league(acct.puuid, platform)]);
     const out = { ...toSummoner(`${acct.gameName}#${acct.tagLine}`, s.summonerLevel, entries), platform };
     if (out.rank) store.saveRankSnapshot(acct.puuid, out.rank, now());

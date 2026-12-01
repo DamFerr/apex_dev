@@ -27,6 +27,10 @@ if (pruned.removedMatches > 0) { // freed space is only reused by SQLite, so shr
   console.log("Shrinking the database file after the cleanup (can take a minute on a big database)...");
   console.log(store.compact() ? "Database file shrunk." : "Could not shrink the database file (not enough free disk space?). Nothing was lost; it is tried again after the next cleanup.");
 }
+// S.5b: the response cache (match lists, profiles, live games, whole matches) must not grow forever on a server. Entries older than 7 days go, at start and every 6 hours;
+// the remembered player names (acct:, acctp:) stay because the search palette uses them. Everything removed is simply fetched again when needed.
+const WEEK = 7 * 24 * 3600_000, prune = () => { try { const n = cache.prune?.(WEEK, Date.now(), ["acct:", "acctp:"]) ?? 0; if (n) console.log(`Response cache: removed ${n.toLocaleString()} entries older than 7 days.`); } catch (e) { console.error("Cache cleanup failed:", e instanceof Error ? e.message : e); } };
+prune(); setInterval(prune, 6 * 3600_000).unref();
 const collector = new Collector(riot, store, { platforms: config.collectPlatforms ?? ALL_PLATFORMS, tiers: config.collectTiers ?? TIERS, pages: config.collectPages, matchesPerPlayer: 20, recrawlMs: 6 * 3600_000, concurrency: config.collectConcurrency, timelineShare: config.collectTimelines, backfillEvery: config.collectBackfill ? 4 : 0 });
 const app = await buildApp({ riot, cache, dd: ddLoader(), store, collector, defaultPlatform: config.platform, accessToken: config.accessToken, clientRatePerMin: config.clientRatePerMin, trustProxy: config.trustProxy });
 await app.listen({ host: config.host, port: config.port }); // default 127.0.0.1 = this computer only; HOST=0.0.0.0 on a server
