@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authHeaders, defaultBackendUrl, LOCAL_BACKEND, checkBackend, isLocalBackend, normalizeBackendUrl, unreachableText } from "./backend";
+import { adminHeaders, authHeaders, defaultBackendUrl, LOCAL_BACKEND, checkBackend, isLocalBackend, normalizeBackendUrl, unreachableText } from "./backend";
 
 const reply = (status: number, body: unknown = {}) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
 /** Fake fetch: routes by path suffix, records the headers it saw. */
@@ -18,6 +18,9 @@ describe("backend helpers", () => {
     expect(isLocalBackend("http://localhost:8787")).toBe(true);
     expect(isLocalBackend("http://[::1]:8787")).toBe(true);
     expect(isLocalBackend("https://apex.example.com")).toBe(false);
+  });
+  it("builds the admin header only with an admin token", () => {
+    expect(adminHeaders("")).toEqual({}); expect(adminHeaders("  ")).toEqual({}); expect(adminHeaders(" a1 ")).toEqual({ "X-Apex-Admin": "a1" });
   });
   it("builds the bearer header only with a token", () => {
     expect(authHeaders("")).toEqual({});

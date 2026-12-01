@@ -23,6 +23,12 @@ export function authHeaders(token: string): Record<string, string> {
   return t ? { Authorization: `Bearer ${t}` } : {};
 }
 
+/** `X-Apex-Admin` header (S.5c), only when an admin token is set. Sent only with collector start/stop, never with normal requests. */
+export function adminHeaders(adminToken: string): Record<string, string> {
+  const t = adminToken.trim();
+  return t ? { "X-Apex-Admin": t } : {};
+}
+
 /** Error text for "could not connect": names the real cause for a local backend, and does not tell remote users to run `pnpm api`. */
 export function unreachableText(base: string): string {
   return isLocalBackend(base) ? `Local backend not reachable at ${base}. Start it with "pnpm api".` : `Backend not reachable at ${base}. Check the address and your internet connection.`;
@@ -30,6 +36,9 @@ export function unreachableText(base: string): string {
 
 /** Message for a 401 from a token-protected backend. */
 export const WRONG_TOKEN_TEXT = "The backend refused the access token. Check it in Settings > Data.";
+
+/** Message for a 403 on collector start/stop: the backend wants the owner's admin token. */
+export const ADMIN_TOKEN_TEXT = "The backend needs the admin token to start or stop the collector. Enter it in Settings > Data > Advanced.";
 
 /** Normalises what the user typed: trims, adds http:// when missing, drops trailing slashes. Returns null when it is not a usable http(s) address. */
 export function normalizeBackendUrl(input: string): string | null {

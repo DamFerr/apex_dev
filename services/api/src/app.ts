@@ -21,7 +21,7 @@ import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./player
 import type { Filter } from "./store";
 import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
 
-export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; clientRatePerMin?: number; trustProxy?: boolean }
+export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean }
 const ROLE_IDS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
 const MIN = 60_000, DAY = 24 * 60 * MIN;
 /** `?fresh=1` may skip the 5 minute profile cache, but never more often than every 30 s per player: a client cannot turn it into a Riot-call machine (S.5b). */
@@ -522,7 +522,14 @@ export async function buildApp(deps: Deps) {
   });
 
   // ---- Collector control (POSTs need a custom header, so other websites cannot trigger them from your browser) ----
-  const guard = (req: { headers: Record<string, unknown> }) => { if (req.headers["x-apex"] !== "1") throw new HttpError(403, "Missing X-Apex header"); };
+  const guard = (req: { headers: Record<string, unknown> }) => {
+    if (req.headers["x-apex"] !== "1") throw new HttpError(403, "Missing X-Apex header");
+    // S.5c: with APEX_ADMIN_TOKEN set, starting/stopping the collector also needs it (header X-Apex-Admin). The shared access token alone is not enough.
+    if (deps.adminToken) {
+      const want = Buffer.from(deps.adminToken), got = Buffer.from(String(req.headers["x-apex-admin"] ?? ""));
+      if (got.length !== want.length || !timingSafeEqual(got, want)) throw new HttpError(403, "Missing or wrong admin token");
+    }
+  };
   // A failed request is retried and usually a blip, so only a recent error (or a fatal one such as a bad key) is shown. An old one would stay on screen forever.
   const collectorStatus = () => ({ ...collector.status, lastError: collector.status.lastError && (collector.status.fatal || now() - collector.status.lastErrorAt < 3 * MIN) ? collector.status.lastError : null, ...store.counts(), latestPatch: store.latestPatch() ?? null, ladders: collector.progress(), workers: collector.cfg.concurrency });
   app.get("/v1/collector", async () => collectorStatus());

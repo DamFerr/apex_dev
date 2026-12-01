@@ -8,6 +8,8 @@ export const config = {
   host: (process.env.HOST ?? "127.0.0.1").trim(),
   // Optional shared password. When set, every request except /health must send "Authorization: Bearer <token>". Required when HOST is not local.
   accessToken: (process.env.APEX_ACCESS_TOKEN ?? "").trim(),
+  // Optional second password for the owner only (S.5c). When set, collector start/stop also need "X-Apex-Admin: <token>"; the shared access token alone cannot stop the collector.
+  adminToken: (process.env.APEX_ADMIN_TOKEN ?? "").trim(),
   // Per-client limit: requests per minute for one IP address (0 = off). Keeps one client from draining the shared Riot key. Local use: off by default.
   clientRatePerMin: Math.max(0, Math.floor(num(process.env.CLIENT_RATE_PER_MIN, 0))),
   // Set TRUST_PROXY=1 only when a reverse proxy (Caddy) is the sole way in: the client IP is then read from X-Forwarded-For. Never on an open port.

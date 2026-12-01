@@ -27,6 +27,8 @@ cp .env.server.example .env
 openssl rand -hex 32        # prints the access token: copy it
 nano .env                   # fill in APEX_DOMAIN, APEX_ACCESS_TOKEN (paste), RIOT_API_KEY; save with Ctrl+O, exit Ctrl+X
 ```
+Optional, recommended before anyone else has the access token (S.5c): add `APEX_ADMIN_TOKEN=<another openssl rand -hex 32>` to `.env`, then `docker compose up -d`. From then on the collector can only be started or stopped by a client that also has this admin token (Settings > Data > Advanced > Admin token); the shared access token alone gets 403. Unset = the old behaviour.
+
 `.env` stays on the server (git-ignored). Never paste the key or token anywhere public.
 
 ## 5. Start

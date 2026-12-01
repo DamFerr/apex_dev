@@ -56,8 +56,8 @@ function Advanced({ children }: { children: ReactNode }) {
 }
 
 function CollectorRow() {
-  const { data, refetch } = useCollector(), base = useUi((s) => s.backendUrl), token = useUi((s) => s.accessToken), cover = useFilterOptions(false).data;
-  const act = async (cmd: "start" | "stop") => { try { await collectorCommand(base, cmd, token); await refetch(); } catch (e) { toast(e instanceof Error && e.message.includes("access token") ? e.message : unreachableText(base), "error"); } };
+  const { data, refetch } = useCollector(), base = useUi((s) => s.backendUrl), token = useUi((s) => s.accessToken), adminToken = useUi((s) => s.adminToken), cover = useFilterOptions(false).data;
+  const act = async (cmd: "start" | "stop") => { try { await collectorCommand(base, cmd, token, adminToken); await refetch(); } catch (e) { toast(e instanceof Error && /access token|admin token/.test(e.message) ? e.message : unreachableText(base), "error"); } };
   const withData = (cover?.platforms ?? []).filter((p) => p.matches > 0).sort((a, b) => b.matches - a.matches);
   return (
     <Row label="Data collector" hint="Runs by itself whenever the backend is running and covers every region and rank, using half of your Riot rate limit. You can pause it, and everything keeps working with what is already collected.">
@@ -125,6 +125,10 @@ export function Settings() {
           <Row label="Access token" hint="Only needed when the backend owner gave you one. Stored on this device and sent only to the backend address above. Leave empty for the local backend.">
           <input aria-label="Access token" type="password" autoComplete="off" defaultValue={u.accessToken} key={u.accessToken} spellCheck={false} placeholder="(none)" className="focus-ring h-8 w-64 px-3 rounded-md bg-raised/60 border border-line/10 text-sm placeholder:text-muted"
             onBlur={(e) => { const v = e.target.value.trim(); if (v !== u.accessToken) u.patch({ accessToken: v }); }}
+            onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></Row>
+          <Row label="Admin token" hint="Owner only: needed to pause or resume the collector on a server that has APEX_ADMIN_TOKEN set. Stored on this device, sent only with those two commands. Leave empty otherwise.">
+          <input aria-label="Admin token" type="password" autoComplete="off" defaultValue={u.adminToken} key={`admin-${u.adminToken}`} spellCheck={false} placeholder="(none)" className="focus-ring h-8 w-64 px-3 rounded-md bg-raised/60 border border-line/10 text-sm placeholder:text-muted"
+            onBlur={(e) => { const v = e.target.value.trim(); if (v !== u.adminToken) u.patch({ adminToken: v }); }}
             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></Row>
           <Row label="Connection" hint="Checks that the backend answers and accepts the token."><Button variant="ghost" onClick={() => void testBackend(u.backendUrl, u.accessToken)}>Test connection</Button></Row>
         </Advanced>
