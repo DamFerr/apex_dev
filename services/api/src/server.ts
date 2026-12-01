@@ -11,6 +11,12 @@ if (!config.riotKey) {
   console.error("RIOT_API_KEY is missing. Copy services/api/.env.example to services/api/.env and put your key in it.");
   process.exit(1);
 }
+// A backend that other computers can reach must have an access token, or anyone could spend your Riot rate limit. APEX_OPEN=1 skips this on purpose.
+const local = ["127.0.0.1", "localhost", "::1"].includes(config.host);
+if (!local && !config.accessToken && process.env.APEX_OPEN !== "1") {
+  console.error(`HOST is ${config.host} (reachable from outside) but APEX_ACCESS_TOKEN is empty. Set a long random token in .env, or APEX_OPEN=1 if you really want it open.`);
+  process.exit(1);
+}
 // Riot limits each region separately, so each host gets its own limiter. The collector gets COLLECT_SHARE of each window (80% by default).
 const limiters = new HostLimiters([{ limit: config.ratePerSecond, ms: 1000 }, { limit: config.ratePer2Min, ms: 120_000 }], undefined, undefined, config.collectShare);
 const riot = new HttpRiot(config.riotKey, limiters), db = openDatabase(config.dbPath), store = makeStore(db), cache = makeCache(db);
@@ -22,8 +28,8 @@ if (pruned.removedMatches > 0) { // freed space is only reused by SQLite, so shr
   console.log(store.compact() ? "Database file shrunk." : "Could not shrink the database file (not enough free disk space?). Nothing was lost; it is tried again after the next cleanup.");
 }
 const collector = new Collector(riot, store, { platforms: config.collectPlatforms ?? ALL_PLATFORMS, tiers: config.collectTiers ?? TIERS, pages: config.collectPages, matchesPerPlayer: 20, recrawlMs: 6 * 3600_000, concurrency: config.collectConcurrency, timelineShare: config.collectTimelines, backfillEvery: config.collectBackfill ? 4 : 0 });
-const app = await buildApp({ riot, cache, dd: ddLoader(), store, collector, defaultPlatform: config.platform });
-await app.listen({ host: "127.0.0.1", port: config.port }); // localhost only: nobody else on your network can reach it
-console.log(`Apex API running on http://127.0.0.1:${config.port} (platform ${config.platform}, limits ${config.ratePerSecond}/s and ${config.ratePer2Min}/2min). The API key is not printed.`);
+const app = await buildApp({ riot, cache, dd: ddLoader(), store, collector, defaultPlatform: config.platform, accessToken: config.accessToken });
+await app.listen({ host: config.host, port: config.port }); // default 127.0.0.1 = this computer only; HOST=0.0.0.0 on a server
+console.log(`Apex API running on http://${config.host}:${config.port}${config.accessToken ? " (access token required)" : ""} (platform ${config.platform}, limits ${config.ratePerSecond}/s and ${config.ratePer2Min}/2min). The API key is not printed.`);
 if (config.autoCollect) { collector.start(); console.log(`Collector started: ${collector.cfg.platforms.length} regions x ${collector.cfg.tiers.length} ranks, ${collector.cfg.concurrency} workers. Pause it any time from Settings.`); }
 else console.log("Collector is disabled (COLLECT_DISABLED=1). Resume it from Settings.");

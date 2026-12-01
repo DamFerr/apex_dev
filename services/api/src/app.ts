@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import cors from "@fastify/cors";
 import Fastify from "fastify";
 import type { LadderPage, LadderPlayer, LadderQueue, LadderRow, MasteryEntry, LiveRoleHistory, ChampionLengths, ChampionPatches, PatchPoint, PatchTrends, PatchTrendRow, ChampionBuild, ChampionDetail, ChampionRelations, RelationLine, ChampionList, FilterOptions, LiveResult, PostGameRecap, ApexCutoffs, PoolEntry, ChampionSummary, MatchPage, RankHistory, Role, StatLine, Summoner } from "@apex/schema";
@@ -19,7 +20,7 @@ import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./player
 import type { Filter } from "./store";
 import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
 
-export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number }
+export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string }
 const ROLE_IDS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
 const MIN = 60_000, DAY = 24 * 60 * MIN;
 /** Raw match ids read per page and at most per request when the queue filter cannot be done by Riot (Arena). */
@@ -31,6 +32,16 @@ export async function buildApp(deps: Deps) {
   const app = Fastify({ logger: false });
   // Only the app itself (browser dev server or the Tauri window) may call this service.
   await app.register(cors, { origin: [/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^(https?|tauri):\/\/tauri\.localhost$/, "tauri://localhost"] });
+  // Optional access token (for a backend on a server): without it nobody could be kept from spending your Riot rate limit or stopping the collector.
+  // /health stays open (it only says "running" and whether a key exists); CORS preflights (OPTIONS) are answered before this check.
+  if (deps.accessToken) {
+    const want = Buffer.from(`Bearer ${deps.accessToken}`);
+    app.addHook("onRequest", async (req) => {
+      if (req.method === "OPTIONS" || req.url === "/health" || req.url.startsWith("/health?")) return;
+      const got = Buffer.from(String(req.headers.authorization ?? ""));
+      if (got.length !== want.length || !timingSafeEqual(got, want)) throw new HttpError(401, "Missing or wrong access token");
+    });
+  }
 
   async function cached<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
     const hit = cache.get(key);

@@ -4,6 +4,10 @@ export const config = {
   riotKey: (process.env.RIOT_API_KEY ?? "").trim(),
   platform: (process.env.RIOT_PLATFORM ?? "euw1").trim().toLowerCase(),
   port: num(process.env.PORT, 8787),
+  // Which network address the service listens on. 127.0.0.1 = this computer only (default). 0.0.0.0 = reachable from outside (a server).
+  host: (process.env.HOST ?? "127.0.0.1").trim(),
+  // Optional shared password. When set, every request except /health must send "Authorization: Bearer <token>". Required when HOST is not local.
+  accessToken: (process.env.APEX_ACCESS_TOKEN ?? "").trim(),
   dbPath: process.env.DB_PATH ?? "apex.db",
   ratePerSecond: num(process.env.RATE_PER_SECOND, 20),
   ratePer2Min: num(process.env.RATE_PER_2MIN, 100),
