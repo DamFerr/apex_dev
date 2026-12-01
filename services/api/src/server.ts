@@ -6,17 +6,15 @@ import { ddLoader } from "./ddragon";
 import { HostLimiters } from "./rateLimiter";
 import { HttpRiot } from "./riot";
 import { makeStore } from "./store";
+import { exposureProblem } from "./exposure";
 
 if (!config.riotKey) {
   console.error("RIOT_API_KEY is missing. Copy services/api/.env.example to services/api/.env and put your key in it.");
   process.exit(1);
 }
-// A backend that other computers can reach must have an access token, or anyone could spend your Riot rate limit. APEX_OPEN=1 skips this on purpose.
-const local = ["127.0.0.1", "localhost", "::1"].includes(config.host);
-if (!local && !config.accessToken && process.env.APEX_OPEN !== "1") {
-  console.error(`HOST is ${config.host} (reachable from outside) but APEX_ACCESS_TOKEN is empty. Set a long random token in .env, or APEX_OPEN=1 if you really want it open.`);
-  process.exit(1);
-}
+// A backend that other computers can reach needs the access token, or (public/open mode, S.5d) APEX_OPEN=1 plus the per-client limit and the admin token.
+const problem = exposureProblem({ host: config.host, accessToken: config.accessToken, adminToken: config.adminToken, clientRatePerMin: config.clientRatePerMin, open: process.env.APEX_OPEN === "1" });
+if (problem) { console.error(problem); process.exit(1); }
 // Riot limits each region separately, so each host gets its own limiter. The collector gets COLLECT_SHARE of each window (80% by default).
 const limiters = new HostLimiters([{ limit: config.ratePerSecond, ms: 1000 }, { limit: config.ratePer2Min, ms: 120_000 }], undefined, undefined, config.collectShare);
 const riot = new HttpRiot(config.riotKey, limiters), db = openDatabase(config.dbPath), store = makeStore(db), cache = makeCache(db);

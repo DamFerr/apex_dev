@@ -97,7 +97,11 @@ docker compose up -d
 The database lives in the Docker volume `apex-data` (inside the API container: `/data/apex.db`). `docker compose down -v` DELETES it: never use `-v`. Starting with a fresh database was the owner's choice (the local `apex.db` is not moved); the daily backup is in the Backups section above.
 
 ## Troubleshooting
-- `APEX_ACCESS_TOKEN` / `APEX_DOMAIN` error on `up`: the value is empty in `.env`.
+- `APEX_DOMAIN` error on `up`: the value is empty in `.env`.
+- API container exits at start with "APEX_ACCESS_TOKEN is empty" or "Open mode ... also needs ...": set the access token, or for a public backend set `APEX_OPEN=1`, `CLIENT_RATE_PER_MIN` and `APEX_ADMIN_TOKEN` (see Public mode).
 - No certificate / browser warning: the name does not point at the server yet, or ports 80/443 are closed. Check `docker compose logs caddy`.
 - `RIOT_API_KEY is missing` in the api log: fill it in `.env`, then `docker compose up -d`.
 - Personal Riot keys have low limits; the collector uses `COLLECT_SHARE` (default 0.8) of them. Lower it in `.env` if the app feels slow.
+
+## Public mode (S.5d, no shared token)
+For a release where normal users must not need a token: in the server `.env` leave `APEX_ACCESS_TOKEN` empty and set `APEX_OPEN=1`, `CLIENT_RATE_PER_MIN=600`, `TRUST_PROXY=1` and `APEX_ADMIN_TOKEN`, then `docker compose up -d`. The API refuses to start if the limit or the admin token is missing. Only you (admin token) can start or stop the collector; everybody else is limited per IP. The app sends no `Authorization` header when its token field is empty. Do this only with a production Riot key and after the compliance checklist; with a personal key keep the shared token.

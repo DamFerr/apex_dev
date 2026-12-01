@@ -8,8 +8,8 @@ services:
     environment:
       HOST: 0.0.0.0
       DB_PATH: /data/apex.db
-      # The server refuses to start on a non-local HOST without a token, so fail early with a clear message here.
-      APEX_ACCESS_TOKEN: ${APEX_ACCESS_TOKEN:?Set APEX_ACCESS_TOKEN in .env (see docs/DEPLOY.md)}
+      # Empty = open (public) mode. The API then refuses to start unless APEX_OPEN=1, CLIENT_RATE_PER_MIN and APEX_ADMIN_TOKEN are all set (see docs/DEPLOY.md).
+      APEX_ACCESS_TOKEN: ${APEX_ACCESS_TOKEN:-}
     volumes:
       - apex-data:/data        # the SQLite database lives here and survives rebuilds and updates
     expose:
