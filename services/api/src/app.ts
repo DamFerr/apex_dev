@@ -6,6 +6,7 @@ import type { Cache } from "./db";
 import type { DD } from "./ddragon";
 import type { Collector } from "./collector";
 import type { Store } from "./store";
+import { ClientLimiter } from "./clientLimit";
 import { toOverview } from "./overview";
 import { pickReference, toPlayerRadar } from "./radar";
 import { HISTORY_GAMES, roleCounts } from "./liveRoleHistory";
@@ -20,7 +21,7 @@ import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./player
 import type { Filter } from "./store";
 import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
 
-export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string }
+export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; clientRatePerMin?: number; trustProxy?: boolean }
 const ROLE_IDS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
 const MIN = 60_000, DAY = 24 * 60 * MIN;
 /** Raw match ids read per page and at most per request when the queue filter cannot be done by Riot (Arena). */
@@ -29,9 +30,19 @@ const QUEUE_SCAN_PAGE = 20, QUEUE_SCAN_MAX = 40, OVERVIEW_MAX_GAMES = 50, OVERVI
 export async function buildApp(deps: Deps) {
   const { riot, cache, store, collector } = deps,
     dd = async () => { try { return await deps.dd(); } catch { throw new HttpError(502, "Could not load game data from Riot's Data Dragon (offline?)"); } }, now = deps.now ?? (() => Date.now());
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, trustProxy: deps.trustProxy ?? false });
   // Only the app itself (browser dev server or the Tauri window) may call this service.
   await app.register(cors, { origin: [/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^(https?|tauri):\/\/tauri\.localhost$/, "tauri://localhost"] });
+  // Per-client limit (S.5a, off when clientRatePerMin is 0/unset): one Riot key serves everybody, so one client may not flood it. Runs BEFORE the token check,
+  // so wrong-token guessing is limited too. /health and CORS preflights are never counted. The client is the IP address (behind Caddy: TRUST_PROXY=1).
+  if (deps.clientRatePerMin && deps.clientRatePerMin > 0) {
+    const limiter = new ClientLimiter(deps.clientRatePerMin, 60_000, now);
+    app.addHook("onRequest", async (req, reply) => {
+      if (req.method === "OPTIONS" || req.url === "/health" || req.url.startsWith("/health?")) return;
+      const r = limiter.take(req.ip);
+      if (!r.ok) { reply.header("Retry-After", String(r.retryAfterSec)); throw new HttpError(429, `Too many requests. Try again in ${r.retryAfterSec} s.`); }
+    });
+  }
   // Optional access token (for a backend on a server): without it nobody could be kept from spending your Riot rate limit or stopping the collector.
   // /health stays open (it only says "running" and whether a key exists); CORS preflights (OPTIONS) are answered before this check.
   if (deps.accessToken) {

@@ -74,6 +74,15 @@ docker compose cp ~/apex-backups/apex-<date>.db api:/data/apex.db
 docker compose start api
 ```
 
+## Per-client limit (S.5a)
+One Riot key serves everybody, so each client IP is limited (default in `.env.server.example`: 600 requests per minute; over it the server answers 429 with `Retry-After`). To add it to a running server, put these two lines in the server's `.env` and restart:
+```
+CLIENT_RATE_PER_MIN=600
+TRUST_PROXY=1
+docker compose up -d
+```
+`TRUST_PROXY=1` is correct here because only Caddy can reach the API; never set it on an API port that is open to the internet. `/health` is never limited. Check: `for i in $(seq 1 700); do curl -s -o /dev/null -w "%{http_code}\n" https://YOUR_DOMAIN/v1/collector -H "Authorization: Bearer TOKEN"; done | sort | uniq -c` shows some 429.
+
 ## Everyday commands (on the server, in `apex_dev`)
 | Task | Command |
 |---|---|

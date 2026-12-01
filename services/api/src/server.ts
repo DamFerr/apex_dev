@@ -28,7 +28,7 @@ if (pruned.removedMatches > 0) { // freed space is only reused by SQLite, so shr
   console.log(store.compact() ? "Database file shrunk." : "Could not shrink the database file (not enough free disk space?). Nothing was lost; it is tried again after the next cleanup.");
 }
 const collector = new Collector(riot, store, { platforms: config.collectPlatforms ?? ALL_PLATFORMS, tiers: config.collectTiers ?? TIERS, pages: config.collectPages, matchesPerPlayer: 20, recrawlMs: 6 * 3600_000, concurrency: config.collectConcurrency, timelineShare: config.collectTimelines, backfillEvery: config.collectBackfill ? 4 : 0 });
-const app = await buildApp({ riot, cache, dd: ddLoader(), store, collector, defaultPlatform: config.platform, accessToken: config.accessToken });
+const app = await buildApp({ riot, cache, dd: ddLoader(), store, collector, defaultPlatform: config.platform, accessToken: config.accessToken, clientRatePerMin: config.clientRatePerMin, trustProxy: config.trustProxy });
 await app.listen({ host: config.host, port: config.port }); // default 127.0.0.1 = this computer only; HOST=0.0.0.0 on a server
 console.log(`Apex API running on http://${config.host}:${config.port}${config.accessToken ? " (access token required)" : ""} (platform ${config.platform}, limits ${config.ratePerSecond}/s and ${config.ratePer2Min}/2min). The API key is not printed.`);
 if (config.autoCollect) { collector.start(); console.log(`Collector started: ${collector.cfg.platforms.length} regions x ${collector.cfg.tiers.length} ranks, ${collector.cfg.concurrency} workers. Pause it any time from Settings.`); }
