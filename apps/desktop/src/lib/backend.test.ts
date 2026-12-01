@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authHeaders, checkBackend, isLocalBackend, normalizeBackendUrl, unreachableText } from "./backend";
+import { authHeaders, defaultBackendUrl, LOCAL_BACKEND, checkBackend, isLocalBackend, normalizeBackendUrl, unreachableText } from "./backend";
 
 const reply = (status: number, body: unknown = {}) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
 /** Fake fetch: routes by path suffix, records the headers it saw. */
@@ -42,5 +42,12 @@ describe("backend helpers", () => {
     expect(await checkBackend("b", "bad", fake({ "/health": reply(200, { ok: true, hasKey: true }), "/v1/collector": reply(401) }))).toBe("wrong-token");
     expect(await checkBackend("b", "", fake({ "/health": "throw" }))).toBe("unreachable");
     expect(await checkBackend("b", "", fake({ "/health": reply(502) }))).toBe("unreachable");
+  });
+});
+
+describe("defaultBackendUrl", () => {
+  it("uses the configured hosted server, normalised", () => expect(defaultBackendUrl("https://apex.example.com/")).toBe("https://apex.example.com"));
+  it("falls back to the local backend when unset or unusable", () => {
+    for (const v of [undefined, "", "   ", "ftp://x", 5]) expect(defaultBackendUrl(v)).toBe(LOCAL_BACKEND);
   });
 });

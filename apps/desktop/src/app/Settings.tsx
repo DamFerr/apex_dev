@@ -45,6 +45,16 @@ async function testBackend(base: string, token: string) {
   else toast(unreachableText(base), "error");
 }
 
+/** Collapsed by default: server address, token and collector are for the owner and testers, not for normal users. */
+function Advanced({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="space-y-4 border-t border-line/10 pt-4">
+      <button aria-expanded={open} onClick={() => setOpen(!open)} className="focus-ring text-sm text-muted hover:text-text rounded">{open ? "Hide advanced" : "Advanced"}</button>
+      {open && <div className="space-y-4">{children}</div>}
+    </div>);
+}
+
 function CollectorRow() {
   const { data, refetch } = useCollector(), base = useUi((s) => s.backendUrl), token = useUi((s) => s.accessToken), cover = useFilterOptions(false).data;
   const act = async (cmd: "start" | "stop") => { try { await collectorCommand(base, cmd, token); await refetch(); } catch (e) { toast(e instanceof Error && e.message.includes("access token") ? e.message : unreachableText(base), "error"); } };
@@ -106,16 +116,18 @@ export function Settings() {
             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></Row>
         <Row label="Refresh my rank after each game" hint="When a game you played ends, Apex looks up your own rank again (twice, 30 s and 2 min later) so Home, Profile and LP history are current. Needs your Riot ID and the League client; nothing else is looked up.">
           <Toggle on={u.autoRefreshRank} onChange={(v) => u.patch({ autoRefreshRank: v })} label="Refresh my rank after each game" /></Row>
-        <CollectorRow />
-        <Row label="Backend address" hint="Where Apex gets its data. The default is the backend on this PC (pnpm api); for a hosted backend enter its address, for example https://apex.example.com.">
+        <Advanced>
+          {(u.accessToken.trim() !== "" || isLocalBackend(u.backendUrl)) && <CollectorRow />}
+          <Row label="Backend address" hint="Where Apex gets its data. The default is the backend on this PC (pnpm api); for a hosted backend enter its address, for example https://apex.example.com.">
           <input aria-label="Backend address" defaultValue={u.backendUrl} key={u.backendUrl} spellCheck={false} placeholder="http://127.0.0.1:8787" className="focus-ring h-8 w-64 px-3 rounded-md bg-raised/60 border border-line/10 text-sm placeholder:text-muted"
             onBlur={(e) => { const v = normalizeBackendUrl(e.target.value); if (!v) { toast("Enter a full address such as https://apex.example.com", "error"); e.target.value = u.backendUrl; } else if (v !== u.backendUrl) u.patch({ backendUrl: v }); else e.target.value = v; }}
             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></Row>
-        <Row label="Access token" hint="Only needed when the backend owner gave you one. Stored on this device and sent only to the backend address above. Leave empty for the local backend.">
+          <Row label="Access token" hint="Only needed when the backend owner gave you one. Stored on this device and sent only to the backend address above. Leave empty for the local backend.">
           <input aria-label="Access token" type="password" autoComplete="off" defaultValue={u.accessToken} key={u.accessToken} spellCheck={false} placeholder="(none)" className="focus-ring h-8 w-64 px-3 rounded-md bg-raised/60 border border-line/10 text-sm placeholder:text-muted"
             onBlur={(e) => { const v = e.target.value.trim(); if (v !== u.accessToken) u.patch({ accessToken: v }); }}
             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></Row>
-        <Row label="Connection" hint="Checks that the backend answers and accepts the token."><Button variant="ghost" onClick={() => void testBackend(u.backendUrl, u.accessToken)}>Test connection</Button></Row>
+          <Row label="Connection" hint="Checks that the backend answers and accepts the token."><Button variant="ghost" onClick={() => void testBackend(u.backendUrl, u.accessToken)}>Test connection</Button></Row>
+        </Advanced>
       </Card>
       <Card title="Hotkeys">
         <Row label="Command palette"><kbd className="rounded border border-line/15 px-2 py-1 text-xs text-muted">Ctrl+K (fixed)</kbd></Row>

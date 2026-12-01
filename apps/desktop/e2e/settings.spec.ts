@@ -61,12 +61,14 @@ test.describe("first run", () => {
 
 test("Settings can test the backend connection", async ({ page }) => {
   await page.goto("/#/settings");
+  await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByRole("button", { name: "Test connection" }).click();
   await expect(page.getByText("Local backend is running and has an API key")).toBeVisible();
 });
 
 test("the collector is shown, covers everything, and can be paused and resumed", async ({ page }) => {
   await page.goto("/#/settings");
+  await page.getByRole("button", { name: "Advanced" }).click();
   await expect(page.getByText(/Paused · 60 games/)).toBeVisible();
   await expect(page.getByText(/ladders 0\/4/)).toBeVisible();
   await page.getByRole("button", { name: "Resume collector" }).click();

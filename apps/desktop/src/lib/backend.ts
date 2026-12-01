@@ -1,5 +1,16 @@
 /** Helpers for talking to the Apex backend, which may run on this PC or on a server (S.2). Pure, so they are easy to test. */
 
+/** Address of the backend on this PC; used when no hosted server was built into the app. */
+export const LOCAL_BACKEND = "http://127.0.0.1:8787";
+
+/**
+ * Default backend address for a fresh install. Release builds set VITE_APEX_BACKEND_URL (the hosted server), so normal users never type
+ * an address; without it (dev, tests) the local backend is used. An unusable value falls back to the local one.
+ */
+export function defaultBackendUrl(configured: unknown): string {
+  return (typeof configured === "string" && normalizeBackendUrl(configured)) || LOCAL_BACKEND;
+}
+
 /** True when the address points at this computer (localhost, 127.x, ::1). Anything else is a hosted backend. */
 export function isLocalBackend(base: string): boolean {
   try { const h = new URL(base).hostname.replace(/^\[|\]$/g, ""); return h === "localhost" || h === "::1" || /^127\./.test(h); }

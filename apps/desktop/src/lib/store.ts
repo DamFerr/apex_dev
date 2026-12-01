@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { defaultBackendUrl } from "./backend";
 import { persist } from "zustand/middleware";
 import type { MatchFilter, QueueFilter, StatsFilter } from "@apex/schema";
 import type { FlashSlot, OverlayPlacement } from "@apex/lcu-core";
@@ -48,7 +49,7 @@ export const useUi = create<UiState>()(
   persist(
     (set) => ({
       theme: "dark", reduceMotion: false, paletteOpen: false, statsFilter: { platform: "all", patch: "latest", rank: "all" }, queueFilter: "all", matchFilter: {},
-      backendUrl: "http://127.0.0.1:8787", accessToken: "", myRiotId: "", patch: (p) => set(p),
+      backendUrl: defaultBackendUrl(import.meta.env.VITE_APEX_BACKEND_URL), accessToken: "", myRiotId: "", patch: (p) => set(p),
       autoCompact: false, autoOpenDraft: true, autoOpenSetup: true, overlayEnabled: false, overlayOpacity: 0.9, overlayCorner: "top-left", overlayPositions: {}, overlayMonitor: null, flashSlot: "F", autoRefreshRank: true, compact: false, hotkeys: { compactToggle: "Ctrl+Shift+M" }, recent: [], favourites: [],
       addRecent: (id) => set((s) => ({ recent: pushRecent(s.recent, id) })),
       removeRecent: (id) => set((s) => ({ recent: removeFromList(s.recent, id) })),
