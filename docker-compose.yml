@@ -1,0 +1,36 @@
+# Apex on a server: the backend (API + collector) behind Caddy, which gets a free HTTPS certificate by itself.
+# Settings come from a file named ".env" next to this one (copy ".env.server.example"). See docs/DEPLOY.md.
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      DB_PATH: /data/apex.db
+      # The server refuses to start on a non-local HOST without a token, so fail early with a clear message here.
+      APEX_ACCESS_TOKEN: ${APEX_ACCESS_TOKEN:?Set APEX_ACCESS_TOKEN in .env (see docs/DEPLOY.md)}
+    volumes:
+      - apex-data:/data        # the SQLite database lives here and survives rebuilds and updates
+    expose:
+      - "8787"                 # only Caddy can reach the API; it is not published to the internet directly
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APEX_DOMAIN: ${APEX_DOMAIN:?Set APEX_DOMAIN in .env (see docs/DEPLOY.md)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data       # certificates
+      - caddy-config:/config
+
+volumes:
+  apex-data:
+  caddy-data:
+  caddy-config:

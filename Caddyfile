@@ -1,0 +1,5 @@
+# {$APEX_DOMAIN} comes from .env. Caddy requests and renews the HTTPS certificate on its own (ports 80 and 443 must be open).
+{$APEX_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8787
+}

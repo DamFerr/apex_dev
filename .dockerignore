@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/target
+**/test-results
+**/playwright-report
+.git
+.github
+.env
+**/.env
+*.db
+*.db-journal
+apps/desktop/src-tauri
+docs
