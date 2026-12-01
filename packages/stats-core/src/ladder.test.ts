@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APEX_TIER_BASE, ladderPoints, ladderTicks, lpStep, pointsLabel, rankPointLabel } from "./ladder";
+import { APEX_TIER_BASE, ladderPoints, ladderTicks, lpStep, pointsLabel, rankPointLabel, ladderTickLabel } from "./ladder";
 
 describe("ladderPoints", () => {
   it("counts 400 per tier, 100 per division and the LP", () => {
@@ -68,3 +68,9 @@ describe("rankPointLabel", () => {
   it("uses the points label below Master", () => expect(rankPointLabel("EMERALD", 2264)).toBe("Emerald II · 64 LP"));
 });
 
+
+describe("ladderTickLabel", () => {
+  it("names the single apex tier of the chart", () => expect(ladderTickLabel(APEX_TIER_BASE + 600, "CHALLENGER")).toBe("Challenger · 600 LP"));
+  it("shows only the LP when the tiers differ, never Master+", () => expect(ladderTickLabel(APEX_TIER_BASE + 600, null)).toBe("600 LP"));
+  it("keeps the tier and division below Master", () => expect(ladderTickLabel(2264)).toBe("Emerald II"));
+});

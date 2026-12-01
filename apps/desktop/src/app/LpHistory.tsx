@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { useMemo } from "react";
 import type { RankSnapshot } from "@apex/schema";
-import { APEX_TIER_BASE, ladderPoints, ladderTicks, lpStep, pointsLabel, rankPointLabel } from "@apex/stats-core";
+import { APEX_TIER_BASE, ladderPoints, ladderTicks, lpStep, ladderTickLabel, rankPointLabel } from "@apex/stats-core";
 import { Skeleton } from "../components/ui";
 import { useRankHistory } from "../lib/api";
 import { useUi } from "../lib/store";
@@ -15,12 +15,17 @@ const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}
 /** Tier + division bucket (Master and above count as one), used to tell a promotion from a plain LP change. */
 const bucket = (pts: number) => Math.floor(Math.min(pts, APEX_TIER_BASE) / 100);
 
-const W = 760, H = 240, L = 112, R = 24, T = 16, B = 30;
+const W = 760, H = 240, R = 24, T = 16, B = 30;
 
 function Chart({ pts }: { pts: Pt[] }) {
   const reduce = useUi((s) => s.reduceMotion);
   const lo0 = Math.min(...pts.map((p) => p.pts)), hi0 = Math.max(...pts.map((p) => p.pts));
+  // The one Master/GM/Challenger tier all apex checks share (null if they differ or there are none): names the axis marks above Master.
+  const apexTiers = new Set(pts.filter((p) => p.pts >= APEX_TIER_BASE).map((p) => p.snap.rank.tier.toUpperCase()));
+  const apexTier = apexTiers.size === 1 ? [...apexTiers][0] : null;
   const ticks = ladderTicks(lo0, hi0), lo = ticks[0], hi = ticks[ticks.length - 1];
+  // Left margin fits the longest axis label (about 6.4 px per character at 11 px), so short labels like "Gold II" leave no gap.
+  const L = Math.max(56, Math.ceil(Math.max(...ticks.map((t) => ladderTickLabel(t, apexTier).length)) * 6.4) + 20);
   const x = (i: number) => (pts.length === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (pts.length - 1));
   const y = (v: number) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
   const peak = pts.reduce((a, p, i) => (p.pts > pts[a].pts ? i : a), 0), last = pts.length - 1;
@@ -31,7 +36,7 @@ function Chart({ pts }: { pts: Pt[] }) {
       {ticks.map((t) => (
         <g key={t}>
           <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="rgb(var(--line) / .08)" />
-          <text x={L - 10} y={y(t) + 4} textAnchor="end" className="fill-muted" fontSize="11">{t >= APEX_TIER_BASE ? pointsLabel(t) : pointsLabel(t, false)}</text>
+          <text x={L - 10} y={y(t) + 4} textAnchor="end" className="fill-muted" fontSize="11">{ladderTickLabel(t, apexTier)}</text>
         </g>))}
       {pts.length > 1 && <motion.path d={d} fill="none" stroke="rgb(var(--accent))" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round"
         initial={{ pathLength: reduce ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: reduce ? 0 : 1.1, ease: "easeOut" }} />}

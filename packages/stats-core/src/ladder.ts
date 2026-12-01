@@ -38,6 +38,17 @@ export function rankPointLabel(tier: string, points: number, showLp = true): str
   return APEX_TIERS.includes(t) ? `${title(t)}${showLp ? ` · ${Math.round(points - APEX_TIER_BASE)} LP` : ""}` : pointsLabel(points, showLp);
 }
 
+/**
+ * Label for an axis mark on the LP chart. Below Master it is the tier and division. At or above Master the scale is shared, so the mark is
+ * named by `apexTier` (the one Master/Grandmaster/Challenger tier every point on the chart has, or null when they differ): "Challenger · 600 LP",
+ * or just "600 LP" when no single tier fits, never a wrong or generic "Master+".
+ */
+export function ladderTickLabel(points: number, apexTier: string | null = null): string {
+  if (points < APEX_TIER_BASE) return pointsLabel(points, false);
+  const lp = `${Math.round(points - APEX_TIER_BASE)} LP`, t = apexTier?.toUpperCase();
+  return t && APEX_TIERS.includes(t) ? `${title(t)} · ${lp}` : lp;
+}
+
 export interface RankPoint { tier: string; division: string; lp: number; wins: number; losses: number }
 export interface LpStep {
   /** Ranked games played between the two checks (wins + losses). */
