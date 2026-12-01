@@ -36,7 +36,6 @@ Where Apex should beat Blitz / DPM.lol / Lolalytics / U.GG / DraftGap / iTero: o
 | `packages/lcu-mock` | Mock LCU server (bans, swaps, trades, dodges) |
 | `packages/draft-engine` | Draft layers A+B, comp analysis, personal layer |
 | `docs/COMPLIANCE.md` | Riot policy rules as applied in this repo |
-| `docs/STATUS_ARCHIVE.md` | Old long handoff (grep only) |
 
 ## 4. Where the repo differs from the original PDF
 - Backend is a **local Fastify + Node SQLite service** (`services/api`), not the PDF's Rust/Go + ClickHouse + Postgres + Redis cloud stack. Aggregates are computed from stored games in SQLite; only the 5 newest patches are kept.
@@ -169,7 +168,7 @@ Rule: P1 ships before P2 starts; do not start a phase before its predecessor's e
 ## 8. STEP BACKLOG (single-purpose steps, in execution order)
 Rules: one step per turn; max ~4 source files plus tests; if a step grows, split it here first. `[ ]` = open, `[x]` = done. Owner-only steps are marked (owner).
 
-### Done (one line each, details in `docs/STATUS_ARCHIVE.md`)
+### Done (one line each)
 - [x] P1 complete (shell, LCU connector + mock, import, search, profile, mastery, champion basics, settings).
 - [x] A.1 Champion stat strip. [x] A.2a Build panel: big coloured numbers. [x] A.2b Tables: big coloured win rates.
 - [x] B Match history: shared `MatchRow`, queue filter (backend `?queue=`).
@@ -299,4 +298,4 @@ Skill radar: see R above; strengths/weaknesses insights; champion pool analysis;
 - Decide personal vs commercial (monetization rules) and business model before any paid feature.
 - Riot key: dev key allows about 3 games/s in total; only a production key raises collection speed.
 - Risks: LCU or overlay changes after patches (keep the adapter layer in `lcu-core`); policy violations (check section 9 before building); biased stats (shrinkage, intervals, transparency); scope creep (one step per turn).
-- Known limits (details via `grep` in `docs/STATUS_ARCHIVE.md`, section 6): data fills in over time (rune pages, damage profiles and timelines only for newly collected games); variants need 10+ games; LP history only from Apex lookups; overlay is one of four corners, needs Borderless mode, build fetched once at lock-in.
+- Known limits: data fills in over time (rune pages, damage profiles and timelines only for newly collected games); variants need 10+ games; LP history only from Apex lookups; overlay is one of four corners, needs Borderless mode, build fetched once at lock-in.

@@ -9,7 +9,7 @@ You are my senior full-stack and desktop-app engineer on **Project Apex**, an al
 2. Read `PLAN.md` ONLY if context on the current step is missing (and then only the section for that step ID: `grep -n` / `sed -n`, not the whole file).
 3. Never scan the whole repository. Never run `ls -R`, `find`, `tree`, or `git ls-files` on the repo root. Listing a single directory is allowed only if `STATUS.md` names it.
 4. Never open: lockfiles (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `Cargo.lock`), `node_modules`, `dist`, `target`, `gen/`, `test-results`, `playwright-report`, `*.db`, images/icons, fonts, or any media/data asset.
-5. `docs/STATUS_ARCHIVE.md` is the old long handoff. Never read it in full; use `grep -n -i "<keyword>"` only when you need a past decision.
+5. Older decisions live in git history (`git log -S"<keyword>"`) and `PLAN.md`; there is no archive file.
 6. For files over ~150 lines, read only the part you need (`grep -n` then `sed -n 'A,Bp'`). Do not re-read a file you just edited.
 
 **How to get files cheaply (do not rely on a GitHub page fetch)**

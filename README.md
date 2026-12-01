@@ -1,17 +1,24 @@
 # Apex
 
 Desktop League of Legends companion built with Tauri 2, React, TypeScript, Vite, Tailwind, Zustand and TanStack Query.
-Every screen shows real data from the local backend (`services/api`), which talks to Riot with your API key and stores
-collected games in a local SQLite file. The app never sees the key.
+Every screen shows real data from the Apex backend (`services/api`), which talks to Riot with its API key and stores
+collected games in one SQLite file. The app never sees the key.
 
 ## Run
+The normal setup is a **hosted backend** (see `docs/DEPLOY.md`): the app opens, and its address comes from the build variable
+`VITE_APEX_BACKEND_URL` (`apps/desktop/.env.example`). Settings > Data > Advanced can change it.
 ```
 pnpm install
-copy services\api\.env.example services\api\.env     # then edit .env: set RIOT_API_KEY and RIOT_PLATFORM
-pnpm api                                              # terminal 1: backend on http://127.0.0.1:8787
-pnpm tauri dev                                        # terminal 2: native window (first run compiles Rust)
+pnpm tauri dev          # native window (first run compiles Rust)
 ```
 Then open Settings and enter your Riot ID. Prerequisites: Node 20+, pnpm, Rust (MSVC), Visual Studio C++ Build Tools, WebView2.
+
+### Local backend (development only)
+```
+copy services\api\.env.example services\api\.env   # then edit .env: set RIOT_API_KEY and RIOT_PLATFORM
+pnpm api                                            # backend on http://127.0.0.1:8787, creates a local apex.db
+```
+Then set Settings > Data > Advanced > Backend address to `http://127.0.0.1:8787`. The local `apex.db` is git-ignored and separate from the server's database.
 
 ## Develop and test
 ```
@@ -30,7 +37,7 @@ Test-only tooling, never shown in the app:
 ## Layout
 - `apps/desktop/src` React UI: `app/` screens and shell, `components/` design system, `lib/` api client, stores, Data Dragon, LCU transport.
 - `apps/desktop/src-tauri/src` Rust: `lcu.rs` (League client connector), `overlay.rs` (overlay window groundwork).
-- `services/api` local backend: Riot client with rate limiter, data collector, stats, live game, recap.
+- `services/api` backend (hosted, or local for development): Riot client with rate limiter, data collector, stats, live game, recap.
 - `packages/schema` shared types and the `ApexApi` contract. `packages/stats-core` Wilson, shrinkage, z-score, tier grades.
 - `packages/lcu-core` champ select reducer, event parsing, import trigger. `packages/draft-engine` win probability and recommendations from collected games.
 
@@ -63,7 +70,7 @@ focus returns after the command palette, page title and a polite live region ann
 See `docs/COMPLIANCE.md` for the Riot policy checklist.
 
 ## Backend details
-The backend listens on 127.0.0.1 only. Rank, match history, match detail, mastery and champion statistics (win/pick/ban rates, items, keystone runes, matchups) all come from Riot and the data collector.
+The backend listens on 127.0.0.1 by default; on a server it sits behind Caddy with `HOST`, rate limits and tokens as described in `docs/DEPLOY.md`. Rank, match history, match detail, mastery and champion statistics (win/pick/ban rates, items, keystone runes, matchups) all come from Riot and the data collector.
 
 ### Filters (region, patch, rank)
 Every stats screen shares one filter bar. Every region (17) and every rank is always offered, so filtering is instant; the patch menu lists the 5 newest patches that have data (plus "Latest patch" and "Last 5 patches", which combines them);
@@ -71,14 +78,14 @@ options the collector has not filled in yet say "no data yet". Ranks are cumulat
 above it** (there is no "exactly Emerald"); "All ranks" is Iron and up.
 
 ### Data collector
-Starts by itself with `pnpm api` and covers every region and every rank (all ladders: region x tier x division), with 16 parallel
+Starts by itself with the backend (`pnpm api` locally, the Docker container on the server) and covers every region and every rank (all ladders: region x tier x division), with 16 parallel
 workers at low priority (80% of each region's rate limit, which Riot enforces per region; set `COLLECT_SHARE` to change). Workers are spread over the four Riot clusters so every limit stays in use. A development key caps this at roughly 3 games per second in total. Pause or resume it in Settings. Optional
 `.env` settings: `COLLECT_DISABLED=1`, `COLLECT_CONCURRENCY`, `COLLECT_SHARE`, `COLLECT_PAGES`, `COLLECT_TIMELINES`, `COLLECT_ONLY_PLATFORMS`, `COLLECT_ONLY_TIERS`. The service reads the key's real
 rate limits from Riot's responses, so a production key runs faster automatically.
 
 ### Patch retention (last 5 patches)
 Apex keeps, collects and shows only the 5 newest patches. The newest patch is the highest one seen in the collected games (compared numerically, so 16.10 is newer than 16.9), never decided by the clock. Games of older patches are refused by the collector, and
-the games of the patch that falls out of the window (with their players, runes, timelines and bans) are deleted when the first game of a new patch arrives and again on every start of `pnpm api`. LP history is not patch data and is never deleted.
+the games of the patch that falls out of the window (with their players, runes, timelines and bans) are deleted when the first game of a new patch arrives and again on every start of the backend. LP history is not patch data and is never deleted.
 "All patches" no longer exists: the "Last 5 patches" option is the widest view.
 
 ### Players and drafts
