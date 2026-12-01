@@ -1,6 +1,6 @@
 # Deploying the Apex backend on a server (S.3)
 
-Runs the API and the data collector 24/7 on a small EU VPS, behind Caddy (automatic HTTPS). One process, one SQLite file on the server's disk. For private use (you and testers) behind an access token; not a public release (see `PLAN.md` S.5).
+Runs the API and the data collector 24/7 on a small EU VPS, behind Caddy (automatic HTTPS). One process, one SQLite file on the server's disk. The backend is open (no login in the app, S.6): abuse is limited per client IP, and only you (admin token) can start or stop the collector. Use a production Riot key before a real public release (see `PLAN.md` S.5); with a personal key, keep `CLIENT_RATE_PER_MIN` low.
 
 You need: a VPS with Ubuntu 24.04 (1 vCPU, 2 GB RAM, 20 GB disk is enough to start), a domain name (or the free `sslip.io` trick below), your Riot API key.
 
@@ -24,10 +24,10 @@ curl -fsSL https://get.docker.com | sh
 git clone https://github.com/DamFerr/apex_dev.git
 cd apex_dev
 cp .env.server.example .env
-openssl rand -hex 32        # prints the access token: copy it
-nano .env                   # fill in APEX_DOMAIN, APEX_ACCESS_TOKEN (paste), RIOT_API_KEY; save with Ctrl+O, exit Ctrl+X
+openssl rand -hex 32        # prints the admin token: copy it
+nano .env                   # fill in APEX_DOMAIN, APEX_ADMIN_TOKEN (paste), RIOT_API_KEY; keep the APEX_OPEN, CLIENT_RATE_PER_MIN and TRUST_PROXY lines; save with Ctrl+O, exit Ctrl+X
 ```
-Optional, recommended before anyone else has the access token (S.5c): add `APEX_ADMIN_TOKEN=<another openssl rand -hex 32>` to `.env`, then `docker compose up -d`. From then on the collector can only be started or stopped by a client that also has this admin token (Settings > Data > Advanced > Admin token); the shared access token alone gets 403. Unset = the old behaviour.
+The API refuses to start if `APEX_OPEN=1`, `CLIENT_RATE_PER_MIN` (above 0) or `APEX_ADMIN_TOKEN` is missing. The admin token is the only way to start/stop the collector (Settings > Data > Advanced > Admin token); without it that gets 403.
 
 `.env` stays on the server (git-ignored). Never paste the key or token anywhere public.
 
@@ -35,7 +35,7 @@ Optional, recommended before anyone else has the access token (S.5c): add `APEX_
 ```bash
 docker compose up -d --build
 docker compose ps           # api should say "healthy", caddy "running"
-docker compose logs -f api  # Ctrl+C to leave; look for "Apex API running ... (access token required)"
+docker compose logs -f api  # Ctrl+C to leave; look for "Apex API running ... (admin token for collector start/stop)"
 ```
 First start takes a few minutes (build, certificate).
 
@@ -43,14 +43,14 @@ First start takes a few minutes (build, certificate).
 From your own PC (PowerShell):
 ```powershell
 curl.exe https://apex.yourdomain.com/health
-curl.exe -i https://apex.yourdomain.com/v1/collector
-curl.exe -H "Authorization: Bearer <your token>" https://apex.yourdomain.com/v1/collector
+curl.exe https://apex.yourdomain.com/v1/collector
+curl.exe -i -X POST -H "X-Apex: 1" https://apex.yourdomain.com/v1/collector/stop
 ```
-Expect: `{"ok":true,"hasKey":true}`, then `401`, then the collector status JSON (it starts empty: this is a fresh database until S.4).
+Expect: `{"ok":true,"hasKey":true}`, then the collector status JSON (it starts empty on a fresh database), then `403` (stop needs the admin token).
 
 ## 7. Use it in the app
-Settings > Data: set **Backend address** to `https://apex.yourdomain.com`, paste the **Access token**, press **Test connection** ("Backend is running and has an API key").
-The app on your PC still works with the local backend if you set the address back to `http://127.0.0.1:8787` and clear the token.
+Settings > Data > Advanced: set **Backend address** to `https://apex.yourdomain.com`, press **Test connection** ("Backend is running and has an API key"). As the owner, also paste the **Admin token** so you can pause/resume the collector.
+The app on your PC still works with the local backend if you set the address back to `http://127.0.0.1:8787`.
 
 ## Backups (daily, S.4)
 `scripts/backup-db.sh` makes a safe snapshot of the database while the collector keeps running (it uses SQLite `VACUUM INTO`, not a raw file copy), saves it compressed in `~/apex-backups/` and keeps the newest 7.
@@ -98,10 +98,8 @@ The database lives in the Docker volume `apex-data` (inside the API container: `
 
 ## Troubleshooting
 - `APEX_DOMAIN` error on `up`: the value is empty in `.env`.
-- API container exits at start with "APEX_ACCESS_TOKEN is empty" or "Open mode ... also needs ...": set the access token, or for a public backend set `APEX_OPEN=1`, `CLIENT_RATE_PER_MIN` and `APEX_ADMIN_TOKEN` (see Public mode).
+- API container exits at start with "APEX_ACCESS_TOKEN is empty" or "Open mode ... also needs ...": set `APEX_OPEN=1`, `CLIENT_RATE_PER_MIN` and `APEX_ADMIN_TOKEN` in `.env`.
+- The app says "This backend is private": the server still has `APEX_ACCESS_TOKEN` set. Clear it in `.env` and `docker compose up -d`.
 - No certificate / browser warning: the name does not point at the server yet, or ports 80/443 are closed. Check `docker compose logs caddy`.
 - `RIOT_API_KEY is missing` in the api log: fill it in `.env`, then `docker compose up -d`.
 - Personal Riot keys have low limits; the collector uses `COLLECT_SHARE` (default 0.8) of them. Lower it in `.env` if the app feels slow.
-
-## Public mode (S.5d, no shared token)
-For a release where normal users must not need a token: in the server `.env` leave `APEX_ACCESS_TOKEN` empty and set `APEX_OPEN=1`, `CLIENT_RATE_PER_MIN=600`, `TRUST_PROXY=1` and `APEX_ADMIN_TOKEN`, then `docker compose up -d`. The API refuses to start if the limit or the admin token is missing. Only you (admin token) can start or stop the collector; everybody else is limited per IP. The app sends no `Authorization` header when its token field is empty. Do this only with a production Riot key and after the compliance checklist; with a personal key keep the shared token.

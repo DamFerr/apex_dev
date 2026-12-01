@@ -7,7 +7,7 @@ import { normalizeSearch } from "../searchMatch";
 import { fetchStoredPlayers } from "./storedPlayers";
 
 /** Screens only ever use this. It always talks to the local backend (services/api). */
-export const api: ApexApi = createHttpApi(() => useUi.getState().backendUrl, () => useUi.getState().accessToken);
+export const api: ApexApi = createHttpApi(() => useUi.getState().backendUrl);
 
 /** Part of every query key, so results from a different backend address are never reused. */
 export const useScope = () => useUi((s) => s.backendUrl);
@@ -65,7 +65,7 @@ export function useStoredPlayers(text: string, enabled = true): string[] {
   const q = debounced, live = enabled && normalizeSearch(text).length >= 2, on = live && normalizeSearch(q).length >= 2;
   const { data } = useQuery({
     queryKey: [base, "stored-players", q], enabled: on, retry: false, staleTime: 30_000, placeholderData: keepPreviousData,
-    queryFn: ({ signal }) => fetchStoredPlayers(base, q, signal, fetch, useUi.getState().accessToken),
+    queryFn: ({ signal }) => fetchStoredPlayers(base, q, signal),
   });
   // Memoised: the palette recomputes its rows (and scrolls the highlighted one into view) whenever this array changes.
   return useMemo(() => (live && data ? data.map((p) => p.riotId) : NONE), [live, data]);

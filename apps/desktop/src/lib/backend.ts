@@ -17,12 +17,6 @@ export function isLocalBackend(base: string): boolean {
   catch { return true; } // an unparsable address is shown with the local wording; Settings rejects it before saving
 }
 
-/** `Authorization: Bearer` header when a token is set, nothing otherwise (the backend only asks for one when APEX_ACCESS_TOKEN is set). */
-export function authHeaders(token: string): Record<string, string> {
-  const t = token.trim();
-  return t ? { Authorization: `Bearer ${t}` } : {};
-}
-
 /** `X-Apex-Admin` header (S.5c), only when an admin token is set. Sent only with collector start/stop, never with normal requests. */
 export function adminHeaders(adminToken: string): Record<string, string> {
   const t = adminToken.trim();
@@ -34,8 +28,8 @@ export function unreachableText(base: string): string {
   return isLocalBackend(base) ? `Local backend not reachable at ${base}. Start it with "pnpm api".` : `Backend not reachable at ${base}. Check the address and your internet connection.`;
 }
 
-/** Message for a 401 from a token-protected backend. */
-export const WRONG_TOKEN_TEXT = "The backend refused the access token. Check it in Settings > Data.";
+/** Message for a 401: the backend still runs in private mode (shared access token). The app has no access token any more (S.6), so this backend cannot be used. */
+export const PRIVATE_BACKEND_TEXT = "This backend is private (it asks for an access token, which Apex no longer uses). Ask its owner to open it, or change the backend address in Settings > Data.";
 
 /** Message for a 403 on collector start/stop: the backend wants the owner's admin token. */
 export const ADMIN_TOKEN_TEXT = "The backend needs the admin token to start or stop the collector. Enter it in Settings > Data > Advanced.";
@@ -48,13 +42,13 @@ export function normalizeBackendUrl(input: string): string | null {
   try { const u = new URL(v); return u.protocol === "http:" || u.protocol === "https:" ? v : null; } catch { return null; }
 }
 
-export type BackendCheck = "ok" | "no-key" | "wrong-token" | "unreachable";
+export type BackendCheck = "ok" | "no-key" | "private" | "unreachable";
 
 /**
- * Settings > Test connection. `/health` is open, so it only proves the server is there; `/v1/collector` needs the token, so a 401 there
- * means "reachable but wrong token". That is how "unreachable" and "wrong token" are told apart.
+ * Settings > Test connection. `/health` is always open, so it only proves the server is there; `/v1/collector` is protected on a private
+ * backend, so a 401 there means "reachable but private". That is how "unreachable" and "private" are told apart.
  */
-export async function checkBackend(base: string, token: string, fetchImpl: typeof fetch = fetch): Promise<BackendCheck> {
+export async function checkBackend(base: string, fetchImpl: typeof fetch = fetch): Promise<BackendCheck> {
   let health: { ok: boolean; hasKey: boolean };
   try {
     const r = await fetchImpl(`${base}/health`);
@@ -62,8 +56,8 @@ export async function checkBackend(base: string, token: string, fetchImpl: typeo
     health = (await r.json()) as { ok: boolean; hasKey: boolean };
   } catch { return "unreachable"; }
   try {
-    const r = await fetchImpl(`${base}/v1/collector`, { headers: authHeaders(token) });
-    if (r.status === 401) return "wrong-token";
+    const r = await fetchImpl(`${base}/v1/collector`);
+    if (r.status === 401) return "private";
   } catch { return "unreachable"; }
   return health.ok && health.hasKey ? "ok" : "no-key";
 }

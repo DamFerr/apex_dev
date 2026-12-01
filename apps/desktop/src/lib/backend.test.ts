@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminHeaders, authHeaders, defaultBackendUrl, LOCAL_BACKEND, checkBackend, isLocalBackend, normalizeBackendUrl, unreachableText } from "./backend";
+import { adminHeaders, defaultBackendUrl, LOCAL_BACKEND, checkBackend, isLocalBackend, normalizeBackendUrl, unreachableText } from "./backend";
 
 const reply = (status: number, body: unknown = {}) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
 /** Fake fetch: routes by path suffix, records the headers it saw. */
@@ -22,11 +22,6 @@ describe("backend helpers", () => {
   it("builds the admin header only with an admin token", () => {
     expect(adminHeaders("")).toEqual({}); expect(adminHeaders("  ")).toEqual({}); expect(adminHeaders(" a1 ")).toEqual({ "X-Apex-Admin": "a1" });
   });
-  it("builds the bearer header only with a token", () => {
-    expect(authHeaders("")).toEqual({});
-    expect(authHeaders("  ")).toEqual({});
-    expect(authHeaders(" abc ")).toEqual({ Authorization: "Bearer abc" });
-  });
   it("words the unreachable error by location", () => {
     expect(unreachableText("http://127.0.0.1:8787")).toContain("pnpm api");
     expect(unreachableText("https://apex.example.com")).not.toContain("pnpm api");
@@ -37,14 +32,14 @@ describe("backend helpers", () => {
     expect(normalizeBackendUrl("")).toBeNull();
     expect(normalizeBackendUrl("ftp://x.y")).toBeNull();
   });
-  it("test connection: ok, no key, wrong token, unreachable", async () => {
+  it("test connection: ok, no key, private, unreachable", async () => {
     const seen: Array<Record<string, string> | undefined> = [];
-    expect(await checkBackend("b", "tok", fake({ "/health": reply(200, { ok: true, hasKey: true }), "/v1/collector": reply(200) }, seen))).toBe("ok");
-    expect(seen[1]).toEqual({ Authorization: "Bearer tok" });
-    expect(await checkBackend("b", "", fake({ "/health": reply(200, { ok: true, hasKey: false }), "/v1/collector": reply(200) }))).toBe("no-key");
-    expect(await checkBackend("b", "bad", fake({ "/health": reply(200, { ok: true, hasKey: true }), "/v1/collector": reply(401) }))).toBe("wrong-token");
-    expect(await checkBackend("b", "", fake({ "/health": "throw" }))).toBe("unreachable");
-    expect(await checkBackend("b", "", fake({ "/health": reply(502) }))).toBe("unreachable");
+    expect(await checkBackend("b", fake({ "/health": reply(200, { ok: true, hasKey: true }), "/v1/collector": reply(200) }, seen))).toBe("ok");
+    expect(seen[1]).toBeUndefined(); // no Authorization header any more
+    expect(await checkBackend("b", fake({ "/health": reply(200, { ok: true, hasKey: false }), "/v1/collector": reply(200) }))).toBe("no-key");
+    expect(await checkBackend("b", fake({ "/health": reply(200, { ok: true, hasKey: true }), "/v1/collector": reply(401) }))).toBe("private");
+    expect(await checkBackend("b", fake({ "/health": "throw" }))).toBe("unreachable");
+    expect(await checkBackend("b", fake({ "/health": reply(502) }))).toBe("unreachable");
   });
 });
 
