@@ -50,6 +50,30 @@ Expect: `{"ok":true,"hasKey":true}`, then `401`, then the collector status JSON 
 Settings > Data: set **Backend address** to `https://apex.yourdomain.com`, paste the **Access token**, press **Test connection** ("Backend is running and has an API key").
 The app on your PC still works with the local backend if you set the address back to `http://127.0.0.1:8787` and clear the token.
 
+## Backups (daily, S.4)
+`scripts/backup-db.sh` makes a safe snapshot of the database while the collector keeps running (it uses SQLite `VACUUM INTO`, not a raw file copy), saves it compressed in `~/apex-backups/` and keeps the newest 7.
+```bash
+cd ~/apex_dev
+chmod +x scripts/backup-db.sh        # once
+./scripts/backup-db.sh               # try it now: prints "Backup ok: ..."
+crontab -e                           # pick nano if asked, add this line at the end, save, exit:
+```
+```
+15 4 * * * /root/apex_dev/scripts/backup-db.sh >> /root/apex-backups/backup.log 2>&1
+```
+(runs every day at 04:15 server time; if you cloned somewhere else than `/root/apex_dev`, change the path). Check later with `ls -lh ~/apex-backups` and `tail ~/apex-backups/backup.log`. Change how many are kept with `KEEP=14 ...` in front of the command.
+
+The backups are on the same server: they protect against a bad update or a deleted volume, NOT against losing the server. To also keep one on your PC (PowerShell): `scp root@<server-ip>:apex-backups/apex-*.db.gz C:\dev\backups\` (or turn on Hetzner's own backups).
+
+**Restore** (replaces the current database; the collector stops while you do it):
+```bash
+cd ~/apex_dev
+docker compose stop api
+gunzip -k ~/apex-backups/apex-<date>.db.gz
+docker compose cp ~/apex-backups/apex-<date>.db api:/data/apex.db
+docker compose start api
+```
+
 ## Everyday commands (on the server, in `apex_dev`)
 | Task | Command |
 |---|---|
@@ -59,7 +83,7 @@ The app on your PC still works with the local backend if you set the address bac
 | Change a setting (key, token, collector) | `nano .env && docker compose up -d` |
 | Stop | `docker compose down` (the database volume is kept) |
 
-The database lives in the Docker volume `apex-data` (inside the API container: `/data/apex.db`). `docker compose down -v` DELETES it: never use `-v`. Moving your current local `apex.db` here and the daily backup are step S.4.
+The database lives in the Docker volume `apex-data` (inside the API container: `/data/apex.db`). `docker compose down -v` DELETES it: never use `-v`. Starting with a fresh database was the owner's choice (the local `apex.db` is not moved); the daily backup is in the Backups section above.
 
 ## Troubleshooting
 - `APEX_ACCESS_TOKEN` / `APEX_DOMAIN` error on `up`: the value is empty in `.env`.
