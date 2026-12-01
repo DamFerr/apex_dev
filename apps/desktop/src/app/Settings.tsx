@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button, Chip, spring } from "../components/ui";
 import { combo } from "../lib/hotkeys";
 import { useFilterOptions } from "../lib/api";
+import { checkBackend, isLocalBackend, normalizeBackendUrl, unreachableText } from "../lib/backend";
 import { collectorCommand, useCollector } from "../lib/collector";
 import { platformName } from "../lib/platforms";
 import { RIOT_ID_RE } from "../lib/riotId";
@@ -35,21 +36,23 @@ function HotkeyField({ id, label }: { id: string; label: string }) {
   return <Row label={label}><button onClick={() => setRec(true)} className="focus-ring min-w-36 h-8 px-3 rounded-md bg-raised/60 border border-line/10 text-xs">{rec ? "Press keys… (Esc to cancel)" : hotkeys[id]}</button></Row>;
 }
 
-async function testBackend(base: string) {
-  try {
-    const r = await fetch(`${base}/health`), j = (await r.json()) as { ok: boolean; hasKey: boolean };
-    toast(j.ok && j.hasKey ? "Local backend is running and has an API key" : "Backend is running but has no API key", j.hasKey ? "info" : "error");
-  } catch { toast("Can't reach the local backend. Start it with: pnpm api", "error"); }
+async function testBackend(base: string, token: string) {
+  const r = await checkBackend(base, token);
+  const who = isLocalBackend(base) ? "Local backend" : "Backend";
+  if (r === "ok") toast(`${who} is running and has an API key`, "info");
+  else if (r === "no-key") toast("Backend is running but has no API key", "error");
+  else if (r === "wrong-token") toast("Backend reached, but it refused the access token", "error");
+  else toast(unreachableText(base), "error");
 }
 
 function CollectorRow() {
-  const { data, refetch } = useCollector(), base = useUi((s) => s.backendUrl), cover = useFilterOptions(false).data;
-  const act = async (cmd: "start" | "stop") => { try { await collectorCommand(base, cmd); await refetch(); } catch { toast("Can't reach the local backend. Start it with: pnpm api", "error"); } };
+  const { data, refetch } = useCollector(), base = useUi((s) => s.backendUrl), token = useUi((s) => s.accessToken), cover = useFilterOptions(false).data;
+  const act = async (cmd: "start" | "stop") => { try { await collectorCommand(base, cmd, token); await refetch(); } catch (e) { toast(e instanceof Error && e.message.includes("access token") ? e.message : unreachableText(base), "error"); } };
   const withData = (cover?.platforms ?? []).filter((p) => p.matches > 0).sort((a, b) => b.matches - a.matches);
   return (
     <Row label="Data collector" hint="Runs by itself whenever the backend is running and covers every region and rank, using half of your Riot rate limit. You can pause it, and everything keeps working with what is already collected.">
       <div className="text-right space-y-2 max-w-md">
-        <div className="text-sm" aria-live="polite">{data ? `${data.running ? "Collecting" : "Paused"} · ${data.matches.toLocaleString()} games · ${data.crawled.toLocaleString()} players crawled · ladders ${data.ladders.seeded}/${data.ladders.total}` : "Backend not reachable"}</div>
+        <div className="text-sm" aria-live="polite">{data ? `${data.running ? "Collecting" : "Paused"} · ${data.matches.toLocaleString()} games · ${data.crawled.toLocaleString()} players crawled · ladders ${data.ladders.seeded}/${data.ladders.total}` : "Backend not reachable (check address and token below)"}</div>
         {data && withData.length > 0 && <div className="text-xs text-muted">{withData.map((p) => `${platformName(p.id)} ${p.matches.toLocaleString()}`).join(" · ")}</div>}
         {data?.lastError && <div className={`text-xs ${data.fatal ? "text-bad" : "text-muted"}`}>{data.fatal ? data.lastError : `Recent hiccup, retrying automatically: ${data.lastError}`}</div>}
         <Button variant="ghost" disabled={!data} onClick={() => void act(data?.running ? "stop" : "start")}>{data?.running ? "Pause collector" : "Resume collector"}</Button>
@@ -104,7 +107,15 @@ export function Settings() {
         <Row label="Refresh my rank after each game" hint="When a game you played ends, Apex looks up your own rank again (twice, 30 s and 2 min later) so Home, Profile and LP history are current. Needs your Riot ID and the League client; nothing else is looked up.">
           <Toggle on={u.autoRefreshRank} onChange={(v) => u.patch({ autoRefreshRank: v })} label="Refresh my rank after each game" /></Row>
         <CollectorRow />
-        <Row label="Backend" hint={u.backendUrl}><Button variant="ghost" onClick={() => void testBackend(u.backendUrl)}>Test connection</Button></Row>
+        <Row label="Backend address" hint="Where Apex gets its data. The default is the backend on this PC (pnpm api); for a hosted backend enter its address, for example https://apex.example.com.">
+          <input aria-label="Backend address" defaultValue={u.backendUrl} key={u.backendUrl} spellCheck={false} placeholder="http://127.0.0.1:8787" className="focus-ring h-8 w-64 px-3 rounded-md bg-raised/60 border border-line/10 text-sm placeholder:text-muted"
+            onBlur={(e) => { const v = normalizeBackendUrl(e.target.value); if (!v) { toast("Enter a full address such as https://apex.example.com", "error"); e.target.value = u.backendUrl; } else if (v !== u.backendUrl) u.patch({ backendUrl: v }); else e.target.value = v; }}
+            onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></Row>
+        <Row label="Access token" hint="Only needed when the backend owner gave you one. Stored on this device and sent only to the backend address above. Leave empty for the local backend.">
+          <input aria-label="Access token" type="password" autoComplete="off" defaultValue={u.accessToken} key={u.accessToken} spellCheck={false} placeholder="(none)" className="focus-ring h-8 w-64 px-3 rounded-md bg-raised/60 border border-line/10 text-sm placeholder:text-muted"
+            onBlur={(e) => { const v = e.target.value.trim(); if (v !== u.accessToken) u.patch({ accessToken: v }); }}
+            onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></Row>
+        <Row label="Connection" hint="Checks that the backend answers and accepts the token."><Button variant="ghost" onClick={() => void testBackend(u.backendUrl, u.accessToken)}>Test connection</Button></Row>
       </Card>
       <Card title="Hotkeys">
         <Row label="Command palette"><kbd className="rounded border border-line/15 px-2 py-1 text-xs text-muted">Ctrl+K (fixed)</kbd></Row>

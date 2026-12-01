@@ -1,0 +1,49 @@
+/** Helpers for talking to the Apex backend, which may run on this PC or on a server (S.2). Pure, so they are easy to test. */
+
+/** True when the address points at this computer (localhost, 127.x, ::1). Anything else is a hosted backend. */
+export function isLocalBackend(base: string): boolean {
+  try { const h = new URL(base).hostname.replace(/^\[|\]$/g, ""); return h === "localhost" || h === "::1" || /^127\./.test(h); }
+  catch { return true; } // an unparsable address is shown with the local wording; Settings rejects it before saving
+}
+
+/** `Authorization: Bearer` header when a token is set, nothing otherwise (the backend only asks for one when APEX_ACCESS_TOKEN is set). */
+export function authHeaders(token: string): Record<string, string> {
+  const t = token.trim();
+  return t ? { Authorization: `Bearer ${t}` } : {};
+}
+
+/** Error text for "could not connect": names the real cause for a local backend, and does not tell remote users to run `pnpm api`. */
+export function unreachableText(base: string): string {
+  return isLocalBackend(base) ? `Local backend not reachable at ${base}. Start it with "pnpm api".` : `Backend not reachable at ${base}. Check the address and your internet connection.`;
+}
+
+/** Message for a 401 from a token-protected backend. */
+export const WRONG_TOKEN_TEXT = "The backend refused the access token. Check it in Settings > Data.";
+
+/** Normalises what the user typed: trims, adds http:// when missing, drops trailing slashes. Returns null when it is not a usable http(s) address. */
+export function normalizeBackendUrl(input: string): string | null {
+  let v = input.trim().replace(/\/+$/, "");
+  if (!v) return null;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) v = `http://${v}`;
+  try { const u = new URL(v); return u.protocol === "http:" || u.protocol === "https:" ? v : null; } catch { return null; }
+}
+
+export type BackendCheck = "ok" | "no-key" | "wrong-token" | "unreachable";
+
+/**
+ * Settings > Test connection. `/health` is open, so it only proves the server is there; `/v1/collector` needs the token, so a 401 there
+ * means "reachable but wrong token". That is how "unreachable" and "wrong token" are told apart.
+ */
+export async function checkBackend(base: string, token: string, fetchImpl: typeof fetch = fetch): Promise<BackendCheck> {
+  let health: { ok: boolean; hasKey: boolean };
+  try {
+    const r = await fetchImpl(`${base}/health`);
+    if (!r.ok) return "unreachable";
+    health = (await r.json()) as { ok: boolean; hasKey: boolean };
+  } catch { return "unreachable"; }
+  try {
+    const r = await fetchImpl(`${base}/v1/collector`, { headers: authHeaders(token) });
+    if (r.status === 401) return "wrong-token";
+  } catch { return "unreachable"; }
+  return health.ok && health.hasKey ? "ok" : "no-key";
+}

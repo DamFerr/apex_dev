@@ -1,4 +1,6 @@
-/** A player the local backend has already looked up (mirrors `StoredPlayer` in services/api/src/players.ts). */
+import { authHeaders } from "../backend";
+
+/** A player the backend has already looked up (mirrors `StoredPlayer` in services/api/src/players.ts). */
 export interface StoredPlayer { riotId: string; seenAt: number }
 
 /**
@@ -6,9 +8,9 @@ export interface StoredPlayer { riotId: string; seenAt: number }
  * never calls Riot. This is a convenience for the search palette, so it never throws: backend offline, an error status or a strange answer
  * all give [] and the palette just shows its other groups.
  */
-export async function fetchStoredPlayers(base: string, q: string, signal?: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<StoredPlayer[]> {
+export async function fetchStoredPlayers(base: string, q: string, signal?: AbortSignal, fetchImpl: typeof fetch = fetch, token = ""): Promise<StoredPlayer[]> {
   try {
-    const res = await fetchImpl(`${base}/v1/players?${new URLSearchParams({ q, limit: "8" })}`, { signal });
+    const res = await fetchImpl(`${base}/v1/players?${new URLSearchParams({ q, limit: "8" })}`, { signal, headers: authHeaders(token) });
     if (!res.ok) return [];
     const data: unknown = await res.json();
     if (!Array.isArray(data)) return [];

@@ -44,3 +44,21 @@ describe("getLadderPlayer", () => {
   it("asks the row route with the puuid encoded", async () =>
     expect(await urlOf((a) => a.getLadderPlayer("euw1", "ab-_c"))).toBe("http://127.0.0.1:8787/v1/ladder/euw1/players/ab-_c?"));
 });
+
+describe("access token (S.2)", () => {
+  it("sends Authorization: Bearer when a token is set, no header otherwise", async () => {
+    const seen: unknown[] = [];
+    vi.stubGlobal("fetch", async (_u: string, init?: { headers?: unknown }) => { seen.push(init?.headers); return { ok: true, json: async () => radar }; });
+    await createHttpApi(() => "b", () => "tok").getRadar("A#1");
+    await createHttpApi(() => "b").getRadar("A#1");
+    expect(seen).toEqual([{ Authorization: "Bearer tok" }, {}]);
+  });
+  it("turns a 401 into the wrong-token message", async () => {
+    vi.stubGlobal("fetch", async () => ({ ok: false, status: 401, json: async () => ({ error: "unauthorized" }) }));
+    await expect(createHttpApi(() => "b", () => "bad").getRadar("A#1")).rejects.toThrow("access token");
+  });
+  it("does not tell a hosted-backend user to run pnpm api", async () => {
+    vi.stubGlobal("fetch", async () => { throw new TypeError("Failed to fetch"); });
+    await expect(createHttpApi(() => "https://apex.example.com").getRadar("A#1")).rejects.toThrow(/^(?!.*pnpm api)/);
+  });
+});

@@ -1,17 +1,20 @@
 import type { ApexApi, MatchFilter, MatchPage, MatchSummary } from "@apex/schema";
+import { WRONG_TOKEN_TEXT, authHeaders, unreachableText } from "../backend";
 
 /** The backend serves at most 20 games per page; longer windows are read page by page (bounded, so a rarely played queue cannot loop for long). */
 const PAGE_CAP = 20, MAX_PAGES = 6;
 
 /**
- * Talks to your local Apex backend (services/api). The Riot API key lives only there, never in the app.
+ * Talks to the Apex backend (services/api), on this PC or on a server. The Riot API key lives only there, never in the app.
+ * `token` is the optional access token (sent as `Authorization: Bearer`; the backend only asks for it when APEX_ACCESS_TOKEN is set).
  */
-export function createHttpApi(base: () => string): ApexApi {
+export function createHttpApi(base: () => string, token: () => string = () => ""): ApexApi {
   async function get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
     const q = new URLSearchParams(params);
     let res: Response;
-    try { res = await fetch(`${base()}${path}?${q}`); }
-    catch { throw new Error(`Local backend not reachable at ${base()}. Start it with "pnpm api".`); }
+    try { res = await fetch(`${base()}${path}?${q}`, { headers: authHeaders(token()) }); }
+    catch { throw new Error(unreachableText(base())); }
+    if (res.status === 401) throw new Error(WRONG_TOKEN_TEXT);
     if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `Backend error ${res.status}`);
     return (await res.json()) as T;
   }
