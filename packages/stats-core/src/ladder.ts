@@ -29,6 +29,15 @@ export function pointsLabel(points: number, showLp = true): string {
   return `${title(tier)} ${div}${showLp ? ` · ${Math.floor(p % 100)} LP` : ""}`;
 }
 
+/**
+ * Label for a player's own rank. Master, Grandmaster and Challenger share one LP scale, so the number alone cannot tell them apart; the tier
+ * stored with the rank check can. Above Master it names that tier ("Challenger · 2949 LP"); below it falls back to `pointsLabel`.
+ */
+export function rankPointLabel(tier: string, points: number, showLp = true): string {
+  const t = tier.toUpperCase();
+  return APEX_TIERS.includes(t) ? `${title(t)}${showLp ? ` · ${Math.round(points - APEX_TIER_BASE)} LP` : ""}` : pointsLabel(points, showLp);
+}
+
 export interface RankPoint { tier: string; division: string; lp: number; wins: number; losses: number }
 export interface LpStep {
   /** Ranked games played between the two checks (wins + losses). */

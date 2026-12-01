@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APEX_TIER_BASE, ladderPoints, ladderTicks, lpStep, pointsLabel } from "./ladder";
+import { APEX_TIER_BASE, ladderPoints, ladderTicks, lpStep, pointsLabel, rankPointLabel } from "./ladder";
 
 describe("ladderPoints", () => {
   it("counts 400 per tier, 100 per division and the LP", () => {
@@ -57,3 +57,14 @@ describe("ladderTicks", () => {
   });
   it("handles a flat history (one value)", () => expect(ladderTicks(2264, 2264)).toEqual([2200, 2300]));
 });
+
+describe("rankPointLabel", () => {
+  it("names Master, Grandmaster and Challenger from the stored tier", () => {
+    expect(rankPointLabel("CHALLENGER", ladderPoints("CHALLENGER", "I", 2949)!)).toBe("Challenger · 2949 LP");
+    expect(rankPointLabel("GRANDMASTER", APEX_TIER_BASE + 700)).toBe("Grandmaster · 700 LP");
+    expect(rankPointLabel("master", APEX_TIER_BASE + 120)).toBe("Master · 120 LP");
+    expect(rankPointLabel("CHALLENGER", APEX_TIER_BASE + 50, false)).toBe("Challenger");
+  });
+  it("uses the points label below Master", () => expect(rankPointLabel("EMERALD", 2264)).toBe("Emerald II · 64 LP"));
+});
+

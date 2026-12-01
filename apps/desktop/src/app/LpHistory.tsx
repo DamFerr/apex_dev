@@ -1,12 +1,14 @@
 import { motion } from "framer-motion";
 import { useMemo } from "react";
 import type { RankSnapshot } from "@apex/schema";
-import { APEX_TIER_BASE, ladderPoints, ladderTicks, lpStep, pointsLabel } from "@apex/stats-core";
+import { APEX_TIER_BASE, ladderPoints, ladderTicks, lpStep, pointsLabel, rankPointLabel } from "@apex/stats-core";
 import { Skeleton } from "../components/ui";
 import { useRankHistory } from "../lib/api";
 import { useUi } from "../lib/store";
 
 interface Pt { at: Date; pts: number; snap: RankSnapshot }
+/** A check's rank named by its stored tier, so Challenger is not shown as "Master+" (the number alone cannot tell the three apart). */
+const label = (p: Pt, showLp = true) => rankPointLabel(p.snap.rank.tier, p.pts, showLp);
 const day = (d: Date) => d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 const stamp = (d: Date) => `${day(d)}, ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
@@ -23,7 +25,7 @@ function Chart({ pts }: { pts: Pt[] }) {
   const y = (v: number) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
   const peak = pts.reduce((a, p, i) => (p.pts > pts[a].pts ? i : a), 0), last = pts.length - 1;
   const d = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.pts).toFixed(1)}`).join(" ");
-  const summary = `LP history, ${pts.length} checks from ${day(pts[0].at)} to ${day(pts[last].at)}, from ${pointsLabel(pts[0].pts)} to ${pointsLabel(pts[last].pts)}`;
+  const summary = `LP history, ${pts.length} checks from ${day(pts[0].at)} to ${day(pts[last].at)}, from ${label(pts[0])} to ${label(pts[last])}`;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label={summary}>
       {ticks.map((t) => (
@@ -35,7 +37,7 @@ function Chart({ pts }: { pts: Pt[] }) {
         initial={{ pathLength: reduce ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: reduce ? 0 : 1.1, ease: "easeOut" }} />}
       {pts.map((p, i) => (
         <circle key={p.snap.at} cx={x(i)} cy={y(p.pts)} r={i === last ? 5 : 3.5} fill={i === peak && pts.length > 1 ? "rgb(var(--gold))" : "rgb(var(--accent))"} stroke="rgb(var(--base))" strokeWidth={1.5}>
-          <title>{`${stamp(p.at)} · ${pointsLabel(p.pts)} · ${p.snap.rank.wins}W ${p.snap.rank.losses}L`}</title>
+          <title>{`${stamp(p.at)} · ${label(p)} · ${p.snap.rank.wins}W ${p.snap.rank.losses}L`}</title>
         </circle>))}
       <text x={x(0)} y={H - 8} textAnchor={pts.length === 1 ? "middle" : "start"} className="fill-muted" fontSize="11">{day(pts[0].at)}</text>
       {pts.length > 1 && <text x={x(last)} y={H - 8} textAnchor="end" className="fill-muted" fontSize="11">{day(pts[last].at)}</text>}
@@ -67,8 +69,8 @@ export function LpHistoryTab({ id }: { id: string }) {
   return (
     <div className="mt-4 space-y-4">
       <div className="grid grid-cols-3 gap-3">
-        <Stat label="Current" value={pointsLabel(now.pts)} hint={`${now.snap.rank.wins}W ${now.snap.rank.losses}L this season`} />
-        <Stat label="Highest seen" value={pointsLabel(peak.pts)} hint={`on ${day(peak.at)}`} />
+        <Stat label="Current" value={label(now)} hint={`${now.snap.rank.wins}W ${now.snap.rank.losses}L this season`} />
+        <Stat label="Highest seen" value={label(peak)} hint={`on ${day(peak.at)}`} />
         <Stat label={`Since ${day(first.at)}`} value={cur.length > 1 ? `${signed(net)} LP` : "No change yet"} tone={cur.length > 1 ? (net >= 0 ? "good" : "bad") : undefined}
           hint={cur.length > 1 ? `${w + l} games (${w}W ${l}L)` : "Tracking just started"} />
       </div>
@@ -79,8 +81,8 @@ export function LpHistoryTab({ id }: { id: string }) {
         <ul className="divide-y divide-line/10">{[...steps].reverse().slice(0, 30).map(({ to, from, step }) => (
           <li key={to.snap.at} className="h-10 flex items-center gap-4 text-sm">
             <span className="w-32 text-xs text-muted">{stamp(to.at)}</span>
-            <span className="flex-1">{step.reset ? <span className="text-muted">New season: win and loss counters were reset, so no LP change is shown. Now {pointsLabel(to.pts)}</span> : <>
-              {pointsLabel(to.pts)}{bucket(to.pts) > bucket(from.pts) && <span className="ml-2 text-xs text-good">Promoted</span>}{bucket(to.pts) < bucket(from.pts) && <span className="ml-2 text-xs text-bad">Demoted</span>}</>}</span>
+            <span className="flex-1">{step.reset ? <span className="text-muted">New season: win and loss counters were reset, so no LP change is shown. Now {label(to)}</span> : <>
+              {label(to)}{bucket(to.pts) > bucket(from.pts) && <span className="ml-2 text-xs text-good">Promoted</span>}{bucket(to.pts) < bucket(from.pts) && <span className="ml-2 text-xs text-bad">Demoted</span>}</>}</span>
             {!step.reset && <span className="w-24 text-xs text-muted text-right tabular-nums">{step.games ? `${step.wins}W ${step.losses}L` : "No games"}</span>}
             {!step.reset && step.lp !== null && <span className={`w-16 text-right tabular-nums font-medium ${step.lp >= 0 ? "text-good" : "text-bad"}`}>{signed(step.lp)} LP</span>}
           </li>))}</ul>
