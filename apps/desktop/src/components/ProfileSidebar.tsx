@@ -16,11 +16,14 @@ import { championPerformance, csPerMin, kdaOf, rolePerformance } from "../lib/pr
 /** Games the overview looks at: the player's latest finished games (read in pages of 20 by the API client). */
 export const OVERVIEW_GAMES = 50;
 
-function Panel({ title, games, children }: { title: string; games: number; children: ReactNode }) {
+function Panel({ title, games, badge, children }: { title: string; games: number; badge?: ReactNode; children: ReactNode }) {
   return (
     <section className="glass rounded-lg p-4" aria-label={title}>
       <div className="flex items-center justify-between mb-3">
-        <h2 className="font-display text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
+        <div className="flex items-center min-w-0">
+          <h2 className="font-display text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
+          {badge}
+        </div>
         <span className="text-xs text-muted tabular-nums" title={`Counted over the player's latest ${games} games. Win rates are adjusted for sample size.`}>{games} games</span>
       </div>
       {children}
@@ -46,10 +49,9 @@ function RadarPanel({ id, queue }: { id: string; queue: QueueFilter }) {
   const [picked, setPicked] = useState<Role | undefined>();
   const r = useRadar(id, queue, picked), d = r.data, active = picked ?? d?.role ?? undefined;
   return (
-    <Panel title="Skill radar" games={d?.games ?? 0}>
+    <Panel title="Skill radar" games={d?.games ?? 0} badge={d?.low ? <LowChip /> : undefined}>
       <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="Radar role">
         {RADAR_ROLES.map((role) => <Chip key={role} active={active === role} onClick={() => setPicked(role)}>{ROLE_LABEL[role]}</Chip>)}
-        {d?.low && <LowChip />}
       </div>
       {r.isLoading && <Skeleton className="h-64" />}
       {r.isError && <div role="alert" className="text-sm text-bad">{(r.error as Error).message}</div>}
