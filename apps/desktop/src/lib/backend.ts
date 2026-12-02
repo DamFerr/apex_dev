@@ -1,14 +1,17 @@
 /** Helpers for talking to the Apex backend, which may run on this PC or on a server (S.2). Pure, so they are easy to test. */
 
-/** Address of the backend on this PC; used when no hosted server was built into the app. */
+/** Address of the backend on this PC (`pnpm api`). Only used when chosen on purpose (Settings > Data > Advanced, or VITE_APEX_BACKEND_URL). */
 export const LOCAL_BACKEND = "http://127.0.0.1:8787";
 
+/** The hosted Apex backend. Built-in default, so nobody has to type an address; `VITE_APEX_BACKEND_URL` overrides it at build time. */
+export const DEFAULT_BACKEND = "https://apex-api.damferr.online";
+
 /**
- * Default backend address for a fresh install. Release builds set VITE_APEX_BACKEND_URL (the hosted server), so normal users never type
- * an address; without it (dev, tests) the local backend is used. An unusable value falls back to the local one.
+ * Default backend address for a fresh install: `VITE_APEX_BACKEND_URL` when set (for example the local backend while developing the API),
+ * otherwise the hosted server. An unusable value falls back to the hosted server.
  */
 export function defaultBackendUrl(configured: unknown): string {
-  return (typeof configured === "string" && normalizeBackendUrl(configured)) || LOCAL_BACKEND;
+  return (typeof configured === "string" && normalizeBackendUrl(configured)) || DEFAULT_BACKEND;
 }
 
 /** True when the address points at this computer (localhost, 127.x, ::1). Anything else is a hosted backend. */
@@ -29,7 +32,7 @@ export function unreachableText(base: string): string {
 }
 
 /** Message for a 401: the backend still runs in private mode (shared access token). The app has no access token any more (S.6), so this backend cannot be used. */
-export const PRIVATE_BACKEND_TEXT = "This backend is private (it asks for an access token, which Apex no longer uses). Ask its owner to open it, or change the backend address in Settings > Data.";
+export const PRIVATE_BACKEND_TEXT = "This backend is private (it asks for an access token, which Apex no longer uses). Ask its owner to open it, or change the backend address in Settings > Data > Advanced.";
 
 /** Message for a 403 on collector start/stop: the backend wants the owner's admin token. */
 export const ADMIN_TOKEN_TEXT = "The backend needs the admin token to start or stop the collector. Enter it in Settings > Data > Advanced.";

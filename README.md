@@ -5,8 +5,9 @@ Every screen shows real data from the Apex backend (`services/api`), which talks
 collected games in one SQLite file. The app never sees the key.
 
 ## Run
-The normal setup is a **hosted backend** (see `docs/DEPLOY.md`): the app opens, and its address comes from the build variable
-`VITE_APEX_BACKEND_URL` (`apps/desktop/.env.example`). Settings > Data > Advanced can change it.
+The normal setup is a **hosted backend** (see `docs/DEPLOY.md`): the app opens and talks to `https://apex-api.damferr.online` by default.
+Settings > Data > Advanced can change the address (clear it to return to the default); the build variable `VITE_APEX_BACKEND_URL`
+(`apps/desktop/.env.example`) overrides the default, for example to use the local backend while developing the API.
 ```
 pnpm install
 pnpm tauri dev          # native window (first run compiles Rust)

@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button, Chip, spring } from "../components/ui";
 import { combo } from "../lib/hotkeys";
 import { useFilterOptions } from "../lib/api";
-import { PRIVATE_BACKEND_TEXT, checkBackend, isLocalBackend, normalizeBackendUrl, unreachableText } from "../lib/backend";
+import { DEFAULT_BACKEND, PRIVATE_BACKEND_TEXT, checkBackend, defaultBackendUrl, isLocalBackend, normalizeBackendUrl, unreachableText } from "../lib/backend";
 import { collectorCommand, useCollector } from "../lib/collector";
 import { platformName } from "../lib/platforms";
 import { RIOT_ID_RE } from "../lib/riotId";
@@ -129,9 +129,9 @@ export function Settings() {
           <Toggle on={u.autoRefreshRank} onChange={(v) => u.patch({ autoRefreshRank: v })} label="Refresh my rank after each game" /></Row>
         <Advanced>
           {(u.adminToken.trim() !== "" || isLocalBackend(u.backendUrl)) && <CollectorRow />}
-          <Row label="Backend address" hint="Where Apex gets its data. The default is the backend on this PC (pnpm api); for a hosted backend enter its address, for example https://apex.example.com.">
-          <input aria-label="Backend address" defaultValue={u.backendUrl} key={u.backendUrl} spellCheck={false} placeholder="http://127.0.0.1:8787" className="focus-ring h-8 w-64 px-3 rounded-md bg-raised/60 border border-line/10 text-sm placeholder:text-muted"
-            onBlur={(e) => { const v = normalizeBackendUrl(e.target.value); if (!v) { toast("Enter a full address such as https://apex.example.com", "error"); e.target.value = u.backendUrl; } else if (v !== u.backendUrl) u.patch({ backendUrl: v }); else e.target.value = v; }}
+          <Row label="Backend address" hint={`Where Apex gets its data. Built in: ${DEFAULT_BACKEND}. Change it only if the server moves; clear the field to go back to the default.`}>
+          <input aria-label="Backend address" defaultValue={u.backendUrl} key={u.backendUrl} spellCheck={false} placeholder={DEFAULT_BACKEND} className="focus-ring h-8 w-64 px-3 rounded-md bg-raised/60 border border-line/10 text-sm placeholder:text-muted"
+            onBlur={(e) => { if (e.target.value.trim() === "") { const d = defaultBackendUrl(import.meta.env.VITE_APEX_BACKEND_URL); e.target.value = d; if (d !== u.backendUrl) u.patch({ backendUrl: d }); return; } const v = normalizeBackendUrl(e.target.value); if (!v) { toast("Enter a full address such as https://apex.example.com", "error"); e.target.value = u.backendUrl; } else if (v !== u.backendUrl) u.patch({ backendUrl: v }); else e.target.value = v; }}
             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></Row>
           <Row label="Admin token" hint="Owner only: needed to pause or resume the collector on a server that has APEX_ADMIN_TOKEN set. Stored on this device, sent only with those two commands. Leave empty otherwise.">
           <input aria-label="Admin token" type="password" autoComplete="off" defaultValue={u.adminToken} key={`admin-${u.adminToken}`} spellCheck={false} placeholder="(none)" className="focus-ring h-8 w-64 px-3 rounded-md bg-raised/60 border border-line/10 text-sm placeholder:text-muted"

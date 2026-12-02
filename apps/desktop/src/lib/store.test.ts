@@ -28,5 +28,10 @@ describe("migrateUi", () => {
     const s = migrateUi({ overlayPositions: { A: { x: 1, y: 2 }, B: { x: "no", y: 2 } }, overlayMonitor: "B" }, 2) as unknown as Record<string, unknown>;
     expect(s).toMatchObject({ overlayPositions: { A: { x: 1, y: 2 } }, overlayMonitor: null });
   });
+  it("version 2 -> 3 drops the old saved local default so the hosted server applies, but keeps a typed address", () => {
+    expect(migrateUi({ backendUrl: "http://127.0.0.1:8787", myRiotId: "A#EUW" }, 2)).not.toHaveProperty("backendUrl");
+    expect(migrateUi({ backendUrl: "https://other.example.com" }, 2)).toMatchObject({ backendUrl: "https://other.example.com" });
+    expect(migrateUi({ backendUrl: "http://127.0.0.1:8787" }, 3)).toMatchObject({ backendUrl: "http://127.0.0.1:8787" });
+  });
   it("keeps a valid saved spot", () => expect(migrateUi({ overlayPositions: { A: { x: 1, y: 2 } }, overlayMonitor: "A" }, 2)).toMatchObject({ overlayMonitor: "A" }));
 });

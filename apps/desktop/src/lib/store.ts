@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { defaultBackendUrl } from "./backend";
+import { defaultBackendUrl, LOCAL_BACKEND } from "./backend";
 import { persist } from "zustand/middleware";
 import type { MatchFilter, QueueFilter, StatsFilter } from "@apex/schema";
 import type { FlashSlot, OverlayPlacement } from "@apex/lcu-core";
@@ -35,6 +35,8 @@ export function migrateUi(old: unknown, version: number): UiState {
     for (const k of ["dataSource", "lcuSource", "overlayEnabled", "overlayOpacity", "language", "telemetry"]) delete s[k];
     if (s.hotkeys && typeof s.hotkeys === "object") { const { overlayToggle: _drop, ...rest } = s.hotkeys as Record<string, string>; s.hotkeys = rest; }
   }
+  // The hosted server is the default now: drop the old saved local default so existing installs pick it up. A hand-typed address stays.
+  if (version < 3 && s.backendUrl === LOCAL_BACKEND) delete s.backendUrl;
   s.overlayPositions = cleanOverlayPositions(s.overlayPositions);
   if (typeof s.overlayMonitor !== "string" || !(s.overlayMonitor as string in (s.overlayPositions as object))) s.overlayMonitor = null;
   return s as unknown as UiState;
@@ -61,7 +63,7 @@ export const useUi = create<UiState>()(
       setPalette: (paletteOpen) => set({ paletteOpen }),
     }),
     {
-      name: "apex-ui", version: 2,
+      name: "apex-ui", version: 3,
       migrate: migrateUi,
       partialize: (s) => ({ theme: s.theme, reduceMotion: s.reduceMotion, recent: s.recent, favourites: s.favourites, statsFilter: s.statsFilter, queueFilter: s.queueFilter, backendUrl: s.backendUrl, adminToken: s.adminToken, myRiotId: s.myRiotId, autoCompact: s.autoCompact, autoOpenDraft: s.autoOpenDraft, autoOpenSetup: s.autoOpenSetup, overlayEnabled: s.overlayEnabled, overlayOpacity: s.overlayOpacity, overlayCorner: s.overlayCorner, overlayPositions: s.overlayPositions, overlayMonitor: s.overlayMonitor, flashSlot: s.flashSlot, autoRefreshRank: s.autoRefreshRank, hotkeys: s.hotkeys }),
     },
