@@ -23,8 +23,11 @@ const MAX_BUYS = 40;
 export function extractTimeline(tl: RiotTimeline): Map<string, PlayerTimeline> {
   const events = tl.info.frames.flatMap((f) => f.events ?? []).sort((a, b) => a.timestamp - b.timestamp); // stable: same-time events keep their order
   const out = new Map<string, PlayerTimeline>();
-  tl.metadata.participants.forEach((puuid, i) => {
-    const id = i + 1, skills: number[] = [], bought: { item: number; t: number }[] = [];
+  // participantId -> puuid comes from Riot's own pairing in `info.participants`. The position in `metadata.participants` is only the fallback (older or trimmed
+  // timelines): in real games it is NOT the participantId, and using it gave every player a teammate's starting items, skills, purchases and lane numbers.
+  const roster = tl.info.participants?.length ? tl.info.participants.map((p) => ({ id: p.participantId, puuid: p.puuid })) : tl.metadata.participants.map((puuid, i) => ({ id: i + 1, puuid }));
+  roster.forEach(({ id, puuid }) => {
+    const skills: number[] = [], bought: { item: number; t: number }[] = [];
     for (const e of events) {
       if (e.participantId !== id) continue;
       if (e.type === "ITEM_PURCHASED" && e.itemId) bought.push({ item: e.itemId, t: e.timestamp });

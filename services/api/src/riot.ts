@@ -13,11 +13,11 @@ export interface RiotParticipant { puuid: string; champLevel?: number; riotIdGam
   summoner1Id?: number; summoner2Id?: number; perks?: { styles: { style?: number; selections: { perk: number }[] }[]; statPerks?: { offense: number; flex: number; defense: number } } }
 export interface RiotMatch { metadata: { matchId: string }; info: { gameDuration: number; gameCreation: number; gameEndTimestamp?: number; queueId: number; gameVersion?: string; participants: RiotParticipant[];
   teams?: { teamId: number; bans: { championId: number }[] }[] } }
-/** Match-v5 timeline, only the parts Apex reads. participantId is the 1-based index into metadata.participants. */
+/** Match-v5 timeline, only the parts Apex reads. `info.participants` pairs each participantId with a puuid; that list is the mapping, NOT the position in `metadata.participants` (the two orders differ in real games). */
 export interface RiotTimelineEvent { type: string; timestamp: number; participantId?: number; itemId?: number; beforeId?: number; afterId?: number; skillSlot?: number; levelUpType?: string }
 /** One per-minute snapshot of a player in a timeline frame (names as in Riot's match-v5 typings, NOT checked against a live match). */
 export interface RiotParticipantFrame { totalGold?: number; xp?: number; minionsKilled?: number; jungleMinionsKilled?: number }
-export interface RiotTimeline { metadata: { participants: string[] }; info: { frames: { timestamp?: number; participantFrames?: Record<string, RiotParticipantFrame>; events?: RiotTimelineEvent[] }[] } }
+export interface RiotTimeline { metadata: { participants: string[] }; info: { participants?: { participantId: number; puuid: string }[]; frames: { timestamp?: number; participantFrames?: Record<string, RiotParticipantFrame>; events?: RiotTimelineEvent[] }[] } }
 export interface LeagueEntry { queueType: string; tier: string; rank: string; leaguePoints: number; wins: number; losses: number; hotStreak?: boolean }
 /** One entry of Riot's Master / Grandmaster / Challenger list. Only the LP is certain; the rest is read when Riot sends it (the Ladder tab needs puuid, wins and losses). */
 export interface ApexEntry { leaguePoints: number; puuid?: string; wins?: number; losses?: number; hotStreak?: boolean }
