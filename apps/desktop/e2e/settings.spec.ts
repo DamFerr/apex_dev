@@ -38,24 +38,18 @@ test("only finished settings are shown", async ({ page }) => {
   await expect(page.getByRole("region", { name: "In-game overlay" })).toBeVisible();
 });
 
-test("your Riot ID can be changed and is validated", async ({ page }) => {
+test("your account is shown, not typed", async ({ page }) => {
   await page.goto("/#/settings");
-  const box = page.getByLabel("Your Riot ID");
-  await box.fill("bad"); await box.blur();
-  await expect(page.getByText("Riot ID must look like Name#TAG")).toBeVisible();
-  await box.fill("Other Player#EUW"); await box.blur();
-  await page.goto("/#/profile");
-  await expect(page.getByRole("heading", { name: "Other Player#EUW" })).toBeVisible();
+  await expect(page.getByLabel("Your Riot ID")).toHaveCount(0);
+  await expect(page.getByText("Test Player#EUW")).toBeVisible();
 });
 
 test.describe("first run", () => {
   test.use({ opts: { riotId: "" } });
-  test("Home asks for your Riot ID and then shows your rank", async ({ page }) => {
+  test("without a detected account Home says so and Settings has no input", async ({ page }) => {
     await page.goto("/#/");
-    await expect(page.getByText("Add your Riot ID")).toBeVisible();
-    await page.getByLabel("Your Riot ID").fill("Test Player#EUW");
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Emerald II")).toBeVisible();
+    await expect(page.getByText("No account detected").first()).toBeVisible();
+    await expect(page.getByLabel("Your Riot ID")).toHaveCount(0);
   });
 });
 

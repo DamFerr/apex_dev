@@ -39,7 +39,7 @@ export function Draft() {
   const nav = useNavigate(), lockedKey = me?.locked ? champId(me.championId) : undefined;
   const [personalizeOn, setPersonalize] = useState(true), poolQ = usePool(myId);
   // The pool overlay needs your Riot ID and a loaded pool; say so on the toggle instead of silently doing nothing.
-  const poolMissing = !myId ? "Add your Riot ID in Settings to use your champion pool." : poolQ.isError ? "Your champion pool could not be loaded (backend or Riot unreachable)." : poolQ.isLoading ? "Loading your champion pool…" : null;
+  const poolMissing = !myId ? "No account detected: sign in to the League client to use your champion pool." : poolQ.isError ? "Your champion pool could not be loaded (backend or Riot unreachable)." : poolQ.isLoading ? "Loading your champion pool…" : null;
   const personalize = personalizeOn && poolMissing === null;
   // Your pool (mastery plus recent games per role), keyed by numeric champion key ...
   const poolAll = useMemo<PoolChampion[] | null>(() => {

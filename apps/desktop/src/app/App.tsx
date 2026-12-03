@@ -11,6 +11,7 @@ import { applyCompact, ensureNormalSize } from "../lib/compact";
 import { combo } from "../lib/hotkeys";
 import { useOverlayController } from "../lib/overlay";
 import { useRankRefresh } from "../lib/rankRefresh";
+import { useAccountDetect } from "../lib/account";
 import { Shell } from "./Shell";
 
 export const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } });
@@ -22,6 +23,7 @@ export default function App() {
   useEffect(() => (isTauri ? startTauriLcu() : import.meta.env.DEV ? startDevLcu() : undefined), []);
   useOverlayController();
   useRankRefresh(qc);
+  useAccountDetect();
   useEffect(() => { void ensureNormalSize(); }, []);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {

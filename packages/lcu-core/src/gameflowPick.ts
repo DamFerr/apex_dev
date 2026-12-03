@@ -7,7 +7,7 @@ export interface GameflowPlayer { championId?: number; selectedPosition?: string
 /** `GET /lol-gameflow/v1/session`: the client's own record of the running game. Apex reads only YOUR entry (your champion and role, which the client shows you). */
 export interface GameflowSession { gameData?: { teamOne?: GameflowPlayer[]; teamTwo?: GameflowPlayer[] } }
 /** Who you are, from `GET /lol-summoner/v1/current-summoner`. Either id is enough. */
-export interface Me { summonerId?: number; puuid?: string }
+export interface Me { summonerId?: number; puuid?: string; gameName?: string; tagLine?: string }
 
 /**
  * Your champion and role from the gameflow session, for when Apex starts after champ select (so no lock-in was ever seen).

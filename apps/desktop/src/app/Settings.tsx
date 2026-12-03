@@ -7,7 +7,6 @@ import { useFilterOptions } from "../lib/api";
 import { DEFAULT_BACKEND, PRIVATE_BACKEND_TEXT, checkBackend, defaultBackendUrl, isLocalBackend, normalizeBackendUrl, unreachableText } from "../lib/backend";
 import { collectorCommand, useCollector } from "../lib/collector";
 import { platformName } from "../lib/platforms";
-import { RIOT_ID_RE } from "../lib/riotId";
 import { toast } from "../lib/toast";
 import { useUi, type OverlayCorner, type Theme } from "../lib/store";
 import { useDraft } from "../lib/lcu";
@@ -121,11 +120,9 @@ export function Settings() {
           <span className="flex items-center gap-2 text-sm"><span className={`size-1.5 rounded-full ${connected ? "bg-good" : "bg-gold"}`} />{connected ? "Connected" : "Not detected"}</span></Row>
       </Card>
       <Card title="Data">
-        <Row label="Your Riot ID" hint="Home, Profile and the Draft assistant use this. Your region is found automatically. Example: Name#EUW">
-          <input aria-label="Your Riot ID" defaultValue={u.myRiotId} key={u.myRiotId} placeholder="Name#TAG" className="focus-ring h-8 w-52 px-3 rounded-md bg-raised/60 border border-line/10 text-sm placeholder:text-muted"
-            onBlur={(e) => { const v = e.target.value.trim(); if (v === u.myRiotId) return; if (v === "" || RIOT_ID_RE.test(v)) u.patch({ myRiotId: v }); else { toast("Riot ID must look like Name#TAG", "error"); e.target.value = u.myRiotId; } }}
-            onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></Row>
-        <Row label="Refresh my rank after each game" hint="When a game you played ends, Apex looks up your own rank again (twice, 30 s and 2 min later) so Home, Profile and LP history are current. Needs your Riot ID and the League client; nothing else is looked up.">
+        <Row label="Your account" hint="Detected from the signed-in League client and kept on this device until another account signs in. Home, Profile and the Draft assistant use it.">
+          <span className="text-sm" role="status">{u.myRiotId || <span className="text-muted">No account detected</span>}</span></Row>
+        <Row label="Refresh my rank after each game" hint="When a game you played ends, Apex looks up your own rank again (twice, 30 s and 2 min later) so Home, Profile and LP history are current. Needs a detected account and the League client; nothing else is looked up.">
           <Toggle on={u.autoRefreshRank} onChange={(v) => u.patch({ autoRefreshRank: v })} label="Refresh my rank after each game" /></Row>
         <Advanced>
           {(u.adminToken.trim() !== "" || isLocalBackend(u.backendUrl)) && <CollectorRow />}

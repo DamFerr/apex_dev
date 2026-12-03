@@ -27,7 +27,7 @@ export function LiveGame() {
       <Button type="submit"><Radio size={15} />Look up</Button>
       <Button type="button" variant="ghost" onClick={() => void q.refetch()} disabled={q.isFetching}><RefreshCw size={15} className={q.isFetching ? "animate-spin" : ""} />Refresh</Button>
     </form>
-    {!id && <div className="glass rounded-lg p-6 text-sm text-muted max-w-xl">Enter a Riot ID above, or add your own in Settings.</div>}
+    {!id && <div className="glass rounded-lg p-6 text-sm text-muted max-w-xl">Enter a Riot ID above, or sign in to the League client to use your own account.</div>}
     {id && <LiveGameView id={id} />}
   </>);
 }

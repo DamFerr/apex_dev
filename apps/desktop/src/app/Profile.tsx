@@ -66,7 +66,7 @@ export function Profile() {
   return (<div>
     <div className="flex items-start justify-between gap-6 mb-6">
       <div><h1 className="font-display text-3xl font-semibold tracking-tight">{id}</h1>
-        <p className="text-sm text-muted mt-1">{riotId ? "Profile data." : "Showing your Riot ID (set it in Settings). Press Ctrl+K to search any Name#TAG."}</p></div>
+        <p className="text-sm text-muted mt-1">{riotId ? "Profile data." : "Showing your account, detected from the League client. Press Ctrl+K to search any Name#TAG."}</p></div>
       <div>
         <div className="flex gap-2 flex-wrap justify-end">{recent.map((x) => <Chip key={x} onClick={() => nav(`/profile/${encodeURIComponent(x)}`)}>{x}</Chip>)}</div></div>
     </div>

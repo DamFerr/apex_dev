@@ -31,8 +31,8 @@ test("an unknown player gets a clear error", async ({ page }) => {
 
 test.describe("first run", () => {
   test.use({ opts: { riotId: "" } });
-  test("without a saved Riot ID the recap asks for one", async ({ page }) => {
+  test("without a detected account the recap says so", async ({ page }) => {
     await page.goto("/#/recap");
-    await expect(page.getByText("Add your Riot ID")).toBeVisible();
+    await expect(page.getByText("No account detected")).toBeVisible();
   });
 });
