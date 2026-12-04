@@ -35,7 +35,7 @@ test("opens a champion page with stats, builds and matchups", async ({ page }) =
   await expect(page).toHaveURL(/#\/champions\/Ahri/);
   await expect(page.getByRole("heading", { name: "Ahri" })).toBeVisible();
   await expect(page.getByText("Win rate (adjusted)").first()).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Matchups" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Counters" })).toBeVisible();
   await expect(page.getByText("Skill order (max priority)")).toHaveCount(0);   // the skill order is shown once, in the recommended build
   await expect(page.getByLabel("Recommended build").getByText("Skill order", { exact: true })).toBeVisible();
 });
@@ -98,7 +98,7 @@ test("boots are shown once: in the build order where they are bought, never agai
 test("shows matchups and synergy with sample sizes and the difference from expected", async ({ page }) => {
   await page.goto("/#/champions/Ahri");
   const panel = page.getByLabel("Matchups and synergy");
-  await expect(panel.getByRole("table", { name: /Lane matchups/ })).toBeVisible();
+  await expect(panel.getByRole("table", { name: /Lane counters/ })).toBeVisible();
   const rows = panel.locator("tbody tr");
   await expect(rows).toHaveCount(1);                                      // Ahri plays TOP in the fixture, and Lux is the only top laner against her
   await expect(rows.first()).toContainText("Lux");

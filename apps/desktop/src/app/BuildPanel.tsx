@@ -197,8 +197,9 @@ function VariantList({ b, sort, setSort, selected, setSelected }: { b: ChampionB
  * and a click reports the new choice through `onChange`. The indexes and the build type come from `resolveSetup`, so the defaults match the import exactly.
  */
 export interface BuildPick { sel: PickSetup; variantId: string | null; runeIndex: number | null; spellIndex: number | null; onChange: (next: PickSetup) => void }
-export function BuildPanel({ id, roles, pick }: { id: string; roles: Role[]; pick?: BuildPick }) {
-  const [role, setRole] = useState<Role | undefined>(roles[0]), [sort, setSort] = useState<VariantSort>("best"), [vid, setVid] = useState("");
+/** `role`: when given (champion page) the role is chosen outside and no switch is drawn here; without it the panel keeps its own switch. */
+export function BuildPanel({ id, roles, role: roleProp, pick }: { id: string; roles: Role[]; role?: Role; pick?: BuildPick }) {
+  const [own, setRole] = useState<Role | undefined>(roles[0]), role = roleProp ?? own, [sort, setSort] = useState<VariantSort>("best"), [vid, setVid] = useState("");
   const { data: b, isError, isLoading } = useChampionBuild(id, role);
   const variants = b?.variants ?? [], sorted = b ? sortVariants(b, sort) : [];
   const active = pick ? sorted.find((v) => v.id === pick.variantId) : sorted.find((v) => v.id === vid) ?? sorted[0];
@@ -208,7 +209,7 @@ export function BuildPanel({ id, roles, pick }: { id: string; roles: Role[]; pic
   return (<div className="glass rounded-lg p-5 space-y-5" aria-label="Recommended build">
     <div className="flex flex-wrap items-center gap-3">
       <h2 className="font-display text-lg font-semibold mr-auto">{pick ? "Pick your build" : "Recommended build"}</h2>
-      {roles.length > 1 && roles.map((r) => <Chip key={r} active={role === r} onClick={() => { setRole(r); setVid(""); }}><span className="inline-flex items-center gap-1.5"><RoleIcon role={r} size={16} decorative />{r}</span></Chip>)}
+      {roleProp === undefined && roles.length > 1 && roles.map((r) => <Chip key={r} active={role === r} onClick={() => { setRole(r); setVid(""); }}><span className="inline-flex items-center gap-1.5"><RoleIcon role={r} size={16} decorative />{r}</span></Chip>)}
     </div>
     {isLoading && <Skeleton className="h-32" />}
     {isError && <div className="text-sm text-muted">The build could not be loaded from the local backend.</div>}
