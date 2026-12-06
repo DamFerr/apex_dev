@@ -1,5 +1,6 @@
 import type { DraftStats, Role } from "@apex/schema";
-import { matchupTerms, strengthTerm, synergyTerms, type Pick } from "./engine";
+import { teamComp } from "./comp";
+import { compTerms, matchupTerms, scalingTerms, strengthTerm, synergyTerms, type Pick } from "./engine";
 import { PAIR_PRIOR, PP, TERM_WEIGHTS, sigmoid } from "./model";
 import { createRealData } from "./real";
 
@@ -13,8 +14,11 @@ import { createRealData } from "./real";
  * buckets or pool data that this backtest does not rebuild.
  */
 
-export interface GamePlayer { team: number; champion: string; role: string; win: boolean }
-export interface GameRow { id: string; endedAt: number; players: GamePlayer[] }
+/** Damage to champions by type, damage taken and CC time of one player in one game (the `dmg_p`, `dmg_m`, `dmg_t`, `taken`, `cc` columns); absent on older stored games. */
+export interface PlayerProf { dmgP: number; dmgM: number; dmgT: number; taken: number; cc: number }
+export interface GamePlayer { team: number; champion: string; role: string; win: boolean; prof?: PlayerProf }
+/** `duration` in seconds: needed for the composition profiles (per minute) and the length buckets (scaling); games without it add nothing to those. */
+export interface GameRow { id: string; endedAt: number; players: GamePlayer[]; duration?: number }
 
 /** Only complete drafts are usable: two teams of five, five different roles per team, and a consistent result (one team won, the other lost). */
 export function cleanGames(rows: GameRow[]): GameRow[] {
@@ -37,6 +41,7 @@ export function cleanGames(rows: GameRow[]): GameRow[] {
 export function buildStats(games: GameRow[], min = 3): DraftStats {
   const champ = new Map<string, { games: number; wins: number; roles: Map<string, number> }>(), roleChamp = new Map<string, { id: string; role: string; games: number; wins: number }>();
   const lane = new Map<string, [number, number]>(), laneRole = new Map<string, [string, string, string, number, number]>(), syn = new Map<string, [number, number]>();
+  const prof = new Map<string, { id: string; role: string; games: number; phys: number; magic: number; trueDmg: number; taken: number; cc: number; seconds: number }>(), len = new Map<string, [string, string, number, number, number]>();
   const bump = (m: Map<string, [number, number]>, k: string, w: boolean) => { const e = m.get(k) ?? [0, 0]; e[0]++; if (w) e[1]++; m.set(k, e); };
   for (const g of games) {
     for (const p of g.players) {
@@ -44,6 +49,14 @@ export function buildStats(games: GameRow[], min = 3): DraftStats {
       c.games++; if (p.win) c.wins++; c.roles.set(p.role, (c.roles.get(p.role) ?? 0) + 1); champ.set(p.champion, c);
       const rk = `${p.champion}|${p.role}`, r = roleChamp.get(rk) ?? { id: p.champion, role: p.role, games: 0, wins: 0 };
       r.games++; if (p.win) r.wins++; roleChamp.set(rk, r);
+      if (g.duration && g.duration > 0) {
+        if (p.prof) { // like `store.compProfiles`: per champion AND role, only games that carry the columns
+          const e = prof.get(rk) ?? { id: p.champion, role: p.role, games: 0, phys: 0, magic: 0, trueDmg: 0, taken: 0, cc: 0, seconds: 0 };
+          e.games++; e.phys += p.prof.dmgP; e.magic += p.prof.dmgM; e.trueDmg += p.prof.dmgT; e.taken += p.prof.taken; e.cc += p.prof.cc; e.seconds += g.duration; prof.set(rk, e);
+        }
+        const bucket = g.duration < 1500 ? 0 : g.duration > 1980 ? 2 : 1, lk = `${rk}|${bucket}`, l = len.get(lk) ?? [p.champion, p.role, bucket, 0, 0]; // under 25 min, over 33 min, as `store.lengthBuckets`
+        l[3]++; if (p.win) l[4]++; len.set(lk, l);
+      }
     }
     for (let i = 0; i < 10; i++) for (let j = i + 1; j < 10; j++) {
       const a = g.players[i], b = g.players[j], [x, y] = a.champion < b.champion ? [a, b] : [b, a]; // alphabetically first = x, its win counts
@@ -61,23 +74,35 @@ export function buildStats(games: GameRow[], min = 3): DraftStats {
     champions: [...champ].map(([id, e]) => ({ id, games: e.games, wins: e.wins, roles: [...e.roles].filter(([, n]) => n >= Math.max(2, e.games * 0.1)).map(([r]) => r) })),
     matchups: pairs(lane), synergies: pairs(syn), roleChampions: [...roleChamp.values()],
     roleMatchups: [...laneRole.values()].filter((v) => v[3] >= min),
+    ...(prof.size ? { profiles: [...prof.values()] } : {}), ...(len.size ? { lengthBuckets: [...len.values()] } : {}),
   };
 }
 
-/** The three terms of one game in log-odds, from the point of view of the team with the lower team number; `y` = 1 when that team won. */
-export interface Sample { strength: number; matchup: number; synergy: number; y: 0 | 1 }
-export type FeatureName = "strength" | "matchup" | "synergy";
+/**
+ * The terms of one game in log-odds, from the point of view of the team with the lower team number; `y` = 1 when that team won.
+ * damage, frontline, cc: the engine's composition terms (0 unless BOTH teams are fully measured from the TRAIN profiles, `compOk`); scaling: the engine's scaling term (0 without measured picks).
+ */
+export interface Sample { strength: number; matchup: number; synergy: number; damage: number; frontline: number; cc: number; scaling: number; compOk: boolean; y: 0 | 1 }
+export type FeatureName = "strength" | "matchup" | "synergy" | "damage" | "frontline" | "cc" | "scaling";
+/** Layer A: the terms of J.3 to J.5. */
 const FEATURES: FeatureName[] = ["strength", "matchup", "synergy"];
+const COMP_FEATURES: FeatureName[] = ["damage", "frontline", "cc", "scaling"];
+const ALL_FEATURES: FeatureName[] = [...FEATURES, ...COMP_FEATURES];
+const COMP_LABEL: Record<string, FeatureName> = { "Damage balance": "damage", "Frontline": "frontline", "Crowd control": "cc" };
 
 export function samplesOf(games: GameRow[], stats: DraftStats, pairPrior?: number): Sample[] {
   const keyOf = new Map(stats.champions.map((c, i) => [c.id, i + 1] as const)); // numeric keys for the engine; unseen champions get fresh keys below
-  const data = createRealData(stats, keyOf, () => [], { pairPrior });
+  const data = createRealData(stats, keyOf, () => [], { pairPrior }), base = data.baseline?.() ?? null;
   const out: Sample[] = [];
   for (const g of games) {
     const first = Math.min(...g.players.map((p) => p.team)), picks = (mine: boolean): Pick[] => g.players.filter((p) => (p.team === first) === mine)
       .map((p) => ({ champion: keyOf.get(p.champion) ?? -1, role: p.role as Role }));  // -1 = never seen in TRAIN: every number is neutral (0.5 / 0)
     const A = picks(true), E = picks(false), sum = (terms: { z: number }[]) => terms.reduce((s, t) => s + t.z, 0);
-    out.push({ strength: sum(strengthTerm(A, E, data)), matchup: sum(matchupTerms(A, E, data)), synergy: sum(synergyTerms(A, E, data)),
+    // Composition only where the engine would MEASURE it (every pick of both teams has a train profile and there is a baseline); the class-tag fallback needs tags this backtest does not have.
+    const measured = (T: Pick[]) => teamComp(T, (c, r) => data.profile?.(c, r), data.tags).measured, compOk = base !== null && measured(A) && measured(E);
+    const comp: Record<string, number> = { damage: 0, frontline: 0, cc: 0 };
+    if (compOk) for (const t of compTerms(A, E, data)) { const f = COMP_LABEL[t.label]; if (f) comp[f] += t.z; }
+    out.push({ strength: sum(strengthTerm(A, E, data)), matchup: sum(matchupTerms(A, E, data)), synergy: sum(synergyTerms(A, E, data)), damage: comp.damage, frontline: comp.frontline, cc: comp.cc, scaling: sum(scalingTerms(A, E, data)), compOk,
       y: g.players.find((p) => p.team === first)!.win ? 1 : 0 });
   }
   return out;
@@ -147,7 +172,14 @@ export interface BacktestReport { games: { usable: number; train: number; fit: n
   /** Effect of one standard deviation of each term on the test games, with the FITTED weights (all three terms): log-odds and percentage points near an even game. */
   importance: { feature: FeatureName; weight: number; sd: number; logOdds: number; pp: number }[];
   /** Fitted strength + matchup + synergy minus fitted strength only, per test game (J.5): what the pair terms add once strength is scaled correctly. Negative = they help; under 2 x se = no real gain. */
-  pairGain: { mean: number; se: number } }
+  pairGain: { mean: number; se: number };
+  /**
+   * J.5c, composition (damage balance, frontline, crowd control) and scaling, as the engine computes them from profiles built on the TRAIN games only.
+   * `coverage`: share of test games where both teams are fully measured (composition terms are 0 elsewhere). `gain`: fitted strength + composition minus fitted
+   * strength only (what composition adds, paired, negative = helps); `asNow`: the shipped engine plus composition at the engine's own weight 1, minus the shipped engine
+   * (negative = the hand-set penalties help, positive = they hurt). `importance`: effect of one sd of each term with the fitted strength + composition weights.
+   */
+  composition: { coverage: number; gain: { mean: number; se: number }; asNow: { mean: number; se: number }; importance: { feature: FeatureName; weight: number; sd: number; logOdds: number; pp: number }[] } }
 
 export interface BacktestOptions { trainFrac?: number; fitFrac?: number; min?: number; l2?: number; /** Pair shrinkage prior (default `PAIR_PRIOR`). */ pairPrior?: number }
 
@@ -176,8 +208,10 @@ export function runBacktest(rowsIn: GameRow[], opts: BacktestOptions = {}): Back
     { name: "Fitted: context only (matchup + synergy)", weights: fitWeights(["matchup", "synergy"]), fitted: true },
     { name: "Engine as shipped (J.4 TERM_WEIGHTS)", weights: { ...TERM_WEIGHTS }, fitted: false }, // appended: specs[0], specs[4] and specs[7] are used below
     { name: "Fitted: strength only (the same scale-down, no pair terms)", weights: fitWeights(["strength"]), fitted: true },
+    { name: "Shipped engine + composition and scaling as now (their weights 1)", weights: { ...TERM_WEIGHTS, damage: 1, frontline: 1, cc: 1, scaling: 1 }, fitted: false },
+    { name: "Fitted: strength + composition (damage, frontline, crowd control) + scaling", weights: fitWeights(["strength", ...COMP_FEATURES]), fitted: true },
   ];
-  const predict = (weights: Partial<Record<FeatureName, number>>) => testS.map((s) => sigmoid(FEATURES.reduce((z, f) => z + (weights[f] ?? 0) * s[f], 0)));
+  const predict = (weights: Partial<Record<FeatureName, number>>) => testS.map((s) => sigmoid(ALL_FEATURES.reduce((z, f) => z + (weights[f] ?? 0) * s[f], 0)));
   const baseLoss = lossesOf(predict(specs[0].weights), yT);
   const models = specs.map((m): ModelReport => {
     const p = predict(m.weights), loss = lossesOf(p, yT), diff = loss.map((l, i) => l - baseLoss[i]);
@@ -187,7 +221,11 @@ export function runBacktest(rowsIn: GameRow[], opts: BacktestOptions = {}): Back
   const all = specs[4].weights, importance = FEATURES.map((feature) => { const s = sd(testS.map((x) => x[feature])), w = all[feature] ?? 0; return { feature, weight: w, sd: s, logOdds: w * s, pp: w * s * PP }; });
   // Do the pair terms earn their place? Paired test-game loss of the fitted full model minus the fitted strength-only model (negative = the pair terms help).
   const lossStrOnly = lossesOf(predict(specs[7].weights), yT), dPair = lossesOf(predict(specs[4].weights), yT).map((l, i) => l - lossStrOnly[i]);
-  return { games: { usable: rows.length, train: train.length, fit: fit.length, test: test.length }, models, importance, pairGain: { mean: mean(dPair), se: sd(dPair) / Math.sqrt(dPair.length) } };
+  const paired = (a: number[], b: number[]) => { const d = a.map((l, i) => l - b[i]); return { mean: mean(d), se: sd(d) / Math.sqrt(d.length) }; };
+  const lossOf = (i: number) => lossesOf(predict(specs[i].weights), yT), cw = specs[9].weights;
+  const compImportance = ["strength" as FeatureName, ...COMP_FEATURES].map((feature) => { const s = sd(testS.map((x) => x[feature])), w = cw[feature] ?? 0; return { feature, weight: w, sd: s, logOdds: w * s, pp: w * s * PP }; });
+  return { games: { usable: rows.length, train: train.length, fit: fit.length, test: test.length }, models, importance, pairGain: { mean: mean(dPair), se: sd(dPair) / Math.sqrt(dPair.length) },
+    composition: { coverage: mean(testS.map((s) => (s.compOk ? 1 : 0))), gain: paired(lossOf(9), lossStrOnly), asNow: paired(lossOf(8), lossOf(6)), importance: compImportance } };
 }
 
 // ---- J.5: how strongly to shrink the pair terms ------------------------------------------------------------------------------------
@@ -225,13 +263,18 @@ export function formatReport(r: BacktestReport): string {
   L.push(`Games: ${r.games.usable} usable (train ${r.games.train} builds the statistics, fit ${r.games.fit} finds the weights, test ${r.games.test} is reported). Oldest to newest.`);
   L.push("", "Log loss: lower is better (coin flip = 0.6931). AUC: 0.5 = no skill. 'vs baseline' = log loss minus the strength-only model's; a difference smaller than 2 x se is noise.", "");
   for (const m of r.models) {
-    L.push(`${m.name}${m.fitted ? "  [fitted]" : ""}`, `  weights: ${FEATURES.filter((f) => m.weights[f] !== undefined).map((f) => `${f} ${m.weights[f]!.toFixed(3)}`).join(", ")}`,
+    L.push(`${m.name}${m.fitted ? "  [fitted]" : ""}`, `  weights: ${ALL_FEATURES.filter((f) => m.weights[f] !== undefined).map((f) => `${f} ${m.weights[f]!.toFixed(3)}`).join(", ")}`,
       `  log loss ${f3(m.logLoss)}  AUC ${m.auc.toFixed(4)}  accuracy ${pc(m.accuracy)}  vs baseline ${m.vsBaseline.mean >= 0 ? "+" : ""}${f3(m.vsBaseline.mean)} (se ${f3(m.vsBaseline.se)})`,
       `  calibration (predicted -> observed, ${m.calibration.map((c) => c.n)[0] ?? 0} games per bin): ${m.calibration.map((c) => `${pc(c.predicted)}->${pc(c.observed)}`).join("  ")}`);
   }
   L.push("", "Importance with the fitted weights (effect of one standard deviation of each term on the test games):");
   for (const i of r.importance) L.push(`  ${i.feature.padEnd(9)} weight ${i.weight.toFixed(3)}  sd ${i.sd.toFixed(3)}  = ${i.logOdds.toFixed(3)} log-odds, about ${i.pp.toFixed(2)} pp`);
   L.push("", `Pair terms (matchup + synergy) on top of a correctly scaled strength: log loss ${r.pairGain.mean >= 0 ? "+" : ""}${f3(r.pairGain.mean)} (se ${f3(r.pairGain.se)}), ${Math.abs(r.pairGain.mean) < 2 * r.pairGain.se ? "NOT distinguishable from noise" : r.pairGain.mean < 0 ? "a real gain" : "WORSE"}.`);
+  const c = r.composition, sg = (x: { mean: number; se: number }) => `${x.mean >= 0 ? "+" : ""}${f3(x.mean)} (se ${f3(x.se)})`, verdict = (x: { mean: number; se: number }) => (Math.abs(x.mean) < 2 * x.se ? "NOT distinguishable from noise" : x.mean < 0 ? "a real gain" : "WORSE");
+  L.push("", `Composition and scaling (profiles from the train games; both teams fully measured in ${pc(c.coverage)} of the test games, the terms are 0 in the others):`,
+    `  fitted strength + composition vs fitted strength only: log loss ${sg(c.gain)}, ${verdict(c.gain)}.`,
+    `  the engine's hand-set penalties (weight 1) added to the shipped engine: log loss ${sg(c.asNow)}, ${verdict(c.asNow)}.`);
+  for (const i of c.importance) L.push(`  ${i.feature.padEnd(9)} weight ${i.weight.toFixed(3)}  sd ${i.sd.toFixed(3)}  = ${i.logOdds.toFixed(3)} log-odds, about ${i.pp.toFixed(2)} pp`);
   L.push("", "Weights near 1 mean the engine's scale is right; well under 1 means the term is noisier than it looks (damp it); over 1 means it is under-used.");
   return L.join("\n");
 }

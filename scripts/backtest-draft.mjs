@@ -17,14 +17,16 @@ const db = new DatabaseSync(path, { readOnly: true });
 const cond = ["m.duration >= 300"], params = [];                    // remakes carry no draft signal
 if (patch) { cond.push("m.patch = ?"); params.push(patch); }
 if (bracket) { cond.push("m.bracket = ?"); params.push(bracket); }
-const rows = db.prepare(`SELECT m.id, m.ended_at, p.team, p.champion, p.role, p.win FROM participants p JOIN matches m ON m.id = p.match_id
+const rows = db.prepare(`SELECT m.id, m.ended_at, m.duration, p.team, p.champion, p.role, p.win, p.dmg_p, p.dmg_m, p.dmg_t, p.taken, p.cc FROM participants p JOIN matches m ON m.id = p.match_id
   WHERE p.role IS NOT NULL AND m.id IN (SELECT m.id FROM matches m WHERE ${cond.join(" AND ")} ORDER BY m.ended_at DESC LIMIT ?)`).all(...params, last);
 const byMatch = new Map();
 for (const r of rows) {
-  const g = byMatch.get(r.id) ?? { id: r.id, endedAt: r.ended_at, players: [] };
-  g.players.push({ team: r.team, champion: r.champion, role: r.role, win: !!r.win }); byMatch.set(r.id, g);
+  const g = byMatch.get(r.id) ?? { id: r.id, endedAt: r.ended_at, duration: r.duration, players: [] };
+  // Damage columns exist only on games collected after the composition work (older rows are NULL): those players carry no profile.
+  const prof = r.dmg_p != null && r.dmg_m != null && r.dmg_t != null ? { dmgP: r.dmg_p, dmgM: r.dmg_m, dmgT: r.dmg_t, taken: r.taken ?? 0, cc: r.cc ?? 0 } : undefined;
+  g.players.push({ team: r.team, champion: r.champion, role: r.role, win: !!r.win, ...(prof ? { prof } : {}) }); byMatch.set(r.id, g);
 }
-console.error(`Read ${rows.length} participant rows of ${byMatch.size} games${patch ? `, patch ${patch}` : ""}${bracket ? `, bracket ${bracket}` : ""}.`);
+console.error(`Read ${rows.length} participant rows of ${byMatch.size} games (${rows.filter((r) => r.dmg_p != null).length} with damage data)${patch ? `, patch ${patch}` : ""}${bracket ? `, bracket ${bracket}` : ""}.`);
 const games = [...byMatch.values()];
 try { console.log(args.includes("--sweep") ? formatSweep(runPriorSweep(games)) : formatReport(runBacktest(games))); }
 catch (e) { console.error(String(e.message ?? e)); process.exit(1); }

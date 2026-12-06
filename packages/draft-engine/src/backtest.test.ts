@@ -83,7 +83,7 @@ describe("runBacktest", () => {
   });
   it("also reports the engine as shipped (the J.4 weights), last, without moving the other rows", () => {
     const r = runBacktest(league(2000, 0.3));
-    expect(r.models).toHaveLength(8);
+    expect(r.models).toHaveLength(10);
     expect(r.models[6].name).toMatch(/shipped/); expect(r.models[6].fitted).toBe(false);
     expect(r.models[7].name).toMatch(/strength only/); expect(r.models[7].fitted).toBe(true); expect(Object.keys(r.models[7].weights)).toEqual(["strength"]);
     expect(r.models[6].weights).toEqual({ strength: 0.68, matchup: 0.17, synergy: 0.04 });
@@ -129,5 +129,45 @@ describe("runPriorSweep (J.5)", () => {
   it("is formatted as a table that names the best setting on the fit games", () => {
     const text = formatSweep(sweep);
     expect(text).toMatch(/prior {2}min/); expect(text).toMatch(/Best on the fit games: prior \d+, min \d+/);
+  });
+});
+
+/** A league with damage profiles: champions C00..C11 deal physical damage, C12..C23 magic; a team with almost all of one type loses (a real damage-balance effect). */
+function compLeague(n: number, effect: number, seed = 11): GameRow[] {
+  const r = rng(seed), names = Array.from({ length: 24 }, (_, i) => `C${String(i).padStart(2, "0")}`), isAd = (c: string) => Number(c.slice(1)) < 12;
+  const pick = () => { const out: string[] = []; while (out.length < 5) { const c = names[Math.floor(r() * names.length)]; if (!out.includes(c)) out.push(c); } return out; };
+  const pen = (T: string[]) => { const ad = T.filter(isAd).length / 5; return Math.max(0, Math.max(ad, 1 - ad) - 0.75) / 0.25; }; // 0 up to 4 of 5, 1 at 5 of 5
+  const prof = (c: string) => ({ dmgP: isAd(c) ? 20000 : 2000, dmgM: isAd(c) ? 2000 : 20000, dmgT: 500, taken: 15000, cc: 20 });
+  return Array.from({ length: n }, (_, i) => {
+    const a = pick(), b = pick(), aWins = r() < 1 / (1 + Math.exp(-effect * (pen(b) - pen(a))));
+    const players = [...team(100, a, aWins), ...team(200, b, !aWins)].map((p) => ({ ...p, prof: prof(p.champion) }));
+    return { id: `K${i}`, endedAt: i, duration: 1800, players };
+  });
+}
+
+describe("composition in the backtest (J.5c)", () => {
+  it("buildStats makes profiles and length buckets only from games with a duration (and profiles only from players that carry them)", () => {
+    const plain = buildStats(league(50, 0.1)), rich = buildStats(compLeague(50, 0));
+    expect(plain.profiles).toBeUndefined(); expect(plain.lengthBuckets).toBeUndefined();
+    expect(rich.profiles!.reduce((s, p) => s + p.games, 0)).toBe(500);
+    expect(rich.profiles![0].seconds).toBe(rich.profiles![0].games * 1800);
+    expect(rich.lengthBuckets!.every((l) => l[2] === 1)).toBe(true); // 30 minutes = mid
+  });
+  it("finds a real damage-balance effect: positive fitted weight, a real gain over strength alone", () => {
+    const r = runBacktest(compLeague(8000, 3)), c = r.composition, fitted = r.models[9];
+    expect(c.coverage).toBeGreaterThan(0.9);
+    expect(fitted.weights.damage!).toBeGreaterThan(0.5);
+    expect(c.gain.mean).toBeLessThan(-2 * c.gain.se);
+    expect(formatReport(r)).toMatch(/Composition and scaling/);
+  });
+  it("sees nothing when composition is not real (no false skill), and reports zero coverage without profiles", () => {
+    const flat = runBacktest(compLeague(8000, 0)).composition;
+    expect(Math.abs(flat.gain.mean)).toBeLessThan(2 * flat.gain.se + 0.001);
+    const none = runBacktest(league(1000, 0.2)).composition;
+    expect(none.coverage).toBe(0); expect(none.importance.every((i) => i.feature === "strength" || i.sd === 0)).toBe(true);
+  });
+  it("the engine's own hand-set penalties hurt when composition does not matter and help when it does", () => {
+    const wrong = runBacktest(compLeague(8000, 0)).composition.asNow, right = runBacktest(compLeague(8000, 3)).composition.asNow;
+    expect(right.mean).toBeLessThan(wrong.mean);
   });
 });
