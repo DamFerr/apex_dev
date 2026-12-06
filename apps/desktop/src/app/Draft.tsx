@@ -71,7 +71,14 @@ export function Draft() {
     return recommendBans(me.role, champs.map((c) => c.key), data, personalize && pool ? [...pool.values()].map((p) => ({ champion: p.champion, games: p.games, weight: familiarity(p.points, p.games) })).filter((p) => p.weight > 0) : [], { exclude, limit: 5 });
   }, [data, champs, draft.banning, draft.slots, draft.bans, me, pool, personalize]);
   return (<>
-    <h1 className="font-display text-3xl font-semibold tracking-tight mb-5">Draft</h1>
+    <div className="flex items-center justify-between gap-3 mb-5">
+      <h1 className="font-display text-3xl font-semibold tracking-tight">Draft</h1>
+      {/* Lives on the title row (not in the wrapping toggle row) so it never moves when the sidebar opens or the toggles wrap. */}
+      <div className="flex items-center gap-3 shrink-0">
+        {draft.active && <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-muted" title="Time left in this phase"><Timer size={14} aria-hidden />{draft.secondsLeft}s</span>}
+        <Button variant="ghost" onClick={() => void applyCompact(!compact)}>{compact ? <Maximize2 size={14} aria-hidden /> : <Minimize2 size={14} aria-hidden />}{compact ? "Full view" : "Compact view"}</Button>
+      </div>
+    </div>
     {!draft.connected && <div role="status" className="glass rounded-lg px-4 py-3 mb-5 text-sm text-muted flex items-center gap-3"><Unplug size={16} aria-hidden />League client not detected. Start it and Apex connects automatically.</div>}
     <div className="mb-5"><Tabs id="draft" value={tab} onChange={setTab} tabs={[{ key: "draft", label: "Champ select" }, { key: "live", label: "Live game" }]} /></div>
     {tab === "live" ? (myId ? <LiveGameView id={myId} watch={gameOn} refresh /> : <RiotIdPrompt />) : <>
@@ -86,10 +93,6 @@ export function Draft() {
       <Toggle checked={items} onChange={setItems} label="Also import item sets" />
       <Toggle checked={autoImport} onChange={setAutoImport} label="Auto-import on lock-in" hint="Imports as soon as you lock in." />
       {isTauri && <Toggle checked={clickActions} onChange={setClickActions} label="Click suggestions in the League client" hint="Adds buttons to the suggestions that act on YOUR own turn: Hover your pick before and during the bans, Ban on your ban turn, Lock in on your pick turn (Ban and Lock in ask you to confirm). One click = one action, nothing happens automatically." />}
-      <div className="ml-auto flex items-center gap-3">
-        {draft.active && <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-muted" title="Time left in this phase"><Timer size={14} aria-hidden />{draft.secondsLeft}s</span>}
-        <Button variant="ghost" onClick={() => void applyCompact(!compact)}>{compact ? <Maximize2 size={14} aria-hidden /> : <Minimize2 size={14} aria-hidden />}{compact ? "Full view" : "Compact view"}</Button>
-      </div>
     </div>
     {!draft.active ? <div className="glass rounded-lg py-16 flex flex-col items-center gap-3 text-sm text-muted"><Swords size={28} aria-hidden />Waiting for champ select…</div> : (
       // Board on top, the assistant panels full width underneath (more room, easier to read). Compact mode puts the panels first.

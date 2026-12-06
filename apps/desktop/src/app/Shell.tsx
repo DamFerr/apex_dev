@@ -61,16 +61,12 @@ function Sidebar() {
   const openSoon = () => { clear(); t.current = window.setTimeout(() => setOpen(true), 80); };
   const closeSoon = () => { clear(); t.current = window.setTimeout(() => setOpen(false), 200); };
   const hot = { onMouseEnter: openSoon, onMouseLeave: () => { if (!open) clear(); } };
-  // The 60 px column keeps its place in the layout; the nav grows OVER the page (absolute) instead of pushing it, so the content never reflows when the menu opens
-  // (the Draft page's row of toggles wrapped and pushed "Compact view" down).
   return (
-    <div className="relative w-[60px] shrink-0 z-30">
-      <nav aria-label="Main" onMouseEnter={() => open && clear()} onMouseLeave={closeSoon} onFocus={() => { clear(); setOpen(true); }} onBlur={closeSoon}
-        className={`absolute inset-y-0 left-0 ${open ? "w-52 bg-surface/95 shadow-xl" : "w-[60px] bg-surface/50"} overflow-hidden transition-[width] duration-200 ease-out border-r border-line/10 backdrop-blur-xl flex flex-col justify-between px-3 py-2`}>
-        <div className="space-y-1" {...hot}>{NAV.map((n) => <SideLink key={n.path} item={n} open={open} />)}</div>
-        <div {...hot}><SideLink item={SETTINGS_ITEM} open={open} /></div>
-      </nav>
-    </div>
+    <nav aria-label="Main" onMouseEnter={() => open && clear()} onMouseLeave={closeSoon} onFocus={() => { clear(); setOpen(true); }} onBlur={closeSoon}
+      className={`${open ? "w-52" : "w-[60px]"} shrink-0 overflow-hidden transition-[width] duration-200 ease-out border-r border-line/10 bg-surface/50 backdrop-blur-xl flex flex-col justify-between px-3 py-2 z-30`}>
+      <div className="space-y-1" {...hot}>{NAV.map((n) => <SideLink key={n.path} item={n} open={open} />)}</div>
+      <div {...hot}><SideLink item={SETTINGS_ITEM} open={open} /></div>
+    </nav>
   );
 }
 
