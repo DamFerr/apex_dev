@@ -1,6 +1,6 @@
 import type { DraftStats, Role } from "@apex/schema";
 import { matchupTerms, strengthTerm, synergyTerms, type Pick } from "./engine";
-import { PP, TERM_WEIGHTS, sigmoid } from "./model";
+import { PAIR_PRIOR, PP, TERM_WEIGHTS, sigmoid } from "./model";
 import { createRealData } from "./real";
 
 /**
@@ -69,9 +69,9 @@ export interface Sample { strength: number; matchup: number; synergy: number; y:
 export type FeatureName = "strength" | "matchup" | "synergy";
 const FEATURES: FeatureName[] = ["strength", "matchup", "synergy"];
 
-export function samplesOf(games: GameRow[], stats: DraftStats): Sample[] {
+export function samplesOf(games: GameRow[], stats: DraftStats, pairPrior?: number): Sample[] {
   const keyOf = new Map(stats.champions.map((c, i) => [c.id, i + 1] as const)); // numeric keys for the engine; unseen champions get fresh keys below
-  const data = createRealData(stats, keyOf, () => []);
+  const data = createRealData(stats, keyOf, () => [], { pairPrior });
   const out: Sample[] = [];
   for (const g of games) {
     const first = Math.min(...g.players.map((p) => p.team)), picks = (mine: boolean): Pick[] => g.players.filter((p) => (p.team === first) === mine)
@@ -147,17 +147,23 @@ export interface BacktestReport { games: { usable: number; train: number; fit: n
   /** Effect of one standard deviation of each term on the test games, with the FITTED weights (all three terms): log-odds and percentage points near an even game. */
   importance: { feature: FeatureName; weight: number; sd: number; logOdds: number; pp: number }[] }
 
-export interface BacktestOptions { trainFrac?: number; fitFrac?: number; min?: number; l2?: number }
+export interface BacktestOptions { trainFrac?: number; fitFrac?: number; min?: number; l2?: number; /** Pair shrinkage prior (default `PAIR_PRIOR`). */ pairPrior?: number }
 
 /** The owner's wish of Dec 6 2026 (importance out of 10, read as weights): strength 3.5, matchup 9, synergy 8. An INPUT to compare, not a recommendation. */
 export const OWNER_WISH: Record<FeatureName, number> = { strength: 0.35, matchup: 0.9, synergy: 0.8 };
 
-export function runBacktest(rowsIn: GameRow[], opts: BacktestOptions = {}): BacktestReport {
-  const rows = cleanGames(rowsIn).sort((a, b) => a.endedAt - b.endedAt), { trainFrac = 0.6, fitFrac = 0.2, min = 3, l2 = 1 } = opts;
+/** Clean, sort oldest to newest and cut into train / fit / test (shared by `runBacktest` and `runPriorSweep`). */
+function splitGames(rowsIn: GameRow[], trainFrac: number, fitFrac: number) {
+  const rows = cleanGames(rowsIn).sort((a, b) => a.endedAt - b.endedAt);
   if (rows.length < 200) throw new Error(`Only ${rows.length} usable games (complete 5v5 drafts with roles): too few to backtest, collect more first.`);
   const nTrain = Math.floor(rows.length * trainFrac), nFit = Math.floor(rows.length * fitFrac);
-  const train = rows.slice(0, nTrain), fit = rows.slice(nTrain, nTrain + nFit), test = rows.slice(nTrain + nFit);
-  const stats = buildStats(train, min), fitS = samplesOf(fit, stats), testS = samplesOf(test, stats), yT = testS.map((s) => s.y);
+  return { rows, train: rows.slice(0, nTrain), fit: rows.slice(nTrain, nTrain + nFit), test: rows.slice(nTrain + nFit) };
+}
+
+export function runBacktest(rowsIn: GameRow[], opts: BacktestOptions = {}): BacktestReport {
+  const { trainFrac = 0.6, fitFrac = 0.2, min = 3, l2 = 1 } = opts;
+  const { rows, train, fit, test } = splitGames(rowsIn, trainFrac, fitFrac);
+  const stats = buildStats(train, min), fitS = samplesOf(fit, stats, opts.pairPrior), testS = samplesOf(test, stats, opts.pairPrior), yT = testS.map((s) => s.y);
   const fitWeights = (features: FeatureName[]) => { const w = fitLogistic(fitS.map((s) => features.map((f) => s[f])), fitS.map((s) => s.y), l2); return Object.fromEntries(features.map((f, i) => [f, w[i]])) as Partial<Record<FeatureName, number>>; };
   const specs: { name: string; weights: Partial<Record<FeatureName, number>>; fitted: boolean }[] = [
     { name: "Strength only (weight 1)", weights: { strength: 1 }, fitted: false },
@@ -179,6 +185,35 @@ export function runBacktest(rowsIn: GameRow[], opts: BacktestOptions = {}): Back
   return { games: { usable: rows.length, train: train.length, fit: fit.length, test: test.length }, models, importance };
 }
 
+// ---- J.5: how strongly to shrink the pair terms ------------------------------------------------------------------------------------
+export interface SweepRow { pairPrior: number; min: number; weights: Record<FeatureName, number>; fitLoss: number; testLoss: number; auc: number;
+  /** Test log loss minus the strength-only (weight 1) baseline's, with its standard error (negative = better). */ vsBaseline: { mean: number; se: number };
+  /** Standard deviation of the matchup and synergy terms on the test games (shrinks as the prior grows). */ sd: { matchup: number; synergy: number } }
+
+/**
+ * For every (pair prior, minimum games per pair): rebuild the statistics from TRAIN, fit the three weights on FIT, report TEST. Stronger shrinkage
+ * (a bigger prior) makes rare pairs count less, so a noisy term should get a weight closer to 1 and a lower test log loss; if no setting beats the
+ * default by more than 2 x se, the pair terms are simply small and the prior is not the problem. Choose by the FIT loss, read the TEST column.
+ */
+export function runPriorSweep(rowsIn: GameRow[], opts: { priors?: number[]; mins?: number[]; trainFrac?: number; fitFrac?: number; l2?: number } = {}): { games: BacktestReport["games"]; rows: SweepRow[] } {
+  const { priors = [PAIR_PRIOR, 100, 300, 1000, 3000], mins = [3, 10], trainFrac = 0.6, fitFrac = 0.2, l2 = 1 } = opts;
+  const { rows, train, fit, test } = splitGames(rowsIn, trainFrac, fitFrac), out: SweepRow[] = [];
+  let baseLoss: number[] | null = null;
+  for (const min of mins) {
+    const stats = buildStats(train, min);
+    for (const pairPrior of priors) {
+      const fitS = samplesOf(fit, stats, pairPrior), testS = samplesOf(test, stats, pairPrior), yF = fitS.map((s) => s.y), yT = testS.map((s) => s.y);
+      const w = fitLogistic(fitS.map((s) => FEATURES.map((f) => s[f])), yF, l2), at = (S: Sample[]) => S.map((s) => sigmoid(FEATURES.reduce((z, f, i) => z + w[i] * s[f], 0)));
+      const pT = at(testS), lossT = lossesOf(pT, yT);
+      baseLoss ??= lossesOf(testS.map((s) => sigmoid(s.strength)), yT); // strength only, weight 1: the same baseline as the main report (strength does not depend on the pair prior)
+      const diff = lossT.map((l, i) => l - baseLoss![i]);
+      out.push({ pairPrior, min, weights: { strength: w[0], matchup: w[1], synergy: w[2] }, fitLoss: mean(lossesOf(at(fitS), yF)), testLoss: mean(lossT), auc: auc(pT, yT),
+        vsBaseline: { mean: mean(diff), se: sd(diff) / Math.sqrt(diff.length) }, sd: { matchup: sd(testS.map((s) => s.matchup)), synergy: sd(testS.map((s) => s.synergy)) } });
+    }
+  }
+  return { games: { usable: rows.length, train: train.length, fit: fit.length, test: test.length }, rows: out };
+}
+
 const f3 = (n: number) => n.toFixed(4), pc = (n: number) => `${(n * 100).toFixed(1)}%`;
 export function formatReport(r: BacktestReport): string {
   const L: string[] = [];
@@ -192,5 +227,14 @@ export function formatReport(r: BacktestReport): string {
   L.push("", "Importance with the fitted weights (effect of one standard deviation of each term on the test games):");
   for (const i of r.importance) L.push(`  ${i.feature.padEnd(9)} weight ${i.weight.toFixed(3)}  sd ${i.sd.toFixed(3)}  = ${i.logOdds.toFixed(3)} log-odds, about ${i.pp.toFixed(2)} pp`);
   L.push("", "Weights near 1 mean the engine's scale is right; well under 1 means the term is noisier than it looks (damp it); over 1 means it is under-used.");
+  return L.join("\n");
+}
+
+export function formatSweep(r: ReturnType<typeof runPriorSweep>): string {
+  const L = [`Games: ${r.games.usable} usable (train ${r.games.train}, fit ${r.games.fit}, test ${r.games.test}). Weights are refitted for every row; 'vs baseline' is the test log loss minus strength-only (weight 1); differences under 2 x se are noise.`, "",
+    "prior  min | weights (strength matchup synergy) | fit loss  test loss  vs baseline (se)  AUC    | sd matchup  sd synergy"];
+  for (const s of r.rows) L.push(`${String(s.pairPrior).padStart(5)}  ${String(s.min).padStart(3)} | ${FEATURES.map((f) => s.weights[f].toFixed(3).padStart(8)).join(" ")} | ${f3(s.fitLoss)}   ${f3(s.testLoss)}    ${(s.vsBaseline.mean >= 0 ? "+" : "") + f3(s.vsBaseline.mean)} (${f3(s.vsBaseline.se)})  ${s.auc.toFixed(4)} | ${s.sd.matchup.toFixed(3)}      ${s.sd.synergy.toFixed(3)}`);
+  const best = [...r.rows].sort((a, b) => a.fitLoss - b.fitLoss)[0], now = r.rows.find((s) => s.pairPrior === PAIR_PRIOR && s.min === 3);
+  L.push("", `Best on the fit games: prior ${best.pairPrior}, min ${best.min} (test log loss ${f3(best.testLoss)}).${now ? ` Current setting (prior ${PAIR_PRIOR}, min 3): test log loss ${f3(now.testLoss)}.` : ""}`);
   return L.join("\n");
 }

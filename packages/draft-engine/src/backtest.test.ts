@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auc, buildStats, calibration, cleanGames, fitLogistic, formatReport, lossesOf, runBacktest, type GameRow, type GamePlayer } from "./backtest";
+import { auc, buildStats, calibration, cleanGames, fitLogistic, formatReport, formatSweep, lossesOf, runBacktest, runPriorSweep, type GameRow, type GamePlayer } from "./backtest";
 
 const ROLES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
 function rng(seed: number) { let s = seed | 0; return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -100,5 +100,27 @@ describe("runBacktest", () => {
   it("formats a readable report", () => {
     const text = formatReport(runBacktest(league(2000, 0.1)));
     expect(text).toMatch(/Log loss/); expect(text).toMatch(/Fitted: context only/); expect(text).toMatch(/Importance/);
+  });
+});
+
+describe("runPriorSweep (J.5)", () => {
+  const rows = league(3000, 0.3), sweep = runPriorSweep(rows, { priors: [30, 300, 3000], mins: [3, 10] });
+  it("has one row per prior and minimum, with finite weights and losses", () => {
+    expect(sweep.rows).toHaveLength(6);
+    for (const r of sweep.rows) { expect(Object.values(r.weights).every(Number.isFinite)).toBe(true); expect(Number.isFinite(r.testLoss)).toBe(true); expect(r.vsBaseline.se).toBeGreaterThan(0); }
+  });
+  it("a bigger prior shrinks the pair terms (smaller spread) and never touches strength", () => {
+    const at = (p: number) => sweep.rows.find((r) => r.pairPrior === p && r.min === 3)!;
+    expect(at(3000).sd.matchup).toBeLessThan(at(30).sd.matchup);
+    expect(at(3000).sd.synergy).toBeLessThan(at(30).sd.synergy);
+  });
+  it("the prior-30, min-3 row equals the main report's fitted row", () => {
+    const main = runBacktest(rows), row = sweep.rows.find((r) => r.pairPrior === 30 && r.min === 3)!;
+    expect(row.testLoss).toBeCloseTo(main.models[4].logLoss, 9);
+    expect(row.weights.matchup).toBeCloseTo(main.models[4].weights.matchup!, 6);
+  });
+  it("is formatted as a table that names the best setting on the fit games", () => {
+    const text = formatSweep(sweep);
+    expect(text).toMatch(/prior {2}min/); expect(text).toMatch(/Best on the fit games: prior \d+, min \d+/);
   });
 });

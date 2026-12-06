@@ -1,7 +1,7 @@
 import type { DraftStats, Role } from "@apex/schema";
 import type { DraftData } from "./engine";
 import { shrink } from "@apex/stats-core";
-import { SCALING_MIN_GAMES, SCALING_PRIOR, STRENGTH_PRIOR, logit, shrunkEdge, shrunkStrength } from "./model";
+import { PAIR_PRIOR, SCALING_MIN_GAMES, SCALING_PRIOR, STRENGTH_PRIOR, logit, shrunkEdge, shrunkStrength } from "./model";
 import { MIN_PROFILE_GAMES, profileBaseline, type CompProfile } from "./comp";
 
 export type { DraftStats };
@@ -29,7 +29,9 @@ const addProfiles = (a: CompProfile, b: CompProfile): CompProfile => {
  */
 export type RealDraftData = DraftData & { scaling(champion: number, role?: Role | null): { score: number; games: number } | null };
 
-export function createRealData(stats: DraftStats, keyOf: ReadonlyMap<string, number>, tagsOf: (key: number) => string[]): RealDraftData {
+/** `pairPrior`: virtual games pulling a matchup or synergy toward what the strengths predict (default `PAIR_PRIOR`); the backtest sweeps it (J.5). */
+export function createRealData(stats: DraftStats, keyOf: ReadonlyMap<string, number>, tagsOf: (key: number) => string[], opts: { pairPrior?: number } = {}): RealDraftData {
+  const pairPrior = opts.pairPrior ?? PAIR_PRIOR;
   // Profiles per champion AND role (rows without a role count as "all roles"), plus the champion's total over its roles as the fallback.
   const byRole = new Map<string, CompProfile>(), total = new Map<string, CompProfile>();
   for (const r of stats.profiles ?? []) {
@@ -47,10 +49,10 @@ export function createRealData(stats: DraftStats, keyOf: ReadonlyMap<string, num
   const buckets = new Map<string, { games: number; wins: number }>(); // "id|role|bucket"
   for (const [id, role, bucket, games, wins] of stats.lengthBuckets ?? []) buckets.set(`${id}|${role}|${bucket}`, { games, wins });
   const edges = (pairs: DraftStats["matchups"], expected: (x: string, y: string) => number) =>
-    new Map(pairs.map(([x, y, games, wins]) => [`${x}|${y}`, shrunkEdge(wins, games, expected(x, y))] as const));
+    new Map(pairs.map(([x, y, games, wins]) => [`${x}|${y}`, shrunkEdge(wins, games, expected(x, y), pairPrior)] as const));
   const lane = edges(stats.matchups, (x, y) => logit(strength(x)) - logit(strength(y)));      // x against y, all roles (old data / no role known)
   const laneRole = new Map((stats.roleMatchups ?? []).map(([x, y, role, games, wins]) =>
-    [`${x}|${y}|${role}`, shrunkEdge(wins, games, logit(roleStrength(x, role)) - logit(roleStrength(y, role)))] as const));
+    [`${x}|${y}|${role}`, shrunkEdge(wins, games, logit(roleStrength(x, role)) - logit(roleStrength(y, role)), pairPrior)] as const));
   const team = edges(stats.synergies, (x, y) => logit(strength(x)) + logit(strength(y)));      // x with y
   return {
     strength: (c, role) => { const id = idOf.get(c); return id ? roleStrength(id, role) : 0.5; },

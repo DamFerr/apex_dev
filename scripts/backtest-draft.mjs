@@ -1,10 +1,11 @@
 // Read-only backtest of the draft model on your collected games (J.3), plus the weight fit that J.4 needs.
 // Usage (PowerShell, repo root, on a COPY of the database, e.g. a backup from the server, see docs/DEPLOY.md > Backups):
 //   pnpm --filter @apex/api exec tsx ../../scripts/backtest-draft.mjs C:\dev\backups\apex.db
+//   --sweep (J.5): instead of the main report, try several pair shrinkage priors and minimum pair games (path first, then flags; about a minute)
 //   optional: --last 150000 (newest N games, default 150000)  --patch 16.23  --bracket GOLD_PLUS
 // It prints one report; paste it back into the chat. It never writes to the database and needs no Riot key.
 import { createRequire } from "node:module";
-import { runBacktest, formatReport } from "../packages/draft-engine/src/backtest.ts";
+import { runBacktest, runPriorSweep, formatReport, formatSweep } from "../packages/draft-engine/src/backtest.ts";
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
 
 const args = process.argv.slice(2), path = args.find((a) => !a.startsWith("--") && !/^\d/.test(a) && !args[args.indexOf(a) - 1]?.startsWith("--"));
@@ -24,5 +25,6 @@ for (const r of rows) {
   g.players.push({ team: r.team, champion: r.champion, role: r.role, win: !!r.win }); byMatch.set(r.id, g);
 }
 console.error(`Read ${rows.length} participant rows of ${byMatch.size} games${patch ? `, patch ${patch}` : ""}${bracket ? `, bracket ${bracket}` : ""}.`);
-try { console.log(formatReport(runBacktest([...byMatch.values()]))); }
+const games = [...byMatch.values()];
+try { console.log(args.includes("--sweep") ? formatSweep(runPriorSweep(games)) : formatReport(runBacktest(games))); }
 catch (e) { console.error(String(e.message ?? e)); process.exit(1); }
