@@ -18,12 +18,15 @@ export const toPP = (z: number) => z * PP;
  * checked on the newest 20%, statistics from the oldest 60%): strength 0.676, matchup 0.172, synergy 0.043, rounded. With all weights at 1 the
  * engine was overconfident (it predicted 27% .. 73%, the games went 46% .. 53%) and scored WORSE than a coin-flip-calibrated strength-only model.
  * A weight well under 1 means the term, as measured from the stored games, is mostly noise: the pair terms sum many small, noisy edges.
- * Composition and scaling are not covered by the backtest and keep weight 1 (hand-set). Re-run `scripts/backtest-draft.mjs` after a big data change.
+ * J.5d, composition (J.5c backtest on the same games, profiles from the train games): damage balance (fitted 0.89) and crowd control (1.00) are on scale, so they keep their
+ * hand-set size (weight 1, not listed here); they rarely fire (one sd of damage balance is 0.27 pp, of crowd control 0.53 pp, of frontline about 0) and together add only
+ * 0.0003 log loss. SCALING: the fitted weight is NEGATIVE (-0.15, about -0.16 pp per sd), the opposite of what the term assumes, so its weight is 0: the number stays
+ * on screen as a correlation bar (`CompAnalysis`) but no longer moves the win probability. Pass `weights: { scaling: 1 }` to bring it back. Re-run `scripts/backtest-draft.mjs` after a big data change.
  */
-export const TERM_WEIGHTS = { strength: 0.68, matchup: 0.17, synergy: 0.04 } as const;
+export const TERM_WEIGHTS = { strength: 0.68, matchup: 0.17, synergy: 0.04, scaling: 0 } as const;
 export type WeightedKind = keyof typeof TERM_WEIGHTS;
 /** All ones: the unweighted engine (what the backtest's raw terms and the older tests use). */
-export const UNIT_WEIGHTS: Record<WeightedKind, number> = { strength: 1, matchup: 1, synergy: 1 };
+export const UNIT_WEIGHTS: Record<WeightedKind, number> = { strength: 1, matchup: 1, synergy: 1, scaling: 1 };
 
 // ---- Shrinkage (virtual games pulling an observed rate toward what we expected) ---------------------------------
 /** Layer A strength: a champion's win rate is pulled toward 50%. */

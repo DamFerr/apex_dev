@@ -86,7 +86,7 @@ describe("runBacktest", () => {
     expect(r.models).toHaveLength(10);
     expect(r.models[6].name).toMatch(/shipped/); expect(r.models[6].fitted).toBe(false);
     expect(r.models[7].name).toMatch(/strength only/); expect(r.models[7].fitted).toBe(true); expect(Object.keys(r.models[7].weights)).toEqual(["strength"]);
-    expect(r.models[6].weights).toEqual({ strength: 0.68, matchup: 0.17, synergy: 0.04 });
+    expect(r.models[6].weights).toEqual({ strength: 0.68, matchup: 0.17, synergy: 0.04, scaling: 0 });
     expect(r.models[4].fitted).toBe(true);
   });
   it("reports what the pair terms add over a fitted strength-only model (nothing when only strength is real)", () => {

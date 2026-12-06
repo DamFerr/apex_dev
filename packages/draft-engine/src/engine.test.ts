@@ -111,7 +111,7 @@ describe("scaling term (E.2d)", () => {
   });
   it("adds nothing when neither team has a measured pick, and shows up as a factor otherwise", () => {
     expect(evaluate([P(10, "TOP")], [P(11, "TOP")], withScaling).factors.some((f) => f.label === "Scaling")).toBe(false);
-    const f = evaluate(late, early, withScaling).factors.find((x) => x.label === "Scaling");
+    const f = evaluate(late, early, withScaling, { weights: { scaling: 1 } }).factors.find((x) => x.label === "Scaling"); // switched on: the default weight is 0 (J.5d)
     expect(f?.kind).toBe("comp"); expect(f!.pp).toBeGreaterThan(0); expect(Math.abs(f!.pp)).toBeLessThanOrEqual(SCALING_MAX * 25 + 1e-9);
   });
 });
@@ -153,7 +153,7 @@ describe("term weights (J.4)", () => {
   const A = [P(1, "TOP"), P(2, "MID"), P(9, "ADC")], E = [P(4, "TOP"), P(5, "MID"), P(6, "SUPPORT")];
   const sum = (ts: { z: number }[]) => ts.reduce((s, t) => s + t.z, 0), zOf = (kind: string, o = {}) => evaluate(A, E, data, o).factors.filter((f) => f.kind === kind).reduce((s, f) => s + f.z, 0);
   it("the fitted weights damp every layer-A term, and are all under 1", () => {
-    expect(Object.values(TERM_WEIGHTS).every((w) => w > 0 && w < 1)).toBe(true);
+    expect(([TERM_WEIGHTS.strength, TERM_WEIGHTS.matchup, TERM_WEIGHTS.synergy]).every((w) => w > 0 && w < 1)).toBe(true);
     expect(zOf("strength")).toBeCloseTo(TERM_WEIGHTS.strength * sum(strengthTerm(A, E, data)), 9);
     expect(zOf("matchup")).toBeCloseTo(TERM_WEIGHTS.matchup * sum(matchupTerms(A, E, data)), 9);
     expect(zOf("synergy")).toBeCloseTo(TERM_WEIGHTS.synergy * sum(synergyTerms(A, E, data)), 9);
@@ -167,5 +167,19 @@ describe("term weights (J.4)", () => {
     const f = evaluate(A, E, data), r = evaluate(E, A, data), raw = evaluate(A, E, data, { weights: UNIT_WEIGHTS });
     expect(f.winProb + r.winProb).toBeCloseTo(1, 9);
     expect(Math.abs(f.winProb - 0.5)).toBeLessThan(Math.abs(raw.winProb - 0.5));
+  });
+});
+
+describe("scaling is shown but not counted (J.5d)", () => {
+  const sc: DraftData = { ...data, scaling: (c) => (c >= 10 ? { score: 0.05, games: 100 } : { score: -0.05, games: 100 }) };
+  const late = [P(10, "TOP"), P(11, "MID")], early = [P(1, "TOP"), P(2, "MID")];
+  it("has weight 0 by default: no Scaling factor and the same win probability as without scaling data", () => {
+    expect(TERM_WEIGHTS.scaling).toBe(0);
+    expect(evaluate(late, early, sc).factors.some((f) => f.label === "Scaling")).toBe(false);
+    expect(evaluate(late, early, sc).winProb).toBe(evaluate(late, early, data).winProb);
+  });
+  it("comes back with weights: { scaling: 1 } (the unit weights)", () => {
+    expect(evaluate(late, early, sc, { weights: { scaling: 1 } }).factors.some((f) => f.label === "Scaling")).toBe(true);
+    expect(evaluate(late, early, sc, { weights: UNIT_WEIGHTS }).factors.some((f) => f.label === "Scaling")).toBe(true);
   });
 });
