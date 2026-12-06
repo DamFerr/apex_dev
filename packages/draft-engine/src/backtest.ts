@@ -1,6 +1,6 @@
 import type { DraftStats, Role } from "@apex/schema";
 import { matchupTerms, strengthTerm, synergyTerms, type Pick } from "./engine";
-import { PP, sigmoid } from "./model";
+import { PP, TERM_WEIGHTS, sigmoid } from "./model";
 import { createRealData } from "./real";
 
 /**
@@ -166,6 +166,7 @@ export function runBacktest(rowsIn: GameRow[], opts: BacktestOptions = {}): Back
     { name: "Owner's wish (strength .35, matchup .9, synergy .8)", weights: OWNER_WISH, fitted: false },
     { name: "Fitted: strength + matchup + synergy", weights: fitWeights(["strength", "matchup", "synergy"]), fitted: true },
     { name: "Fitted: context only (matchup + synergy)", weights: fitWeights(["matchup", "synergy"]), fitted: true },
+    { name: "Engine as shipped (J.4 TERM_WEIGHTS)", weights: { ...TERM_WEIGHTS }, fitted: false }, // appended last: specs[0] and specs[4] are used below
   ];
   const predict = (weights: Partial<Record<FeatureName, number>>) => testS.map((s) => sigmoid(FEATURES.reduce((z, f) => z + (weights[f] ?? 0) * s[f], 0)));
   const baseLoss = lossesOf(predict(specs[0].weights), yT);

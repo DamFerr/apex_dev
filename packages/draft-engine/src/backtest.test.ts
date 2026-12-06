@@ -81,6 +81,13 @@ describe("runBacktest", () => {
     expect(fitted.weights.strength!).toBeGreaterThan(0.4);
     expect(fitted.logLoss).toBeLessThanOrEqual(base.logLoss + 0.002);
   });
+  it("also reports the engine as shipped (the J.4 weights), last, without moving the other rows", () => {
+    const r = runBacktest(league(2000, 0.3)), last = r.models[r.models.length - 1];
+    expect(r.models).toHaveLength(7);
+    expect(last.name).toMatch(/shipped/); expect(last.fitted).toBe(false);
+    expect(last.weights).toEqual({ strength: 0.68, matchup: 0.17, synergy: 0.04 });
+    expect(r.models[4].fitted).toBe(true);
+  });
   it("is a coin flip when nothing is real (no false skill)", () => {
     const r = runBacktest(league(9000, 0)), base = r.models[0];
     expect(Math.abs(base.logLoss - Math.LN2)).toBeLessThan(0.01);

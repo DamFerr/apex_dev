@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SCALING_MAX, SCALING_WEIGHT, compPenalties, compTerms, evaluate, guessRoles, matchupTerms, recommend, scalingTerms, strengthTerm, synergyTerms, type DraftData, type Pick } from "./index";
+import { SCALING_MAX, SCALING_WEIGHT, TERM_WEIGHTS, UNIT_WEIGHTS, compPenalties, compTerms, evaluate, guessRoles, matchupTerms, recommend, scalingTerms, strengthTerm, synergyTerms, type DraftData, type Pick } from "./index";
 
 /** Deterministic test fixture (not shipped): class-vs-class edges plus hash noise, so the engine has structure to work on. */
 function rand(seed: number) { let s = seed | 0; return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -74,7 +74,7 @@ describe("layers", () => {
   });
   it("synergies cover every pair inside both teams", () => expect(synergyTerms(A, E, data).length).toBe(3 + 3));
   it("evaluate's factors are exactly the non-zero layer terms and sum to the logit", () => {
-    const ev = evaluate(A, E, data), all = [...strengthTerm(A, E, data), ...matchupTerms(A, E, data), ...synergyTerms(A, E, data), ...compTerms(A, E, data)];
+    const ev = evaluate(A, E, data, { weights: UNIT_WEIGHTS }), all = [...strengthTerm(A, E, data), ...matchupTerms(A, E, data), ...synergyTerms(A, E, data), ...compTerms(A, E, data)];
     expect(ev.factors.reduce((s, f) => s + f.z, 0)).toBeCloseTo(z(all), 9);
     expect(ev.factors.every((f) => Math.abs(f.pp - f.z * 25) < 1e-9)).toBe(true);
   });
@@ -143,8 +143,29 @@ describe("ignoreStrength (context only)", () => {
     expect(by({ ignoreStrength: true })[0]).toBe(2); // 2 has the only synergy with your locked champion
   });
   it("shows the change against the draft without the pick, in the same mode", () => {
-    const r = recommend(ally, enemy, "MID", [1, 2, 3], plain, { ignoreStrength: true });
+    const r = recommend(ally, enemy, "MID", [1, 2, 3], plain, { ignoreStrength: true, weights: UNIT_WEIGHTS });
     expect(r.find((x) => x.champion === 1)!.deltaPP).toBeCloseTo(0, 9);
     expect(r.find((x) => x.champion === 2)!.deltaPP).toBeGreaterThan(1);
+  });
+});
+
+describe("term weights (J.4)", () => {
+  const A = [P(1, "TOP"), P(2, "MID"), P(9, "ADC")], E = [P(4, "TOP"), P(5, "MID"), P(6, "SUPPORT")];
+  const sum = (ts: { z: number }[]) => ts.reduce((s, t) => s + t.z, 0), zOf = (kind: string, o = {}) => evaluate(A, E, data, o).factors.filter((f) => f.kind === kind).reduce((s, f) => s + f.z, 0);
+  it("the fitted weights damp every layer-A term, and are all under 1", () => {
+    expect(Object.values(TERM_WEIGHTS).every((w) => w > 0 && w < 1)).toBe(true);
+    expect(zOf("strength")).toBeCloseTo(TERM_WEIGHTS.strength * sum(strengthTerm(A, E, data)), 9);
+    expect(zOf("matchup")).toBeCloseTo(TERM_WEIGHTS.matchup * sum(matchupTerms(A, E, data)), 9);
+    expect(zOf("synergy")).toBeCloseTo(TERM_WEIGHTS.synergy * sum(synergyTerms(A, E, data)), 9);
+  });
+  it("comp terms are not weighted", () => expect(zOf("comp")).toBeCloseTo(zOf("comp", { weights: UNIT_WEIGHTS }), 9));
+  it("explicit weights override the defaults, per term", () => {
+    expect(zOf("strength", { weights: { strength: 0.5 } })).toBeCloseTo(0.5 * sum(strengthTerm(A, E, data)), 9);
+    expect(zOf("matchup", { weights: { strength: 0.5 } })).toBeCloseTo(TERM_WEIGHTS.matchup * sum(matchupTerms(A, E, data)), 9);
+  });
+  it("stays antisymmetric and pulls the win probability toward 50%", () => {
+    const f = evaluate(A, E, data), r = evaluate(E, A, data), raw = evaluate(A, E, data, { weights: UNIT_WEIGHTS });
+    expect(f.winProb + r.winProb).toBeCloseTo(1, 9);
+    expect(Math.abs(f.winProb - 0.5)).toBeLessThan(Math.abs(raw.winProb - 0.5));
   });
 });

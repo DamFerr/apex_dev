@@ -1,6 +1,6 @@
 import type { Role } from "@apex/schema";
 import { damageSkew, shortfall, teamComp, teamScaling, type CompBaseline, type CompProfile, type ScalingScore } from "./comp";
-import { CROWD_CONTROL_MAX, DAMAGE_BALANCE_MAX, DAMAGE_FREE_SHARE, FRONTLINE_MAX, SCALING_MAX, SCALING_WEIGHT, confidenceBand, logit, sigmoid, toPP } from "./model";
+import { CROWD_CONTROL_MAX, DAMAGE_BALANCE_MAX, DAMAGE_FREE_SHARE, FRONTLINE_MAX, SCALING_MAX, SCALING_WEIGHT, TERM_WEIGHTS, confidenceBand, logit, sigmoid, toPP, type WeightedKind } from "./model";
 
 /** Where numbers come from. createRealData implements it from the games the collector has stored. */
 export interface DraftData {
@@ -107,15 +107,20 @@ export interface EvalOptions {
    * composition and scaling. The result is then "how much better than an even draft", not a real win probability: 50% = no context advantage.
    */
   ignoreStrength?: boolean;
+  /** Weights of the strength, matchup and synergy terms (J.4). Default `TERM_WEIGHTS`, fitted on real games; pass `UNIT_WEIGHTS` for the raw terms. */
+  weights?: Partial<Record<WeightedKind, number>>;
 }
 
 /**
- * Win probability for your team: the layer terms are summed in log-odds space, then passed through a sigmoid.
+ * Win probability for your team: the layer terms (layer A weighted by `TERM_WEIGHTS`) are summed in log-odds space, then passed through a sigmoid.
  * Every term is antisymmetric, so evaluate(A, E) + evaluate(E, A) = 1. Layer D (personal) is applied in `recommend`, not here.
  */
 export function evaluate(allyIn: Pick[], enemyIn: Pick[], data: DraftData, opts: EvalOptions = {}): Evaluation {
   const A = resolve(allyIn, data), E = resolve(enemyIn, data);
-  const factors: Factor[] = [...(opts.ignoreStrength ? [] : strengthTerm(A, E, data)), ...matchupTerms(A, E, data), ...synergyTerms(A, E, data), ...compTerms(A, E, data), ...scalingTerms(A, E, data)]
+  const w = { ...TERM_WEIGHTS, ...opts.weights };
+  // Layer A terms are damped by their fitted weight (a factor's z and pp are the weighted ones, so the list still sums to the logit); comp and scaling stay as set.
+  const weighted = (ts: Term[]) => ts.map((t) => (t.kind in w ? { ...t, z: t.z * w[t.kind as WeightedKind] } : t));
+  const factors: Factor[] = [...(opts.ignoreStrength ? [] : weighted(strengthTerm(A, E, data))), ...weighted(matchupTerms(A, E, data)), ...weighted(synergyTerms(A, E, data)), ...compTerms(A, E, data), ...scalingTerms(A, E, data)]
     .filter((t) => Math.abs(t.z) > 1e-9).map((t) => ({ ...t, pp: toPP(t.z) }));
   const z = factors.reduce((s, f) => s + f.z, 0);
   return { winProb: sigmoid(z), band: confidenceBand(A.length + E.length), factors: factors.sort((a, b) => Math.abs(b.z) - Math.abs(a.z)) };

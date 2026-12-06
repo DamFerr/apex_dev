@@ -12,6 +12,19 @@ export const logit = (p: number) => Math.log(p / (1 - p));
 export const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
 export const toPP = (z: number) => z * PP;
 
+// ---- Term weights (J.4, fitted by the backtest) ---------------------------------------------------------------------
+/**
+ * Weight of each layer-A term before the terms are summed, from the J.3 backtest on 149,842 real games (fitted on the middle 20% of the games,
+ * checked on the newest 20%, statistics from the oldest 60%): strength 0.676, matchup 0.172, synergy 0.043, rounded. With all weights at 1 the
+ * engine was overconfident (it predicted 27% .. 73%, the games went 46% .. 53%) and scored WORSE than a coin-flip-calibrated strength-only model.
+ * A weight well under 1 means the term, as measured from the stored games, is mostly noise: the pair terms sum many small, noisy edges.
+ * Composition and scaling are not covered by the backtest and keep weight 1 (hand-set). Re-run `scripts/backtest-draft.mjs` after a big data change.
+ */
+export const TERM_WEIGHTS = { strength: 0.68, matchup: 0.17, synergy: 0.04 } as const;
+export type WeightedKind = keyof typeof TERM_WEIGHTS;
+/** All ones: the unweighted engine (what the backtest's raw terms and the older tests use). */
+export const UNIT_WEIGHTS: Record<WeightedKind, number> = { strength: 1, matchup: 1, synergy: 1 };
+
 // ---- Shrinkage (virtual games pulling an observed rate toward what we expected) ---------------------------------
 /** Layer A strength: a champion's win rate is pulled toward 50%. */
 export const STRENGTH_PRIOR = 50;
@@ -41,8 +54,14 @@ export const RECENT_WEIGHT = 1 - MASTERY_WEIGHT;
 export const MASTERY_HALF_POINTS = 100_000;
 /** Recent games (in the role) at which recent form is 50% trusted. */
 export const RECENT_HALF_GAMES = 5;
-/** Log-odds bonus at full mastery (about +10 pp near an even game; 300k points is about +5.5 pp). A comfort estimate, not a measured effect; large enough that mastery outweighs even a strong recent record. */
+/** Log-odds bonus at full mastery BEFORE `POOL_SCALE` (0.4 = +10 pp near an even game, of which mastery counts 75%). A comfort estimate, not a measured effect; large enough that mastery outweighs even a strong recent record. */
 export const MASTERY_MAX_Z = 0.4;
+/**
+ * J.4: the whole pool bonus (mastery and recent record together, so their 3 : 1 balance stays) is halved: mastery alone now adds at most about +3.75 pp (it was 7.5), 300k points about +2.8 pp (was 5.6).
+ * Hand-set, NOT measured (the backtest has no pool data). Reason: the fitted effect of a whole team's strength is only about 4 pp per standard
+ * deviation, so +10 pp for one player's comfort was out of scale. Re-tune once pool data can be backtested.
+ */
+export const POOL_SCALE = 0.5;
 
 /** A champion's win rate on its own, shrunk toward 50%. */
 export const shrunkStrength = (wins: number, games: number, prior = STRENGTH_PRIOR) => shrink(wins, games, 0.5, prior);

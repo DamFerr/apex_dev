@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MASTERY_MAX_Z, MASTERY_WEIGHT } from "./model";
+import { MASTERY_MAX_Z, MASTERY_WEIGHT, POOL_SCALE, toPP } from "./model";
 import { evaluate, familiarity, logit, poolForRole, poolNote, poolZ, recommend, recommendBans, personalZ, type DraftData } from "./index";
 
 describe("personalZ", () => {
@@ -68,9 +68,13 @@ describe("mastery outweighs recent games", () => {
     const mastery = poolZ(0.5, { champion: 1, points: 400_000, games: 0, wins: 0 }), form = poolZ(0.5, { champion: 1, points: 0, games: 20, wins: 16 });
     expect(mastery).toBeGreaterThan(form); expect(form).toBeGreaterThan(0);
   });
+  it("poolZ is halved (J.4): mastery alone gives at most about +3.75 pp, 300k points about +2.8 pp near an even game", () => {
+    expect(toPP(poolZ(0.5, { champion: 1, points: 1e12, games: 0, wins: 0 }))).toBeCloseTo(3.75, 1);
+    expect(toPP(poolZ(0.5, { champion: 1, points: 300_000, games: 0, wins: 0 }))).toBeCloseTo(2.8, 1);
+  });
   it("poolZ is 0 without data, capped by the mastery bonus, and negative for a bad record without mastery", () => {
     expect(poolZ(0.5, { champion: 1, points: 0, games: 0, wins: 0 })).toBe(0);
-    expect(poolZ(0.5, { champion: 1, points: 50_000_000, games: 0, wins: 0 })).toBeLessThanOrEqual(MASTERY_WEIGHT * MASTERY_MAX_Z);
+    expect(poolZ(0.5, { champion: 1, points: 50_000_000, games: 0, wins: 0 })).toBeLessThanOrEqual(POOL_SCALE * MASTERY_WEIGHT * MASTERY_MAX_Z);
     expect(poolZ(0.5, { champion: 1, points: 0, games: 20, wins: 4 })).toBeLessThan(0);
   });
   it("ban suggestions follow the weight when given, else the games", () => {

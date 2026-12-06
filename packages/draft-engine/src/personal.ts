@@ -1,7 +1,7 @@
 import { shrink } from "@apex/stats-core";
 import type { Role } from "@apex/schema";
 import type { DraftData } from "./engine";
-import { MASTERY_HALF_POINTS, MASTERY_MAX_Z, MASTERY_WEIGHT, PERSONAL_PRIOR, RECENT_HALF_GAMES, RECENT_WEIGHT, logit, toPP } from "./model";
+import { MASTERY_HALF_POINTS, MASTERY_MAX_Z, MASTERY_WEIGHT, PERSONAL_PRIOR, POOL_SCALE, RECENT_HALF_GAMES, RECENT_WEIGHT, logit, toPP } from "./model";
 
 /**
  * Layer D: how much your own record on a champion moves its log-odds. Your win rate is shrunk toward the
@@ -44,11 +44,11 @@ export function poolNote(e: RolePoolEntry): string {
 
 /**
  * Layer D for pick suggestions: log-odds bonus for a champion in your pool. Mostly mastery (a comfort estimate, capped at `MASTERY_MAX_Z`),
- * plus a smaller share of your shrunk record in the role (`personalZ`). Both parts are 0 without data.
+ * plus a smaller share of your shrunk record in the role (`personalZ`), the sum scaled by `POOL_SCALE`. Both parts are 0 without data.
  */
 export function poolZ(population: number, e: RolePoolEntry): number {
   const mastery = Math.max(0, e.points) / (Math.max(0, e.points) + MASTERY_HALF_POINTS);
-  return MASTERY_WEIGHT * MASTERY_MAX_Z * mastery + RECENT_WEIGHT * personalZ(population, e.wins, e.games);
+  return POOL_SCALE * (MASTERY_WEIGHT * MASTERY_MAX_Z * mastery + RECENT_WEIGHT * personalZ(population, e.wins, e.games));
 }
 
 export interface BanSuggestion { champion: number; score: number; pp: number; against?: number }
