@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { RoleIcon } from "../components/RoleIcon";
 import type { BanSuggestion, Evaluation, Factor, Recommendation, TeamComp, TeamScaling } from "@apex/draft-engine";
@@ -51,13 +51,15 @@ function ActButton({ label, hint, confirm, onAct }: { label: string; hint: strin
 const TOP_SHOWN = 10;
 
 export function Recommendations({ recs, role, source, onHover, onLock }: { recs: Recommendation[]; role: string; source: string; onHover?: (champion: number) => void; onLock?: (champion: number) => void }) {
-  const [all, setAll] = useState(false), shown = all ? recs : recs.slice(0, TOP_SHOWN);
+  const [all, setAll] = useState(false), shown = all ? recs : recs.slice(0, TOP_SHOWN), top = useRef<HTMLElement>(null);
+  // Expands in place: the page grows (the main area scrolls), no inner scroll box. Collapsing brings the panel back into view instead of leaving you far below it.
+  const toggle = () => { if (all) top.current?.scrollIntoView({ block: "nearest" }); setAll(!all); };
   return (
-    <section className="glass rounded-lg p-6" aria-label="Pick recommendations">
+    <section ref={top} className="glass rounded-lg p-6" aria-label="Pick recommendations">
       <div className="font-display text-xl font-semibold mb-4">Suggested picks <span className="text-sm text-muted font-normal inline-flex items-center gap-1.5 align-middle ml-2">(<RoleIcon role={role} size={16} decorative />{role} · {source})</span></div>
-      <ul className={`space-y-2 ${all ? "max-h-[34rem] overflow-y-auto pr-1" : ""}`}>
+      <ul id="pick-suggestions" className="space-y-2">
         {shown.map((r, i) => { const id = champId(r.champion); return (
-          <motion.li key={r.champion} layout transition={spring} initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }}>
+          <motion.li key={r.champion} layout transition={spring} initial={{ opacity: 0, x: i < TOP_SHOWN ? -14 : 0 }} animate={{ opacity: 1, x: 0 }}>
             <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0 flex items-center gap-5 min-h-14 py-1.5 px-2">
               <span className="w-5 text-sm text-muted">{i + 1}</span>
@@ -73,7 +75,7 @@ export function Recommendations({ recs, role, source, onHover, onLock }: { recs:
             </div>
           </motion.li>); })}
       </ul>
-      {recs.length > TOP_SHOWN && <button type="button" onClick={() => setAll(!all)} className="focus-ring mt-3 h-8 px-3 rounded-md text-xs text-muted border border-white/10 hover:bg-raised/60">{all ? `Show top ${TOP_SHOWN}` : `Show all ${recs.length}`}</button>}
+      {recs.length > TOP_SHOWN && <button type="button" onClick={toggle} aria-expanded={all} aria-controls="pick-suggestions" className="focus-ring mt-3 h-8 px-3 rounded-md text-xs text-muted border border-white/10 hover:bg-raised/60">{all ? `Show top ${TOP_SHOWN}` : `Show all ${recs.length}`}</button>}
     </section>
   );
 }
