@@ -93,7 +93,7 @@ pub async fn lcu_sync(app: AppHandle) -> bool {
 }
 
 /// Limited write access to the League client. Allowed: rune page reads/writes, item set reads/writes for your own summoner id
-/// (plus reading that id), and setting your own summoner
+/// (plus reading that id), reading which champions you can pick in champ select, and setting your own summoner
 /// spells in champ select (PATCH my-selection), and your own champ select action (PATCH actions/<id> to hover, lock in or ban; POST actions/<id>/complete). Everything else is refused.
 #[tauri::command]
 pub async fn lcu_request(method: String, path: String, body: Option<Value>) -> Result<Value, String> {
@@ -101,6 +101,7 @@ pub async fn lcu_request(method: String, path: String, body: Option<Value>) -> R
     const SELECTION: &str = "/lol-champ-select/v1/session/my-selection";
     const SUMMONER: &str = "/lol-summoner/v1/current-summoner";
     const GAMEFLOW_SESSION: &str = "/lol-gameflow/v1/session"; // read-only: your own champion when Apex starts mid-game
+    const PICKABLE: &str = "/lol-champ-select/v1/pickable-champion-ids"; // read-only: the champions YOU can pick (owned + free rotation), as the client greys out the rest
     const ACTIONS: &str = "/lol-champ-select/v1/session/actions/";
     let perks_path = PERKS.iter().any(|p| path == *p || path.starts_with(&format!("{p}/")));
     // Item sets: /lol-item-sets/v1/item-sets/<numeric summoner id>/sets, read and write. Nothing else under /lol-item-sets.
@@ -122,7 +123,7 @@ pub async fn lcu_request(method: String, path: String, body: Option<Value>) -> R
             method == "PATCH"
         } else if action_patch || action_complete {
             (method == "PATCH" && action_patch) || (method == "POST" && action_complete)
-        } else if path == SUMMONER || path == GAMEFLOW_SESSION {
+        } else if path == SUMMONER || path == GAMEFLOW_SESSION || path == PICKABLE {
             method == "GET"
         } else if item_sets_path {
             matches!(method.as_str(), "GET" | "PUT")

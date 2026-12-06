@@ -7,6 +7,7 @@ import { spring } from "../components/ui";
 import { useDraftStats } from "../lib/api";
 import { useDdChampions } from "../lib/ddragon";
 import { champId, champName, useDraft } from "../lib/lcu";
+import { useUi } from "../lib/store";
 import { CompAnalysis, WinProbability } from "./DraftPanels";
 
 /**
@@ -65,8 +66,8 @@ export function DraftBoard({ layout = "wide" }: { layout?: "wide" | "stacked" | 
 
 /** Win probability and team composition for the locked picks. Same data and components as the Draft page; `children` (the Draft page's suggestions) sit between the two. */
 export function DraftInsights({ d, slots, active, children }: { d: DraftData; slots: Slot[]; active: boolean; children?: ReactNode }) {
-  const { data, champsQ, statsQ, stats, source } = d, picks = useLockedPicks(slots);
-  const ev = useMemo(() => (data && active ? evaluate(picks.ally, picks.enemy, data) : null), [data, active, picks]);
+  const { data, champsQ, statsQ, stats, source } = d, picks = useLockedPicks(slots), ignoreStrength = useUi((s) => s.ignoreStrength);
+  const ev = useMemo(() => (data && active ? evaluate(picks.ally, picks.enemy, data, { ignoreStrength }) : null), [data, active, picks, ignoreStrength]);
   const comps = useMemo(() => {
     if (!data || !active) return null;
     const a = resolve(picks.ally, data), e = resolve(picks.enemy, data), sc = (c: number, r: Parameters<NonNullable<typeof data.scaling>>[1]) => data.scaling?.(c, r);
@@ -75,7 +76,7 @@ export function DraftInsights({ d, slots, active, children }: { d: DraftData; sl
   return (<>
     {champsQ.isError && <div className="glass rounded-lg p-6 text-sm text-muted">Champion data from Riot’s Data Dragon couldn’t be loaded (offline?), so there is no win probability or suggestions.</div>}
     {!data && !champsQ.isError && <div role="status" className="glass rounded-lg p-6 text-sm text-muted">{statsQ.isError ? (statsQ.error as Error).message : statsQ.isLoading ? "Loading collected statistics…" : "No collected games for these filters yet, so there are no suggestions. The collector gathers them in the background; check its progress in Settings."}</div>}
-    {ev && <WinProbability ev={ev} source={source} games={stats?.games ?? 0} />}
+    {ev && <WinProbability ev={ev} source={ignoreStrength ? `${source} · context only: champion win rates ignored, 50% = even` : source} games={stats?.games ?? 0} />}
     {children}
     {comps && comps.ally.picks + comps.enemy.picks > 0 && <CompAnalysis ally={comps.ally} enemy={comps.enemy} allyScaling={comps.allyScaling} enemyScaling={comps.enemyScaling} />}
   </>);

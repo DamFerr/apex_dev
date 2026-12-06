@@ -115,3 +115,36 @@ describe("scaling term (E.2d)", () => {
     expect(f?.kind).toBe("comp"); expect(f!.pp).toBeGreaterThan(0); expect(Math.abs(f!.pp)).toBeLessThanOrEqual(SCALING_MAX * 25 + 1e-9);
   });
 });
+
+describe("ignoreStrength (context only)", () => {
+  /** Champion c has win rate 0.40 + c/100 (so 5 is strongest of 1..5), no lane edges, and ONE small synergy (0.05 log-odds, smaller than the 0.12 gap between 5 and 2): champion 2 with the locked ally 9. */
+  const plain: DraftData = {
+    strength: (c) => 0.4 + c / 100, tags: () => [], roles: () => ["MID"],
+    matchup: () => 0, synergy: (a, b) => ((a === 2 && b === 9) || (a === 9 && b === 2) ? 0.05 : 0),
+  };
+  const ally = [P(9, "TOP")], enemy = [P(8, "JUNGLE")];
+  it("leaves out the strength factor and nothing else", () => {
+    const on = evaluate([P(1, "MID")], [P(4, "TOP")], data, { ignoreStrength: true }), off = evaluate([P(1, "MID")], [P(4, "TOP")], data);
+    expect(on.factors.some((f) => f.kind === "strength")).toBe(false);
+    expect(off.factors.some((f) => f.kind === "strength")).toBe(true);
+    expect(evaluate([P(1, "MID")], [P(4, "TOP")], data, {}).winProb).toBe(off.winProb); // default = unchanged behaviour
+  });
+  it("stays antisymmetric", () => {
+    const a = [P(1, "TOP"), P(2, "MID"), P(9, "ADC")], e = [P(4, "TOP"), P(5, "MID"), P(6, "SUPPORT")];
+    expect(evaluate(a, e, data, { ignoreStrength: true }).winProb + evaluate(e, a, data, { ignoreStrength: true }).winProb).toBeCloseTo(1, 9);
+  });
+  it("is an even draft (50%) when no pairing has any data, however strong the champions are", () => {
+    const flat: DraftData = { ...plain, synergy: () => 0 };
+    expect(evaluate([P(5, "TOP"), P(4, "MID")], [P(1, "TOP")], flat, { ignoreStrength: true }).winProb).toBeCloseTo(0.5, 9);
+  });
+  it("ranks by context: the strongest champion wins by default, the one that fits the draft wins in context mode", () => {
+    const by = (o: { ignoreStrength?: boolean }) => recommend(ally, enemy, "MID", [1, 2, 3, 4, 5], plain, o).map((r) => r.champion);
+    expect(by({})[0]).toBe(5);                 // 5 is simply the strongest
+    expect(by({ ignoreStrength: true })[0]).toBe(2); // 2 has the only synergy with your locked champion
+  });
+  it("shows the change against the draft without the pick, in the same mode", () => {
+    const r = recommend(ally, enemy, "MID", [1, 2, 3], plain, { ignoreStrength: true });
+    expect(r.find((x) => x.champion === 1)!.deltaPP).toBeCloseTo(0, 9);
+    expect(r.find((x) => x.champion === 2)!.deltaPP).toBeGreaterThan(1);
+  });
+});

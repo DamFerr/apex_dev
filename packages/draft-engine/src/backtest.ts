@@ -1,0 +1,195 @@
+import type { DraftStats, Role } from "@apex/schema";
+import { matchupTerms, strengthTerm, synergyTerms, type Pick } from "./engine";
+import { PP, sigmoid } from "./model";
+import { createRealData } from "./real";
+
+/**
+ * Backtest of the draft model (J.3) and the weight fit (the data-driven part of J.4). Pure functions, no database here:
+ * `scripts/backtest-draft.mjs` reads the games and calls `runBacktest`. Not part of the app bundle (not exported from index.ts).
+ *
+ * Method: games are sorted by time and cut into TRAIN (oldest, builds the statistics exactly like `store.draftStats`), FIT (finds term weights)
+ * and TEST (reports). Every game's terms come from the engine's own `strengthTerm`, `matchupTerms` and `synergyTerms` using ONLY the TRAIN
+ * statistics, so no game ever predicts itself. Composition, scaling and mastery are not tested: they need per-game damage profiles, length
+ * buckets or pool data that this backtest does not rebuild.
+ */
+
+export interface GamePlayer { team: number; champion: string; role: string; win: boolean }
+export interface GameRow { id: string; endedAt: number; players: GamePlayer[] }
+
+/** Only complete drafts are usable: two teams of five, five different roles per team, and a consistent result (one team won, the other lost). */
+export function cleanGames(rows: GameRow[]): GameRow[] {
+  return rows.filter((g) => {
+    if (g.players.length !== 10) return false;
+    const teams = [...new Set(g.players.map((p) => p.team))];
+    if (teams.length !== 2) return false;
+    const wins: boolean[] = [];
+    for (const t of teams) {
+      const ps = g.players.filter((p) => p.team === t);
+      if (ps.length !== 5 || new Set(ps.map((p) => p.role)).size !== 5) return false;
+      if (new Set(ps.map((p) => p.win)).size !== 1) return false;
+      wins.push(ps[0].win);
+    }
+    return wins[0] !== wins[1];
+  });
+}
+
+/** The same statistics `store.draftStats` returns (champions, role champions, lane matchups, synergies), from the given games only. */
+export function buildStats(games: GameRow[], min = 3): DraftStats {
+  const champ = new Map<string, { games: number; wins: number; roles: Map<string, number> }>(), roleChamp = new Map<string, { id: string; role: string; games: number; wins: number }>();
+  const lane = new Map<string, [number, number]>(), laneRole = new Map<string, [string, string, string, number, number]>(), syn = new Map<string, [number, number]>();
+  const bump = (m: Map<string, [number, number]>, k: string, w: boolean) => { const e = m.get(k) ?? [0, 0]; e[0]++; if (w) e[1]++; m.set(k, e); };
+  for (const g of games) {
+    for (const p of g.players) {
+      const c = champ.get(p.champion) ?? { games: 0, wins: 0, roles: new Map() };
+      c.games++; if (p.win) c.wins++; c.roles.set(p.role, (c.roles.get(p.role) ?? 0) + 1); champ.set(p.champion, c);
+      const rk = `${p.champion}|${p.role}`, r = roleChamp.get(rk) ?? { id: p.champion, role: p.role, games: 0, wins: 0 };
+      r.games++; if (p.win) r.wins++; roleChamp.set(rk, r);
+    }
+    for (let i = 0; i < 10; i++) for (let j = i + 1; j < 10; j++) {
+      const a = g.players[i], b = g.players[j], [x, y] = a.champion < b.champion ? [a, b] : [b, a]; // alphabetically first = x, its win counts
+      if (a.team === b.team) bump(syn, `${x.champion}|${y.champion}`, x.win);
+      else if (a.role === b.role) {
+        bump(lane, `${x.champion}|${y.champion}`, x.win);
+        const k = `${x.champion}|${y.champion}|${x.role}`, e = laneRole.get(k) ?? [x.champion, y.champion, x.role, 0, 0];
+        e[3]++; if (x.win) e[4]++; laneRole.set(k, e);
+      }
+    }
+  }
+  const pairs = (m: Map<string, [number, number]>) => [...m].filter(([, v]) => v[0] >= min).map(([k, v]) => { const [x, y] = k.split("|"); return [x, y, v[0], v[1]] as [string, string, number, number]; });
+  return {
+    games: games.length,
+    champions: [...champ].map(([id, e]) => ({ id, games: e.games, wins: e.wins, roles: [...e.roles].filter(([, n]) => n >= Math.max(2, e.games * 0.1)).map(([r]) => r) })),
+    matchups: pairs(lane), synergies: pairs(syn), roleChampions: [...roleChamp.values()],
+    roleMatchups: [...laneRole.values()].filter((v) => v[3] >= min),
+  };
+}
+
+/** The three terms of one game in log-odds, from the point of view of the team with the lower team number; `y` = 1 when that team won. */
+export interface Sample { strength: number; matchup: number; synergy: number; y: 0 | 1 }
+export type FeatureName = "strength" | "matchup" | "synergy";
+const FEATURES: FeatureName[] = ["strength", "matchup", "synergy"];
+
+export function samplesOf(games: GameRow[], stats: DraftStats): Sample[] {
+  const keyOf = new Map(stats.champions.map((c, i) => [c.id, i + 1] as const)); // numeric keys for the engine; unseen champions get fresh keys below
+  const data = createRealData(stats, keyOf, () => []);
+  const out: Sample[] = [];
+  for (const g of games) {
+    const first = Math.min(...g.players.map((p) => p.team)), picks = (mine: boolean): Pick[] => g.players.filter((p) => (p.team === first) === mine)
+      .map((p) => ({ champion: keyOf.get(p.champion) ?? -1, role: p.role as Role }));  // -1 = never seen in TRAIN: every number is neutral (0.5 / 0)
+    const A = picks(true), E = picks(false), sum = (terms: { z: number }[]) => terms.reduce((s, t) => s + t.z, 0);
+    out.push({ strength: sum(strengthTerm(A, E, data)), matchup: sum(matchupTerms(A, E, data)), synergy: sum(synergyTerms(A, E, data)),
+      y: g.players.find((p) => p.team === first)!.win ? 1 : 0 });
+  }
+  return out;
+}
+
+// ---- Logistic regression (no intercept: every term is antisymmetric, a draft has no "home side") ----------------------------------------
+function solve(a: number[][], b: number[]): number[] { // Gaussian elimination with partial pivoting, small systems only
+  const n = b.length, m = a.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r;
+    [m[c], m[p]] = [m[p], m[c]];
+    const d = m[c][c] || 1e-12;
+    for (let r = c + 1; r < n; r++) { const f = m[r][c] / d; for (let k = c; k <= n; k++) m[r][k] -= f * m[c][k]; }
+  }
+  const x = new Array<number>(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) { let s = m[r][n]; for (let k = r + 1; k < n; k++) s -= m[r][k] * x[k]; x[r] = s / (m[r][r] || 1e-12); }
+  return x;
+}
+
+/** Ridge logistic regression by Newton steps. `l2` pulls every weight toward 0 a little (1 = about one game's worth), enough to keep a collinear fit finite. */
+export function fitLogistic(X: number[][], y: number[], l2 = 1, iterations = 30): number[] {
+  const k = X[0]?.length ?? 0, w = new Array<number>(k).fill(0);
+  for (let it = 0; it < iterations; it++) {
+    const g = w.map((wj) => -l2 * wj), H = Array.from({ length: k }, (_, i) => Array.from({ length: k }, (_, j) => (i === j ? l2 : 0)));
+    for (let i = 0; i < X.length; i++) {
+      const p = sigmoid(X[i].reduce((s, xv, j) => s + xv * w[j], 0)), v = p * (1 - p);
+      for (let a = 0; a < k; a++) { g[a] += (y[i] - p) * X[i][a]; for (let b = 0; b < k; b++) H[a][b] += v * X[i][a] * X[i][b]; }
+    }
+    const d = solve(H, g); let step = 0;
+    for (let j = 0; j < k; j++) { w[j] += d[j]; step = Math.max(step, Math.abs(d[j])); }
+    if (step < 1e-9) break;
+  }
+  return w;
+}
+
+// ---- Metrics -----------------------------------------------------------------------------------------------------------------------
+const clip = (p: number) => Math.min(1 - 1e-9, Math.max(1e-9, p));
+/** Per-game log loss (lower is better; a coin flip is ln 2 = 0.6931). */
+export const lossesOf = (p: number[], y: number[]) => p.map((pi, i) => -(y[i] ? Math.log(clip(pi)) : Math.log(1 - clip(pi))));
+const mean = (a: number[]) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
+const sd = (a: number[]) => { const m = mean(a); return Math.sqrt(mean(a.map((v) => (v - m) ** 2))); };
+
+/** Probability that a won game gets a higher prediction than a lost one (0.5 = no skill, ties count half). Rank based, so O(n log n). */
+export function auc(p: number[], y: number[]): number {
+  const idx = p.map((_, i) => i).sort((a, b) => p[a] - p[b]), rank = new Array<number>(p.length);
+  for (let i = 0; i < idx.length;) { let j = i; while (j + 1 < idx.length && p[idx[j + 1]] === p[idx[i]]) j++; const r = (i + j) / 2 + 1; for (let k = i; k <= j; k++) rank[idx[k]] = r; i = j + 1; }
+  const pos = y.filter((v) => v === 1).length, neg = y.length - pos;
+  if (!pos || !neg) return 0.5;
+  return (y.reduce((s, v, i) => s + (v === 1 ? rank[i] : 0), 0) - (pos * (pos + 1)) / 2) / (pos * neg);
+}
+
+/** Equal-count bins over the sorted predictions: mean predicted vs observed win rate. A calibrated model has both columns equal. */
+export function calibration(p: number[], y: number[], bins = 5): { n: number; predicted: number; observed: number }[] {
+  const idx = p.map((_, i) => i).sort((a, b) => p[a] - p[b]), out: { n: number; predicted: number; observed: number }[] = [];
+  for (let b = 0; b < bins; b++) {
+    const part = idx.slice(Math.floor((b * idx.length) / bins), Math.floor(((b + 1) * idx.length) / bins));
+    if (part.length) out.push({ n: part.length, predicted: mean(part.map((i) => p[i])), observed: mean(part.map((i) => y[i])) });
+  }
+  return out;
+}
+
+// ---- The report --------------------------------------------------------------------------------------------------------------------
+export interface ModelReport { name: string; weights: Partial<Record<FeatureName, number>>; fitted: boolean; logLoss: number; auc: number; accuracy: number;
+  /** Log loss minus the strength-only baseline's, with its standard error: negative = better; |mean| under 2 x se = no real difference. */
+  vsBaseline: { mean: number; se: number }; calibration: { n: number; predicted: number; observed: number }[] }
+export interface BacktestReport { games: { usable: number; train: number; fit: number; test: number }; models: ModelReport[];
+  /** Effect of one standard deviation of each term on the test games, with the FITTED weights (all three terms): log-odds and percentage points near an even game. */
+  importance: { feature: FeatureName; weight: number; sd: number; logOdds: number; pp: number }[] }
+
+export interface BacktestOptions { trainFrac?: number; fitFrac?: number; min?: number; l2?: number }
+
+/** The owner's wish of Dec 6 2026 (importance out of 10, read as weights): strength 3.5, matchup 9, synergy 8. An INPUT to compare, not a recommendation. */
+export const OWNER_WISH: Record<FeatureName, number> = { strength: 0.35, matchup: 0.9, synergy: 0.8 };
+
+export function runBacktest(rowsIn: GameRow[], opts: BacktestOptions = {}): BacktestReport {
+  const rows = cleanGames(rowsIn).sort((a, b) => a.endedAt - b.endedAt), { trainFrac = 0.6, fitFrac = 0.2, min = 3, l2 = 1 } = opts;
+  if (rows.length < 200) throw new Error(`Only ${rows.length} usable games (complete 5v5 drafts with roles): too few to backtest, collect more first.`);
+  const nTrain = Math.floor(rows.length * trainFrac), nFit = Math.floor(rows.length * fitFrac);
+  const train = rows.slice(0, nTrain), fit = rows.slice(nTrain, nTrain + nFit), test = rows.slice(nTrain + nFit);
+  const stats = buildStats(train, min), fitS = samplesOf(fit, stats), testS = samplesOf(test, stats), yT = testS.map((s) => s.y);
+  const fitWeights = (features: FeatureName[]) => { const w = fitLogistic(fitS.map((s) => features.map((f) => s[f])), fitS.map((s) => s.y), l2); return Object.fromEntries(features.map((f, i) => [f, w[i]])) as Partial<Record<FeatureName, number>>; };
+  const specs: { name: string; weights: Partial<Record<FeatureName, number>>; fitted: boolean }[] = [
+    { name: "Strength only (weight 1)", weights: { strength: 1 }, fitted: false },
+    { name: "Engine as now: strength + matchup + synergy (all weights 1)", weights: { strength: 1, matchup: 1, synergy: 1 }, fitted: false },
+    { name: "Context only as now: matchup + synergy (weights 1)", weights: { matchup: 1, synergy: 1 }, fitted: false },
+    { name: "Owner's wish (strength .35, matchup .9, synergy .8)", weights: OWNER_WISH, fitted: false },
+    { name: "Fitted: strength + matchup + synergy", weights: fitWeights(["strength", "matchup", "synergy"]), fitted: true },
+    { name: "Fitted: context only (matchup + synergy)", weights: fitWeights(["matchup", "synergy"]), fitted: true },
+  ];
+  const predict = (weights: Partial<Record<FeatureName, number>>) => testS.map((s) => sigmoid(FEATURES.reduce((z, f) => z + (weights[f] ?? 0) * s[f], 0)));
+  const baseLoss = lossesOf(predict(specs[0].weights), yT);
+  const models = specs.map((m): ModelReport => {
+    const p = predict(m.weights), loss = lossesOf(p, yT), diff = loss.map((l, i) => l - baseLoss[i]);
+    return { ...m, logLoss: mean(loss), auc: auc(p, yT), accuracy: mean(p.map((pi, i) => ((pi > 0.5) === (yT[i] === 1) ? 1 : 0))),
+      vsBaseline: { mean: mean(diff), se: sd(diff) / Math.sqrt(diff.length) }, calibration: calibration(p, yT) };
+  });
+  const all = specs[4].weights, importance = FEATURES.map((feature) => { const s = sd(testS.map((x) => x[feature])), w = all[feature] ?? 0; return { feature, weight: w, sd: s, logOdds: w * s, pp: w * s * PP }; });
+  return { games: { usable: rows.length, train: train.length, fit: fit.length, test: test.length }, models, importance };
+}
+
+const f3 = (n: number) => n.toFixed(4), pc = (n: number) => `${(n * 100).toFixed(1)}%`;
+export function formatReport(r: BacktestReport): string {
+  const L: string[] = [];
+  L.push(`Games: ${r.games.usable} usable (train ${r.games.train} builds the statistics, fit ${r.games.fit} finds the weights, test ${r.games.test} is reported). Oldest to newest.`);
+  L.push("", "Log loss: lower is better (coin flip = 0.6931). AUC: 0.5 = no skill. 'vs baseline' = log loss minus the strength-only model's; a difference smaller than 2 x se is noise.", "");
+  for (const m of r.models) {
+    L.push(`${m.name}${m.fitted ? "  [fitted]" : ""}`, `  weights: ${FEATURES.filter((f) => m.weights[f] !== undefined).map((f) => `${f} ${m.weights[f]!.toFixed(3)}`).join(", ")}`,
+      `  log loss ${f3(m.logLoss)}  AUC ${m.auc.toFixed(4)}  accuracy ${pc(m.accuracy)}  vs baseline ${m.vsBaseline.mean >= 0 ? "+" : ""}${f3(m.vsBaseline.mean)} (se ${f3(m.vsBaseline.se)})`,
+      `  calibration (predicted -> observed, ${m.calibration.map((c) => c.n)[0] ?? 0} games per bin): ${m.calibration.map((c) => `${pc(c.predicted)}->${pc(c.observed)}`).join("  ")}`);
+  }
+  L.push("", "Importance with the fitted weights (effect of one standard deviation of each term on the test games):");
+  for (const i of r.importance) L.push(`  ${i.feature.padEnd(9)} weight ${i.weight.toFixed(3)}  sd ${i.sd.toFixed(3)}  = ${i.logOdds.toFixed(3)} log-odds, about ${i.pp.toFixed(2)} pp`);
+  L.push("", "Weights near 1 mean the engine's scale is right; well under 1 means the term is noisier than it looks (damp it); over 1 means it is under-used.");
+  return L.join("\n");
+}

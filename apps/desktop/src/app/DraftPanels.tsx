@@ -47,12 +47,16 @@ function ActButton({ label, hint, confirm, onAct }: { label: string; hint: strin
     </button>);
 }
 
+/** Suggestions shown before "Show all" (the engine ranks every champion of the role; you rarely own the first few). */
+const TOP_SHOWN = 10;
+
 export function Recommendations({ recs, role, source, onHover, onLock }: { recs: Recommendation[]; role: string; source: string; onHover?: (champion: number) => void; onLock?: (champion: number) => void }) {
+  const [all, setAll] = useState(false), shown = all ? recs : recs.slice(0, TOP_SHOWN);
   return (
     <section className="glass rounded-lg p-6" aria-label="Pick recommendations">
       <div className="font-display text-xl font-semibold mb-4">Suggested picks <span className="text-sm text-muted font-normal inline-flex items-center gap-1.5 align-middle ml-2">(<RoleIcon role={role} size={16} decorative />{role} · {source})</span></div>
-      <ul className="space-y-2">
-        {recs.map((r, i) => { const id = champId(r.champion); return (
+      <ul className={`space-y-2 ${all ? "max-h-[34rem] overflow-y-auto pr-1" : ""}`}>
+        {shown.map((r, i) => { const id = champId(r.champion); return (
           <motion.li key={r.champion} layout transition={spring} initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }}>
             <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0 flex items-center gap-5 min-h-14 py-1.5 px-2">
@@ -69,6 +73,7 @@ export function Recommendations({ recs, role, source, onHover, onLock }: { recs:
             </div>
           </motion.li>); })}
       </ul>
+      {recs.length > TOP_SHOWN && <button type="button" onClick={() => setAll(!all)} className="focus-ring mt-3 h-8 px-3 rounded-md text-xs text-muted border border-white/10 hover:bg-raised/60">{all ? `Show top ${TOP_SHOWN}` : `Show all ${recs.length}`}</button>}
     </section>
   );
 }

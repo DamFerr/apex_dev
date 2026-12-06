@@ -13,6 +13,7 @@ import { LiveGameView } from "./LiveGameView";
 import { familiarity, poolForRole, poolNote, poolZ, recommend, recommendBans, type PoolChampion } from "@apex/draft-engine";
 import { FilterBar } from "../components/FilterBar";
 import { usePool } from "../lib/api";
+import { filterCandidates, usePickable } from "../lib/pickable";
 import { BanSuggestions, Recommendations } from "./DraftPanels";
 import { DraftBoard, DraftInsights, useDraftData, useLockedPicks } from "./DraftContext";
 import { champId, runImport, useDraft } from "../lib/lcu";
@@ -29,7 +30,7 @@ export function Draft() {
   const d = useDraftData(), { champsQ, champs, stats, data, source } = d, myId = useUi((s) => s.myRiotId);
   const poolSource = "your mastery and recent games";
   const { draft, autoImport, setAutoImport, spells, setSpells, items, setItems, clickActions, setClickActions } = useDraft();
-  const compact = useUi((s) => s.compact);
+  const compact = useUi((s) => s.compact), ignoreStrength = useUi((s) => s.ignoreStrength), patchUi = useUi((s) => s.patch);
   const canClick = isTauri && clickActions && draft.connected;
   // Champ select first, then the live game of the same match. The tab follows the League client's phase; you can still click the other one.
   const gameOn = draft.gameflow === "GameStart" || isInGame(draft.gameflow);
@@ -41,6 +42,8 @@ export function Draft() {
   // The pool overlay needs your Riot ID and a loaded pool; say so on the toggle instead of silently doing nothing.
   const poolMissing = !myId ? "No account detected: sign in to the League client to use your champion pool." : poolQ.isError ? "Your champion pool could not be loaded (backend or Riot unreachable)." : poolQ.isLoading ? "Loading your champion pool…" : null;
   const personalize = personalizeOn && poolMissing === null;
+  // Only champions you can actually pick (owned + free rotation), read from your own League client. Unknown (browser preview, not answered yet) = everyone is shown.
+  const [pickableOnly, setPickableOnly] = useState(true), pickable = usePickable();
   // Your pool (mastery plus recent games per role), keyed by numeric champion key ...
   const poolAll = useMemo<PoolChampion[] | null>(() => {
     if (!poolQ.data || !champs) return null;
@@ -55,13 +58,13 @@ export function Draft() {
     if (!data || !champs || !draft.active || !me?.role || me.locked) return [];
     const t0 = performance.now();
     const exclude = takenChampions(draft);
-    const r = recommend(picks.ally, picks.enemy, me.role, champs.map((c) => c.key), data, {
-      exclude, limit: 6,
+    const r = recommend(picks.ally, picks.enemy, me.role, filterCandidates(champs.map((c) => c.key), pickable, pickableOnly), data, {
+      exclude, ignoreStrength, limit: 100, // the whole ranked list for the role; the panel shows the top 10 and expands
       personal: (c) => { const p = personalize ? pool?.get(c) : null; return p && (p.points > 0 || p.games > 0) ? { z: poolZ(data.strength(c), p), note: `You: ${poolNote(p)}` } : null; },
     });
     if (import.meta.env.DEV) console.info(`[perf] draft eval ${(performance.now() - t0).toFixed(1)} ms (budget 150)`);
     return r;
-  }, [data, champs, draft.active, draft.slots, draft.bans, picks, me, pool, personalize]);
+  }, [data, champs, draft.active, draft.slots, draft.bans, picks, me, pool, personalize, pickable, pickableOnly, ignoreStrength]);
   const banSuggestions = useMemo(() => {
     if (!data || !champs || !draft.banning || !me?.role) return [];
     const exclude = takenChampions(draft);
@@ -77,6 +80,8 @@ export function Draft() {
       {draft.active && lockedKey && <Button variant="ghost" title="Back to the build and rune setup of your locked champion" onClick={() => nav(`/draft/setup/${encodeURIComponent(lockedKey)}${me?.role ? `/${me.role}` : ""}`)}><Hammer size={14} aria-hidden />Open setup</Button>}
       {isTauri && <Button variant="ghost" disabled={!draft.connected || !myKey} title={'Writes the rune page, summoner spells and item set(s) the champion page shows (its best build), named "Apex: <champion>"'} onClick={() => void runImport(myKey, me?.role ?? null)}><Download size={14} aria-hidden />Import now</Button>}
       <Toggle checked={personalize} onChange={setPersonalize} label="Use my champion pool" disabled={poolMissing !== null} hint={poolMissing ?? "Favours champions you have mastery on and play in this role. Mastery counts more than recent games."} />
+      <Toggle checked={pickableOnly} onChange={setPickableOnly} label="Only champions I can pick" disabled={!pickable} hint={pickable ? "Hides champions you do not own (free rotation counts as owned), so every suggestion can be locked in." : "The League client has not reported which champions you can pick yet, so all champions are shown."} />
+      <Toggle checked={ignoreStrength} onChange={(v) => patchUi({ ignoreStrength: v })} label="Ignore champion win rates" hint={`Ranks by matchups, synergies and team composition only, like DraftGap's option of the same name. Strong champions no longer win just for being strong. The percentages then mean "better than an even draft", not a real win chance.`} />
       <Toggle checked={spells} onChange={setSpells} label="Also set summoner spells" />
       <Toggle checked={items} onChange={setItems} label="Also import item sets" />
       <Toggle checked={autoImport} onChange={setAutoImport} label="Auto-import on lock-in" hint="Imports as soon as you lock in." />

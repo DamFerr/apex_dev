@@ -99,13 +99,23 @@ export function scalingTerms(A: Pick[], E: Pick[], data: DraftData): Term[] {
   return [{ kind: "comp", champs: [], label: "Scaling", z }];
 }
 
+/** Options of `evaluate` and `recommend`. */
+export interface EvalOptions {
+  /**
+   * "Context only" (J.2, like DraftGap's "ignore individual champion win rates"): leave out layer A1, champion strength. What is left is how the
+   * champions fit THIS draft: lane matchups and synergies (already measured net of strength, so nothing of the champion's general strength leaks in),
+   * composition and scaling. The result is then "how much better than an even draft", not a real win probability: 50% = no context advantage.
+   */
+  ignoreStrength?: boolean;
+}
+
 /**
  * Win probability for your team: the layer terms are summed in log-odds space, then passed through a sigmoid.
  * Every term is antisymmetric, so evaluate(A, E) + evaluate(E, A) = 1. Layer D (personal) is applied in `recommend`, not here.
  */
-export function evaluate(allyIn: Pick[], enemyIn: Pick[], data: DraftData): Evaluation {
+export function evaluate(allyIn: Pick[], enemyIn: Pick[], data: DraftData, opts: EvalOptions = {}): Evaluation {
   const A = resolve(allyIn, data), E = resolve(enemyIn, data);
-  const factors: Factor[] = [...strengthTerm(A, E, data), ...matchupTerms(A, E, data), ...synergyTerms(A, E, data), ...compTerms(A, E, data), ...scalingTerms(A, E, data)]
+  const factors: Factor[] = [...(opts.ignoreStrength ? [] : strengthTerm(A, E, data)), ...matchupTerms(A, E, data), ...synergyTerms(A, E, data), ...compTerms(A, E, data), ...scalingTerms(A, E, data)]
     .filter((t) => Math.abs(t.z) > 1e-9).map((t) => ({ ...t, pp: toPP(t.z) }));
   const z = factors.reduce((s, f) => s + f.z, 0);
   return { winProb: sigmoid(z), band: confidenceBand(A.length + E.length), factors: factors.sort((a, b) => Math.abs(b.z) - Math.abs(a.z)) };
@@ -113,11 +123,11 @@ export function evaluate(allyIn: Pick[], enemyIn: Pick[], data: DraftData): Eval
 
 /** Ranks candidates for `role` by the win probability of the draft if you pick them. */
 export function recommend(ally: Pick[], enemy: Pick[], role: Role, candidates: number[], data: DraftData,
-  opts: { exclude?: Set<number>; limit?: number; personal?: (champion: number) => { z: number; note: string } | null } = {}): Recommendation[] {
-  const base = evaluate(ally, enemy, data).winProb, out: Recommendation[] = [];
+  opts: EvalOptions & { exclude?: Set<number>; limit?: number; personal?: (champion: number) => { z: number; note: string } | null } = {}): Recommendation[] {
+  const base = evaluate(ally, enemy, data, opts).winProb, out: Recommendation[] = [];
   for (const c of candidates) {
     if (opts.exclude?.has(c) || !data.roles(c).includes(role)) continue;
-    const ev = evaluate([...ally, { champion: c, role }], enemy, data), per = opts.personal?.(c) ?? null;
+    const ev = evaluate([...ally, { champion: c, role }], enemy, data, opts), per = opts.personal?.(c) ?? null;
     const winProb = per ? sigmoid(logit(ev.winProb) + per.z) : ev.winProb; // layer D: your own record on this champion
     const top = ev.factors.find((f) => f.champs.includes(c)) ?? ev.factors[0];
     const pf: Factor | undefined = per && Math.abs(per.z) > 1e-9 ? { kind: "personal", champs: [c], label: "Your history", z: per.z, pp: toPP(per.z) } : undefined;
