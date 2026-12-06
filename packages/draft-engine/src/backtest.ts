@@ -145,7 +145,9 @@ export interface ModelReport { name: string; weights: Partial<Record<FeatureName
   vsBaseline: { mean: number; se: number }; calibration: { n: number; predicted: number; observed: number }[] }
 export interface BacktestReport { games: { usable: number; train: number; fit: number; test: number }; models: ModelReport[];
   /** Effect of one standard deviation of each term on the test games, with the FITTED weights (all three terms): log-odds and percentage points near an even game. */
-  importance: { feature: FeatureName; weight: number; sd: number; logOdds: number; pp: number }[] }
+  importance: { feature: FeatureName; weight: number; sd: number; logOdds: number; pp: number }[];
+  /** Fitted strength + matchup + synergy minus fitted strength only, per test game (J.5): what the pair terms add once strength is scaled correctly. Negative = they help; under 2 x se = no real gain. */
+  pairGain: { mean: number; se: number } }
 
 export interface BacktestOptions { trainFrac?: number; fitFrac?: number; min?: number; l2?: number; /** Pair shrinkage prior (default `PAIR_PRIOR`). */ pairPrior?: number }
 
@@ -172,7 +174,8 @@ export function runBacktest(rowsIn: GameRow[], opts: BacktestOptions = {}): Back
     { name: "Owner's wish (strength .35, matchup .9, synergy .8)", weights: OWNER_WISH, fitted: false },
     { name: "Fitted: strength + matchup + synergy", weights: fitWeights(["strength", "matchup", "synergy"]), fitted: true },
     { name: "Fitted: context only (matchup + synergy)", weights: fitWeights(["matchup", "synergy"]), fitted: true },
-    { name: "Engine as shipped (J.4 TERM_WEIGHTS)", weights: { ...TERM_WEIGHTS }, fitted: false }, // appended last: specs[0] and specs[4] are used below
+    { name: "Engine as shipped (J.4 TERM_WEIGHTS)", weights: { ...TERM_WEIGHTS }, fitted: false }, // appended: specs[0], specs[4] and specs[7] are used below
+    { name: "Fitted: strength only (the same scale-down, no pair terms)", weights: fitWeights(["strength"]), fitted: true },
   ];
   const predict = (weights: Partial<Record<FeatureName, number>>) => testS.map((s) => sigmoid(FEATURES.reduce((z, f) => z + (weights[f] ?? 0) * s[f], 0)));
   const baseLoss = lossesOf(predict(specs[0].weights), yT);
@@ -182,7 +185,9 @@ export function runBacktest(rowsIn: GameRow[], opts: BacktestOptions = {}): Back
       vsBaseline: { mean: mean(diff), se: sd(diff) / Math.sqrt(diff.length) }, calibration: calibration(p, yT) };
   });
   const all = specs[4].weights, importance = FEATURES.map((feature) => { const s = sd(testS.map((x) => x[feature])), w = all[feature] ?? 0; return { feature, weight: w, sd: s, logOdds: w * s, pp: w * s * PP }; });
-  return { games: { usable: rows.length, train: train.length, fit: fit.length, test: test.length }, models, importance };
+  // Do the pair terms earn their place? Paired test-game loss of the fitted full model minus the fitted strength-only model (negative = the pair terms help).
+  const lossStrOnly = lossesOf(predict(specs[7].weights), yT), dPair = lossesOf(predict(specs[4].weights), yT).map((l, i) => l - lossStrOnly[i]);
+  return { games: { usable: rows.length, train: train.length, fit: fit.length, test: test.length }, models, importance, pairGain: { mean: mean(dPair), se: sd(dPair) / Math.sqrt(dPair.length) } };
 }
 
 // ---- J.5: how strongly to shrink the pair terms ------------------------------------------------------------------------------------
@@ -226,6 +231,7 @@ export function formatReport(r: BacktestReport): string {
   }
   L.push("", "Importance with the fitted weights (effect of one standard deviation of each term on the test games):");
   for (const i of r.importance) L.push(`  ${i.feature.padEnd(9)} weight ${i.weight.toFixed(3)}  sd ${i.sd.toFixed(3)}  = ${i.logOdds.toFixed(3)} log-odds, about ${i.pp.toFixed(2)} pp`);
+  L.push("", `Pair terms (matchup + synergy) on top of a correctly scaled strength: log loss ${r.pairGain.mean >= 0 ? "+" : ""}${f3(r.pairGain.mean)} (se ${f3(r.pairGain.se)}), ${Math.abs(r.pairGain.mean) < 2 * r.pairGain.se ? "NOT distinguishable from noise" : r.pairGain.mean < 0 ? "a real gain" : "WORSE"}.`);
   L.push("", "Weights near 1 mean the engine's scale is right; well under 1 means the term is noisier than it looks (damp it); over 1 means it is under-used.");
   return L.join("\n");
 }

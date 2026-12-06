@@ -82,11 +82,18 @@ describe("runBacktest", () => {
     expect(fitted.logLoss).toBeLessThanOrEqual(base.logLoss + 0.002);
   });
   it("also reports the engine as shipped (the J.4 weights), last, without moving the other rows", () => {
-    const r = runBacktest(league(2000, 0.3)), last = r.models[r.models.length - 1];
-    expect(r.models).toHaveLength(7);
-    expect(last.name).toMatch(/shipped/); expect(last.fitted).toBe(false);
-    expect(last.weights).toEqual({ strength: 0.68, matchup: 0.17, synergy: 0.04 });
+    const r = runBacktest(league(2000, 0.3));
+    expect(r.models).toHaveLength(8);
+    expect(r.models[6].name).toMatch(/shipped/); expect(r.models[6].fitted).toBe(false);
+    expect(r.models[7].name).toMatch(/strength only/); expect(r.models[7].fitted).toBe(true); expect(Object.keys(r.models[7].weights)).toEqual(["strength"]);
+    expect(r.models[6].weights).toEqual({ strength: 0.68, matchup: 0.17, synergy: 0.04 });
     expect(r.models[4].fitted).toBe(true);
+  });
+  it("reports what the pair terms add over a fitted strength-only model (nothing when only strength is real)", () => {
+    const r = runBacktest(league(9000, 0.35));
+    expect(Number.isFinite(r.pairGain.mean)).toBe(true); expect(r.pairGain.se).toBeGreaterThan(0);
+    expect(r.pairGain.mean).toBeGreaterThan(-3 * r.pairGain.se - 0.001);
+    expect(formatReport(r)).toMatch(/Pair terms \(matchup \+ synergy\) on top of a correctly scaled strength/);
   });
   it("is a coin flip when nothing is real (no false skill)", () => {
     const r = runBacktest(league(9000, 0)), base = r.models[0];
