@@ -96,7 +96,6 @@ export interface ItemPathStat { items: PathItem[]; games: number; wins: number }
  * What strong collected games used for one champion (optionally in one role). Items are the FINAL inventories at game end:
  * build order and starting items come from the timeline sample. Empty lists = not enough data.
  */
-export type SharedPart = "startItems" | "skillOrder" | "runes" | "spells";
 export interface ChampionBuild {
   champion: string; role: Role | null; games: number;
   /** Wins among `games` (all collected games of this champion and role). Optional: absent on old backends. */
@@ -108,14 +107,8 @@ export interface ChampionBuild {
   minPathGames: number;
   /** The core items AND the usual boots in the order they are bought (boots only when most of those games had them). Null when corePath is null. Absent on old backends. */
   buildOrder?: ItemPathStat | null;
-  /** `buildOrder` extended with the components and the first boots, in the order they are bought (always contains every item of `buildOrder`). Null/absent: use `buildOrder`. Absent on old backends. */
-  purchaseOrder?: ItemPathStat | null;
-  /** True when `purchaseOrder` is a recipe-based estimate (too few timeline games for a measured buy order): components come from item recipes, not from games. */
-  purchaseEstimated?: boolean;
   /** The two most played summoner spell pairs (`spells` is the first). Absent on old backends. */
   spellPairs?: SpellPairStat[];
-  /** Parts this build has too few games of its own for and shows from ALL games of the champion in this role instead (so every build is complete). Absent: everything is its own. */
-  shared?: SharedPart[];
   /** Separate builds by what players finished with (AP, AD, Tank), each a complete build of its own games. Only present with two or more of them that have enough games. */
   variants?: BuildVariant[];
 }

@@ -13,11 +13,11 @@ const SUMMONERS_RIFT = 11;
 
 /**
  * The item set for one champion build, or null when it has no items. The blocks are exactly what the champion page shows, in the same order
- * (see `itemLayout`): Starting items, Build order (the purchase order: components, core items and the usual boots in the order they are bought; the finished-items order when there is none), Boots options (the OTHER boots),
+ * (see `itemLayout`): Starting items, Build order (core items with the usual boots where they are bought), Boots options (the OTHER boots),
  * Situational, or Core items by popularity when there is no order. Every item appears once.
  * `variant` (AP / AD / Tank) makes the title and uid specific, so each variant is its own set.
  */
-export function buildItemSet(build: Pick<PageCore, "itemBlocks"> & Partial<Pick<PageCore, "startItems" | "corePath" | "buildOrder" | "purchaseOrder">>, championKey: number, championName: string, variant?: { id: string; label: string }, sortrank = 1): LcuItemSet | null {
+export function buildItemSet(build: Pick<PageCore, "itemBlocks"> & Partial<Pick<PageCore, "startItems" | "corePath" | "buildOrder">>, championKey: number, championName: string, variant?: { id: string; label: string }, sortrank = 1): LcuItemSet | null {
   const plain = { hideIfSummonerSpell: "", showIfSummonerSpell: "", minSummonerLevel: -1, maxSummonerLevel: -1 };
   const { start, order, groups } = itemLayout(build);
   const block = (type: string, items: { id: number; count: number }[]) => (items.length ? [{ type, items: items.map((i) => ({ id: String(i.id), count: i.count })), ...plain }] : []);

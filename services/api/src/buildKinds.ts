@@ -1,6 +1,6 @@
 import { MIXED_ARCHETYPES, PURE_ARCHETYPES } from "@apex/schema";
-import type { BuildArchetype, BuildItem, BuildVariant, ChampionBuild, ItemPathStat, PathItem, Role, SharedPart } from "@apex/schema";
-import { computeBuild, fullCore, isBoots, MIN_PLACE_GAMES, isFinished, isSupportUpgrade, itemBlocks, itemWpas, LIMITS, purchaseFields, repairBoots, type BuildRow, type ItemMeta } from "./build";
+import type { BuildArchetype, BuildItem, BuildVariant, ChampionBuild, ItemPathStat, PathItem, Role } from "@apex/schema";
+import { computeBuild, isBoots, isFinished, isSupportUpgrade, itemBlocks, itemWpas, LIMITS, repairBoots, type BuildRow, type ItemMeta } from "./build";
 
 /**
  * Build types, rebuilt (owner spec, Nov 2026). Every game becomes a signature [starter, tier 2 boots, core item 1, 2, 3] from its timeline,
@@ -180,25 +180,6 @@ export function extractGame(row: BuildRow, items: Map<number, ItemMeta>): GameBu
   return { starter, startFull, boots, core, late, win: r.win, row: r, bootsAt, timeline };
 }
 
-/**
- * Games without a timeline only know the final inventory in SLOT order, which is not the order the items were bought in (an item built from an early Tear keeps
- * slot 1). Left as they are, those games (most of them) split one real build into several labels (Manamune first, Endless Hunger first ...) and vote the wrong order.
- * So their finished items are put in the order the champion's TIMELINE games usually buy them (average place, `MIN_PLACE_GAMES` timeline games or more; items no timeline
- * shows keep their slot order after those), and the first three become the core. Games with a timeline are untouched.
- */
-export function settleOrder(games: GameBuild[]): GameBuild[] {
-  const seen = new Map<number, number[]>();
-  for (const g of games) if (g.timeline) [...g.core, ...g.late].forEach((id, i) => { const a = seen.get(id); if (a) a.push(i); else seen.set(id, [i]); });
-  const place = (id: number): number | null => { const a = seen.get(id); return a && a.length >= MIN_PLACE_GAMES ? a.reduce((t, x) => t + x, 0) / a.length : null; };
-  return games.map((g) => {
-    if (g.timeline) return g;
-    const all = [...g.core, ...g.late].map((id, slot) => ({ id, slot, at: place(id) }));
-    all.sort((a, b) => (a.at != null && b.at != null ? a.at - b.at || a.slot - b.slot : a.at != null ? -1 : b.at != null ? 1 : a.slot - b.slot));
-    const ordered = all.map((x) => x.id);
-    return { ...g, core: ordered.slice(0, 3), late: ordered.slice(3) };
-  });
-}
-
 // ---------------------------------------------------------------- roll-up (spec sections 2 and 5)
 /** Games from which the 1% noise rule for signatures applies; below it every signature is kept (new patches, rare champions). */
 export const ABUNDANT_GAMES = 200, NOISE_SHARE = 0.01, MAX_VARIANTS = 4, SITUATIONAL_OFF_ARCHETYPE_SHARE = 0.05;
@@ -220,8 +201,6 @@ export function labelTraits(label: BuildArchetype): Set<Trait> | null {
   return new Set(label.split(" / ").filter((p): p is Trait => (TRAITS as readonly string[]).includes(p)));
 }
 
-/** The three core items as a set (sorted ids): the same items in another order are the same core. */
-const setKey = (core: number[]) => [...core].sort((a, b) => a - b).join(",");
 const sigKey = (g: Signature) => `${g.starter.join(",")}|${g.boots}|${g.core.join(",")}`;
 interface Tally { games: number; wins: number }
 const tally = (m: Map<string, Tally>, key: string, win: number) => { const t = m.get(key) ?? { games: 0, wins: 0 }; t.games++; t.wins += win; m.set(key, t); };
@@ -229,16 +208,12 @@ const topKey = (m: Map<string, Tally>) => [...m].sort((a, b) => b[1].games - a[1
 const ids = (k: string) => (k ? k.split(",").map(Number) : []);
 
 /**
- * Situational items of ONE build (every finished item its games kept beyond the displayed core): counted only in that build's games, and off-archetype items
+ * Situational items (4th to 6th) of ONE build: counted only in that build's games, never the displayed core, and off-archetype items
  * (a Crit item in an AP build) only when more than 5% of that build's games have them. Ranked by games, then win rate.
  */
 export function situationalItems(games: GameBuild[], label: BuildArchetype, coreIds: Set<number>, items: Map<number, ItemMeta>, wpas = new Map<number, BuildItem["wpa"]>()): BuildItem[] {
   const t = new Map<number, Tally>();
-  for (const g of games) {
-    // Kept = in the final inventory, so a sold or swapped purchase is no situational pick. A game without a readable inventory counts what it bought.
-    const final = json<number[]>(g.row.items), kept = final ? new Set(final) : null;
-    for (const id of new Set([...g.core, ...g.late])) if (!coreIds.has(id) && items.has(id) && (!kept || kept.has(id))) { const e = t.get(id) ?? { games: 0, wins: 0 }; e.games++; e.wins += g.win; t.set(id, e); }
-  }
+  for (const g of games) for (const id of new Set(g.late)) if (!coreIds.has(id) && items.has(id)) { const e = t.get(id) ?? { games: 0, wins: 0 }; e.games++; e.wins += g.win; t.set(id, e); }
   const allowed = labelTraits(label), onArchetype = (id: number) => !allowed || itemKinds(items.get(id)!).kinds.some((k) => allowed.has(k));
   return [...t].filter(([id, e]) => onArchetype(id) || e.games / games.length > SITUATIONAL_OFF_ARCHETYPE_SHARE)
     .sort((a, b) => b[1].games - a[1].games || b[1].wins / b[1].games - a[1].wins / a[1].games || a[0] - b[0]).slice(0, LIMITS.situational)
@@ -252,26 +227,14 @@ function variantBuild(champion: string, role: Role | null, g: Group, items: Map<
   const rows = g.games.map((x) => x.row), base = computeBuild(champion, role, rows, items, false);
   const wins = (list: GameBuild[]) => list.reduce((n, x) => n + x.win, 0);
   const star = new Map<string, Tally>(), boot = new Map<string, Tally>(), core = new Map<string, Tally>();
-  for (const x of g.games) { if (x.timeline) tally(star, x.startFull.join(","), x.win); if (x.boots) tally(boot, String(x.boots), x.win); tally(core, setKey(x.core), x.win); }
-  // WHICH three items: the most played set, from every game (order does not matter here). IN WHICH ORDER: only games with a timeline know the purchase order;
-  // the others only have the final inventory in slot order (an item built from an early Tear keeps slot 1), which is not the order the items were bought in.
-  const sameCore = g.games.filter((x) => setKey(x.core) === topKey(core)![0]), ordered = sameCore.some((x) => x.timeline);
-  const orderVotes = new Map<string, Tally>(); for (const x of sameCore) if (!ordered || x.timeline) tally(orderVotes, x.core.join(","), x.win);
-  let coreIdList = ids(topKey(orderVotes)![0]);
-  // No timeline game owns exactly this set: slot order says nothing about purchase order, so place each item by where the build's timeline games bought it.
-  if (!ordered) {
-    const place = (id: number) => { const at = g.games.filter((x) => x.timeline).map((x) => [...x.core, ...x.late].indexOf(id)).filter((i) => i >= 0); return at.length ? at.reduce((n, i) => n + i, 0) / at.length : Infinity; };
-    const places = new Map(coreIdList.map((id) => [id, place(id)] as const));
-    coreIdList = [...coreIdList].sort((a, b) => (places.get(a)! === places.get(b)! ? 0 : places.get(a)! - places.get(b)!));
-  }
-  // The full build (blitz-style): the three voted items plus the next most kept ones up to five, in the order they are bought. games/wins stay those of the three-item core, so the numbers do not move.
-  const fullIds = fullCore(rows, items, coreIdList);
-  const corePath: ItemPathStat = { items: fullIds.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: sameCore.length, wins: wins(sameCore) };
-  // Build order: the full build in its usual order with the most played boots where they are usually bought (no timeline shows it: second, the usual place); the support quest item keeps the slot computeBuild gave it.
+  for (const x of g.games) { if (x.timeline) tally(star, x.startFull.join(","), x.win); if (x.boots) tally(boot, String(x.boots), x.win); tally(core, x.core.join(","), x.win); }
+  const coreKey = topKey(core)![0], coreIdList = ids(coreKey), sameCore = g.games.filter((x) => x.core.join(",") === coreKey);
+  const corePath: ItemPathStat = { items: coreIdList.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: sameCore.length, wins: wins(sameCore) };
+  // Build order: the core in its usual order with the most played boots where they are usually bought (the support quest item keeps the slot computeBuild gave it).
   const bootsId = Number(topKey(boot)?.[0] ?? 0), withBoots = sameCore.filter((x) => x.boots === bootsId && x.timeline);
   const at = new Map<string, Tally>(); for (const x of withBoots) tally(at, String(Math.min(x.bootsAt, coreIdList.length)), x.win);
-  const order: PathItem[] = fullIds.map((id) => ({ id, name: items.get(id)!.name, count: 1 }));
-  if (bootsId && items.has(bootsId)) order.splice(Math.min(Number(topKey(at)?.[0] ?? 1), order.length), 0, { id: bootsId, name: items.get(bootsId)!.name, count: 1 });
+  const order: PathItem[] = coreIdList.map((id) => ({ id, name: items.get(id)!.name, count: 1 }));
+  if (bootsId && items.has(bootsId)) order.splice(Number(topKey(at)?.[0] ?? coreIdList.length), 0, { id: bootsId, name: items.get(bootsId)!.name, count: 1 });
   const sup = base.buildOrder?.items.findIndex((i) => isSupportUpgrade(items.get(i.id))) ?? -1;
   if (sup >= 0) order.splice(Math.min(sup, order.length), 0, base.buildOrder!.items[sup]!);
   const buildOrder: ItemPathStat = { items: order, games: sameCore.length, wins: wins(sameCore) };
@@ -280,27 +243,12 @@ function variantBuild(champion: string, role: Role | null, g: Group, items: Map<
   const counts = new Map<number, number>(); for (const id of ids(starKey ?? "")) counts.set(id, (counts.get(id) ?? 0) + 1);
   const startItems: ItemPathStat | null = starKey ? { items: [...counts].map(([id, c]): PathItem => ({ id, name: items.get(id)!.name, count: c })), games: startGames.length, wins: wins(startGames) } : base.startItems;
   // Items: computeBuild's blocks for the group's games, with the Core block following the chosen order and the Situational block rebuilt from slots 4 to 6 of this build only.
-  const blocks = itemBlocks(rows, items, itemWpas(rows, items), fullIds), shownCore = new Set((blocks.find((b) => b.name === "Core items")?.items ?? []).map((i) => i.id));
+  const blocks = itemBlocks(rows, items, itemWpas(rows, items), coreIdList), shownCore = new Set((blocks.find((b) => b.name === "Core items")?.items ?? []).map((i) => i.id));
   const wpaOf = new Map<number, BuildItem["wpa"]>(blocks.flatMap((b) => b.items).filter((i) => i.wpa).map((i) => [i.id, i.wpa] as const));
   const situational = situationalItems(g.games, g.label, shownCore.size ? shownCore : new Set(coreIdList), items, wpaOf);
   const rank = (n: string) => ["Support item", "Boots", "Core items", "Situational"].indexOf(n);
   const itemBlocksOut = [...blocks.filter((b) => b.name !== "Situational"), ...(situational.length ? [{ name: "Situational", items: situational }] : [])].sort((a, b) => rank(a.name) - rank(b.name));
-  // The purchase order is recomputed for THIS build's own order and games (base.purchaseOrder was made for the group's own most common core, which can differ).
-  const { purchaseEstimated: _drop, ...baseRest } = base; void _drop;   // the flag belongs to the purchase order computed below, not the group's own
-  return { ...baseRest, itemBlocks: itemBlocksOut, startItems, corePath, buildOrder, ...purchaseFields(rows, items, buildOrder) };
-}
-
-/**
- * A build with too few timeline games of its own (starting items, skill order) or too few rune pages / spell pairs shows those parts from ALL games of the champion in this role,
- * and says so in `shared`: every build is complete, and the page can label what is borrowed. Items, order and win rates are never borrowed.
- */
-export function withShared(build: Omit<ChampionBuild, "variants">, overall: Omit<ChampionBuild, "variants">): Omit<ChampionBuild, "variants"> {
-  const shared: SharedPart[] = []; let b = build;
-  if (!b.startItems && overall.startItems) { b = { ...b, startItems: overall.startItems }; shared.push("startItems"); }
-  if (!b.skillOrder && overall.skillOrder) { b = { ...b, skillOrder: overall.skillOrder }; shared.push("skillOrder"); }
-  if (!b.runePages.length && !b.keystones.length && (overall.runePages.length || overall.keystones.length)) { b = { ...b, runePages: overall.runePages, keystones: overall.keystones }; shared.push("runes"); }
-  if (!b.spellPairs?.length && !b.spells && (overall.spellPairs?.length || overall.spells)) { b = { ...b, spells: overall.spells, ...(overall.spellPairs ? { spellPairs: overall.spellPairs } : {}) }; shared.push("spells"); }
-  return shared.length ? { ...b, shared } : b;
+  return { ...base, itemBlocks: itemBlocksOut, startItems, corePath, buildOrder };
 }
 
 /**
@@ -311,7 +259,7 @@ export function withShared(build: Omit<ChampionBuild, "variants">, overall: Omit
  * - A build needs MIN_BUILD_GAMES games and MIN_BUILD_SHARE of the games (low-data mode: MIN_LOW_DATA_GAMES and MIN_LOW_DATA_SHARE); the most played build always stays. At most MAX_VARIANTS.
  */
 export function buildVariants(champion: string, role: Role | null, rows: BuildRow[], items: Map<number, ItemMeta>): BuildVariant[] {
-  const extracted = settleOrder(rows.map((r) => extractGame(r, items)).filter((g): g is GameBuild => !!g));
+  const extracted = rows.map((r) => extractGame(r, items)).filter((g): g is GameBuild => !!g);
   if (!extracted.length) return [];
   const full = extracted.filter((g) => g.core.length >= 3), fullMode = full.length >= MIN_COMPLETE_GAMES, all = fullMode ? full : extracted;
   const counts = new Map<string, number>(); for (const g of all) counts.set(sigKey(g), (counts.get(sigKey(g)) ?? 0) + 1);
@@ -324,6 +272,5 @@ export function buildVariants(champion: string, role: Role | null, rows: BuildRo
   }
   const need = fullMode ? Math.max(MIN_BUILD_GAMES, Math.ceil(used.length * MIN_BUILD_SHARE)) : Math.max(MIN_LOW_DATA_GAMES, Math.ceil(used.length * MIN_LOW_DATA_SHARE));
   const top = [...groups.values()].sort((a, b) => b.games.length - a.games.length || (a.label < b.label ? -1 : 1)).filter((g, i) => i === 0 || g.games.length >= need).slice(0, MAX_VARIANTS);
-  const overall = computeBuild(champion, role, rows, items, false);
-  return top.map((g) => ({ id: archetypeId(g.label), label: g.label, games: g.games.length, wins: g.games.reduce((n, x) => n + x.win, 0), build: withShared(variantBuild(champion, role, g, items), overall) }));
+  return top.map((g) => ({ id: archetypeId(g.label), label: g.label, games: g.games.length, wins: g.games.reduce((n, x) => n + x.win, 0), build: variantBuild(champion, role, g, items) }));
 }
