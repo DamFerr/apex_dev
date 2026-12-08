@@ -1,8 +1,9 @@
 # STATUS
 
 ## Current State
-- **Transforms, general fix (Dec 8 2026):** `transformPairs` (`ddragon.ts`) now also reads `specialRecipe` and the base's `into` for items the shop does not sell (Whispering Circlet / Diadem of Songs on Sona was missed, which also broke her order). `variantBuild` no longer falls back to inventory slot order. `check-builds.mjs` flags any unsold item, no name list. api 398/398, tsc clean. NOT verified on real Data Dragon or live data (both unreachable here); the slot-order fallback has no own test.
-- **Known accuracy gaps, not fixed:** build variants count only games with 3 finished items once there are 30 such games (win rates inflated: Ezreal builds 51-52% vs champion 45.9%); only 25% of games get a timeline (`COLLECT_TIMELINES`); same core split across labels. Owner reports Ezreal start (Doran's Blade) looks odd: unconfirmed.
+- **Builds, check done (Dec 8 2026):** owner ran `check-builds.mjs` on Sona and Ezreal against the live backend: RESULT OK, no unsold item listed (Muramana shows as Manamune, Seraph's as Archangel's Staff, Whispering Circlet is in Sona's order). Last commit `95e4f58` is deployed and fine. api 398/398 at that commit.
+- **Owner decision (Dec 8 2026): the win rates are fine. Do NOT change `buildVariants` win-rate counting** (the earlier "inflated win rates" item was a misunderstanding; the owner only ever meant item build ORDER). Do not propose it again.
+- **Open build-order observations, unconfirmed, owner to say which matter:** Ezreal shows 3 labels with nearly the same core (Bruiser / On-Hit / AD differ by the order of Manamune and Endless Hunger); Trinity Force is hand-kept as Bruiser (`ITEM_KIND_OVERRIDES`), so Ezreal's main build is named Bruiser; Ezreal start Doran's Blade (a normal start for him, looks fine). Only 25% of games get a timeline (`COLLECT_TIMELINES`).
 - **Draft model J (Dec 6 2026) finished:** backtest on 149,842 games: champion strength carries nearly all the signal (4 pp per sd), matchup 1.4 pp, synergy 0.6 pp (noise), composition about 0.5 pp. Shipped `TERM_WEIGHTS` 0.68 / 0.17 / 0.04 (`model.ts`), scaling weight 0 (wrong sign), pool bonus halved. Not building bot-lane 2v2 or all-five-enemies matchups; re-run `scripts/backtest-draft.mjs` when the database has 2-3x the games. NOT verified: real champ select (win bar near 50%, \"Ignore champion win rates\" toggle).
 - **Draft UI (Dec 6 2026):** \"Show all\" expands in place; sidebar back to pushing behaviour; Compact view and phase timer on the Draft title row. J.1/J.2 top 10 + \"Only champions I can pick\" works in the real app.
 - **Champion page (Dec 4 2026):** one role switch in the banner drives build, history, counters, synergy; Matchups tab is now Counters; Synergy has a teammate-role filter.
@@ -17,7 +18,7 @@
 - Backlog: queue-agnostic filter (needs a design call), game-end popup switch, store `visionScore`, per-role pool, comfort picks, longer-window pool endpoint.
 
 ## Next Step
-Owner: deploy, run `node scripts/check-builds.mjs Sona` and `Ezreal`, paste output; set `COLLECT_TIMELINES=1` on the server; confirm `reset-timelines.mjs` was run after the Dec 2 fix. Then: remove the full-build win-rate bias in `buildVariants` (existing tests may need changing: owner OK needed).
+Owner: name the next item-build-order problem (champion + what looks wrong, or paste `check-builds.mjs <Champion>` output); set `COLLECT_TIMELINES=1` on the server; confirm `reset-timelines.mjs` was run after the Dec 2 fix. Candidate if the owner agrees: merge builds that share the same core into one label (`buildVariants` grouping) and review the Trinity Force Bruiser override.
 
 ## Files to Read Next
 1. Builds: `services/api/src/build.ts` (`TRANSFORMS`, `canonMap`, `canonRow`, `corePath`, `buildOrder`), `ddragon.ts` (`transformPairs`), `buildKinds.ts` (`extractGame`), `app.ts` (`/v1/champions/:id`, line ~285). 2. Item-set import: `packages/lcu-core/src/items.ts`. 3. Draft model: `packages/draft-engine/src/{model,engine,backtest}.ts`. 4. Backup / open mode: `scripts/backup-db.sh`, `docs/DEPLOY.md`.
