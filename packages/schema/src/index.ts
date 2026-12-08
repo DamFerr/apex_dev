@@ -107,6 +107,8 @@ export interface ChampionBuild {
   minPathGames: number;
   /** The core items AND the usual boots in the order they are bought (boots only when most of those games had them). Null when corePath is null. Absent on old backends. */
   buildOrder?: ItemPathStat | null;
+  /** `buildOrder` extended with the components and the first boots, in the order they are bought (always contains every item of `buildOrder`). Null/absent: use `buildOrder`. Absent on old backends. */
+  purchaseOrder?: ItemPathStat | null;
   /** The two most played summoner spell pairs (`spells` is the first). Absent on old backends. */
   spellPairs?: SpellPairStat[];
   /** Separate builds by what players finished with (AP, AD, Tank), each a complete build of its own games. Only present with two or more of them that have enough games. */

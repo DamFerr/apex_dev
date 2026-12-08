@@ -35,8 +35,12 @@ export const spellPairsOf = (core: Pick<PageCore, "spells" | "spellPairs">): Spe
  */
 export interface ItemGroup { key: string; label: string; items: BuildItem[] }
 export interface ItemLayout { start: ItemPathStat | null; order: ItemPathStat | null; groups: ItemGroup[] }
-export function itemLayout(core: Pick<PageCore, "itemBlocks"> & Partial<Pick<PageCore, "startItems" | "corePath" | "buildOrder">>): ItemLayout {
-  const order = core.buildOrder ?? core.corePath ?? null, inOrder = new Set(order?.items.map((i) => i.id));
+export function itemLayout(core: Pick<PageCore, "itemBlocks"> & Partial<Pick<PageCore, "startItems" | "corePath" | "buildOrder" | "purchaseOrder">>): ItemLayout {
+  const finished = core.buildOrder ?? core.corePath ?? null, full = core.purchaseOrder;
+  // The purchase order (components and boots steps included) is used only when it is complete: non-empty and holding every finished item of the build order.
+  // Anything else (old backend, a mismatched copy, an empty list) falls back to the finished-items order. Starting items are never repeated in the order. games/wins stay those of the finished order, so the numbers on the page do not change.
+  const usable = !!full?.items.length && (finished?.items ?? []).every((f) => full.items.some((i) => i.id === f.id)), startIds = new Set(core.startItems?.items.map((i) => i.id));
+  const order = usable ? { ...full!, ...(finished ? { games: finished.games, wins: finished.wins } : {}), items: full!.items.filter((i) => !startIds.has(i.id) || !!finished?.items.some((f) => f.id === i.id)) } : finished, inOrder = new Set(order?.items.map((i) => i.id));
   const groups = core.itemBlocks.filter((blk) => !(order && blk.name === "Core items"))
     .map((blk) => ({ key: blk.name, label: blk.name === "Boots" ? "Boots options" : blk.name === "Support item" && blk.items.some((i) => inOrder.has(i.id)) ? "Support item options" : blk.name, items: blk.items.filter((i) => !inOrder.has(i.id)) }))
     .filter((g) => g.items.length > 0);

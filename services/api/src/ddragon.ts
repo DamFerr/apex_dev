@@ -21,7 +21,7 @@ export function itemStats(description: string | undefined): string[] {
   if (/<active>|<aura>|\bAura\b/i.test(description)) out.add("active");
   return [...out];
 }
-export interface DD { champs: Champs; items: Map<number, { name: string; total: number; hasUpgrade: boolean; boots?: boolean; tags?: string[]; stats?: string[]; transformOf?: number }>; runes: Map<number, string> }
+export interface DD { champs: Champs; items: Map<number, { name: string; total: number; hasUpgrade: boolean; boots?: boolean; tags?: string[]; stats?: string[]; transformOf?: number; from?: number[] }>; runes: Map<number, string> }
 
 interface RawItem { gold: { total: number; purchasable?: boolean }; from?: string[]; into?: string[]; specialRecipe?: number; inStore?: boolean }
 /**
@@ -57,7 +57,7 @@ export function ddLoader(fetchFn: typeof fetch = fetch): () => Promise<DD> {
     const transforms = transformPairs(it.data);
     return {
       champs: new Map(Object.values(ch.data).map((c) => [Number(c.key), { id: c.id, name: c.name, tags: c.tags }] as const)),
-      items: new Map(Object.entries(it.data).map(([id, i]) => [Number(id), { name: i.name, total: i.gold.total, hasUpgrade: !!i.into?.some((x) => !transforms.has(Number(x))), ...(transforms.has(Number(id)) ? { transformOf: transforms.get(Number(id)) } : {}), boots: !!i.tags?.includes("Boots") || !!i.from?.includes(BASE_BOOTS), tags: i.tags, stats: itemStats(i.description) }] as const)),
+      items: new Map(Object.entries(it.data).map(([id, i]) => [Number(id), { name: i.name, total: i.gold.total, hasUpgrade: !!i.into?.some((x) => !transforms.has(Number(x))), ...(transforms.has(Number(id)) ? { transformOf: transforms.get(Number(id)) } : {}), boots: !!i.tags?.includes("Boots") || !!i.from?.includes(BASE_BOOTS), tags: i.tags, stats: itemStats(i.description), ...(i.from?.length ? { from: i.from.map(Number) } : {}) }] as const)),
       runes: new Map(ru.flatMap((s) => s.slots.flatMap((sl) => sl.runes.map((r) => [r.id, r.name] as const)))),
     };
   })().catch((e) => { p = null; throw e; }));

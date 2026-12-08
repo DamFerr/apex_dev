@@ -4,7 +4,7 @@ import { buildVariants } from "./buildKinds";
 
 /** One collected game of a champion (see Store.buildRows). */
 export interface BuildRow { /** Keystone rune id: stored for every game, also those collected before full rune pages were. */ keystone?: number | null; perks: string | null; items: string; spell1: number | null; spell2: number | null; win: number; skills?: string | null; start?: string | null; buys?: string | null; /** Game length in seconds (needed for WPA). */ duration?: number }
-export interface ItemMeta { name: string; total: number; hasUpgrade: boolean; /** Base item this one transforms from without a purchase (Muramana -> Manamune), found by `transformPairs` in ddragon.ts. */ transformOf?: number; boots?: boolean; /** Data Dragon item tags (SpellDamage, Damage, Armor ...), used to tell AP, AD and Tank builds apart. */ tags?: string[]; /** Short stat keys read from the Data Dragon description (see ddragon.ts `itemStats`): ad, ap, armor, mr, hp, as, crit, leth, hsp, onhit, active ... */ stats?: string[] }
+export interface ItemMeta { name: string; total: number; hasUpgrade: boolean; /** Base item this one transforms from without a purchase (Muramana -> Manamune), found by `transformPairs` in ddragon.ts. */ transformOf?: number; boots?: boolean; /** Data Dragon item tags (SpellDamage, Damage, Armor ...), used to tell AP, AD and Tank builds apart. */ tags?: string[]; /** Short stat keys read from the Data Dragon description (see ddragon.ts `itemStats`): ad, ap, armor, mr, hp, as, crit, leth, hsp, onhit, active ... */ stats?: string[]; /** Recipe components (Data Dragon `from`), used for the purchase order. */ from?: number[] }
 
 const FLASH = 4;
 /** A build-order path needs at least this many games that kept the same core items; below it no path is shown (an arbitrary pick of 1-2 games is worse than nothing). */
@@ -300,6 +300,76 @@ export function buildOrder(rows: BuildRow[], items: Map<number, ItemMeta>, minGa
   return { items: order.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: path.games, wins: path.wins };
 }
 
+/** Most steps the purchase order shows (the screenshot-style list: components and finished items, in the order they are bought). */
+export const MAX_ORDER_STEPS = 8;
+/** A component is a step of the purchase order when at least this share of the sample bought it. The items of the build order itself are always steps. */
+export const MIN_STEP_SHARE = 0.3;
+
+/** Everything an item is built from, transitively (Data Dragon `from`). Unknown ids and cycles are ignored. */
+export function ingredients(id: number, items: Map<number, ItemMeta>, seen: Set<number> = new Set()): Set<number> {
+  for (const c of items.get(id)?.from ?? []) if (items.has(c) && !seen.has(c)) { seen.add(c); ingredients(c, items, seen); }
+  return seen;
+}
+
+/**
+ * The purchase order: `order` (the finished build order: core items, usual boots, support item) EXTENDED with the components and the first boots,
+ * in the order players buy them (what blitz.gg or u.gg show as "Build order"). Never a different build, only more steps of the same one:
+ *  - sample: games with a timeline that kept every core item of `order` (the same games as `buildOrder`); under `minGames` it is null (callers fall back to `order`);
+ *  - a purchase counts only when the player KEPT what it leads to (the item itself, or one of its ingredients, transitively): sold items, wards, potions and
+ *    misclicks are left out, and a purchase undone or repeated counts once (first purchase);
+ *  - a step needs `MIN_STEP_SHARE` of the sample, except the items of `order`, which are always steps (so it always contains every item of `order`, once);
+ *  - order of the steps: the average place among the steps of the games that bought them; the core items keep the order `order` gives them (one order everywhere),
+ *    and a component never comes after something it is built into;
+ *  - at most `MAX_ORDER_STEPS`: the least bought component goes first. The boots / support slot of `order` decides whether boots / the support item appear at all.
+ */
+export function purchaseOrder(rows: BuildRow[], items: Map<number, ItemMeta>, order: ItemPathStat | null, minGames: number = MIN_PATH_GAMES): ItemPathStat | null {
+  if (!order?.items.length) return null;
+  const BOOTS = -1, SUPPORT = -2;   // tokens: "whichever tier 2 boots / support item this game had"
+  const skel = order.items.map((i) => i.id), bootsId = skel.find((id) => isBoots(items.get(id))), supportId = skel.find((id) => isSupportUpgrade(items.get(id)));
+  const core = skel.filter((id) => id !== bootsId && id !== supportId);
+  if (core.some((id) => !items.has(id))) return null;
+  const seqs: { seq: number[]; win: number }[] = [];
+  for (const r of rows) {
+    const buys = json<number[]>(r.buys), final = json<number[]>(r.items); if (!buys || !final) continue;
+    const keep = new Set<number>(), owned = new Set(final), seq: number[] = [];
+    for (const id of final) { const it = items.get(id); if (it && !isSupportUpgrade(it) && (isFinished(it) || isBoots(it))) { keep.add(id); for (const a of ingredients(id, items)) keep.add(a); } }
+    for (const id of buys) {
+      const it = items.get(id); if (!it) continue;
+      let tok = id;
+      if (isSupportUpgrade(it)) { if (!owned.has(id) || supportId === undefined) continue; tok = SUPPORT; }
+      else if (!keep.has(id)) continue;
+      else if (isBoots(it)) { if (bootsId === undefined) continue; tok = BOOTS; }
+      else if (items.get(id)?.boots && bootsId === undefined) continue;                  // no boots slot in the order: the first boots are no step either
+      if (!seq.includes(tok)) seq.push(tok);
+    }
+    if (core.every((id) => seq.includes(id))) seqs.push({ seq, win: r.win });
+  }
+  const n = seqs.length; if (n < Math.max(1, minGames)) return null;
+  const share = new Map<number, number>(); for (const s of seqs) for (const t of s.seq) share.set(t, (share.get(t) ?? 0) + 1);
+  const forced = new Set<number>([...core, ...(bootsId !== undefined ? [BOOTS] : []), ...(supportId !== undefined ? [SUPPORT] : [])]);
+  let steps = [...new Set([...forced, ...[...share].filter(([, c]) => c / n >= MIN_STEP_SHARE).map(([t]) => t)])];   // forced steps even when no timeline shows them bought
+  while (steps.length > MAX_ORDER_STEPS) {   // the least bought component goes first (ties: the higher id)
+    const drop = steps.filter((t) => !forced.has(t)).sort((a, b) => share.get(a)! - share.get(b)! || b - a)[0]; if (drop === undefined) break;
+    steps = steps.filter((t) => t !== drop);
+  }
+  const sum = new Map<number, number>(), cnt = new Map<number, number>();
+  for (const s of seqs) s.seq.filter((t) => steps.includes(t)).forEach((t, i) => { sum.set(t, (sum.get(t) ?? 0) + i); cnt.set(t, (cnt.get(t) ?? 0) + 1); });
+  const at = (t: number) => (cnt.has(t) ? sum.get(t)! / cnt.get(t)! : t === SUPPORT ? -1 : t === BOOTS ? 0.5 : Infinity);   // never seen in a timeline: support first, boots second, as buildOrder
+  const tie = (t: number) => (t === SUPPORT ? -1 : t === BOOTS ? Infinity : t);
+  let k = 0;   // the core items keep the order `order` voted for
+  let ids = [...steps].sort((a, b) => at(a) - at(b) || tie(a) - tie(b)).map((t) => (core.includes(t) ? core[k++]! : t === BOOTS ? bootsId! : t === SUPPORT ? supportId! : t));
+  for (let pass = 0; pass < ids.length; pass++) {   // a component never comes after something it is built into: move it just before the first such item
+    let moved = false;
+    for (let i = 0; i < ids.length && !moved; i++) {
+      const need = ingredients(ids[i]!, items), later = ids.findIndex((x, j) => j > i && need.has(x));
+      if (later >= 0) { const [c] = ids.splice(later, 1); ids.splice(i, 0, c!); moved = true; }
+    }
+    if (!moved) break;
+  }
+  ids = ids.filter((id, i) => items.has(id) && ids.indexOf(id) === i);
+  return { items: ids.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: n, wins: seqs.reduce((t, s) => t + s.win, 0) };
+}
+
 /** Game length bands in minutes: under 20, 20-25, 25-30, 30-35, 35 and longer. */
 export const lengthBand = (sec: number) => Math.min(4, Math.max(0, Math.floor(sec / 300) - 3));
 /** Most finished items counted when comparing games (5 means 5 or 6). */
@@ -352,6 +422,6 @@ export function computeBuild(champion: string, role: Role | null, allRows: Build
   const variants = withVariants ? buildVariants(champion, role, rows, items) : [];
   return { champion, role, games: rows.length, wins: rows.reduce((t, r) => t + r.win, 0), runePages: runePages(rows), keystones: keystoneStats(rows), spells: spellPair(rows), spellPairs: spellPairs(rows),
     itemBlocks: itemBlocks(rows, items, itemWpas(rows, items), path?.items.map((i) => i.id) ?? []),
-    timelineGames: rows.filter((r) => r.skills || r.buys).length, skillOrder: skillOrder(rows), startItems: startItems(rows, items), corePath: path, buildOrder: order, minPathGames: MIN_PATH_GAMES,
+    timelineGames: rows.filter((r) => r.skills || r.buys).length, skillOrder: skillOrder(rows), startItems: startItems(rows, items), corePath: path, buildOrder: order, purchaseOrder: purchaseOrder(rows, items, order), minPathGames: MIN_PATH_GAMES,
     ...(variants.length ? { variants } : {}) };
 }

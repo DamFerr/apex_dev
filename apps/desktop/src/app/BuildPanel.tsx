@@ -122,7 +122,7 @@ function ItemsColumn({ b }: { b: Core }) {
     {b.startItems && <Starting p={b.startItems} />}
     {missing && b.timelineGames > 0 && <div className="text-xs text-muted" title={`Needs ${b.minPathGames}+ timeline games with the same ${!b.skillOrder && !b.startItems ? "choices" : !b.skillOrder ? "max order" : "starting set"}.`}>{missing}: need {b.minPathGames}+ timeline games ({b.timelineGames.toLocaleString()} so far)</div>}
     {order && <div>
-      <div className="mb-2"><Stat label="Build order" wins={order.wins} games={order.games} hint={`${order.games.toLocaleString()} games that kept all the core items (the usual order, with the boots and, for supports, the support item where they are bought)`} /></div>
+      <div className="mb-2"><Stat label="Build order" wins={order.wins} games={order.games} hint={`${order.games.toLocaleString()} games that kept all the core items (the usual purchase order: components, boots and, for supports, the support item, where they are bought)`} /></div>
       <div className="flex flex-wrap items-start gap-x-1 gap-y-3" aria-label={`Build order ${order.items.map((i) => i.name).join(", then ")}`}>{order.items.map((it, i) => <Fragment key={it.id}>
         {i > 0 && <span className="self-start mt-4"><Arrow /></span>}{stats.get(it.id) ? <ItemCell it={stats.get(it.id)!} /> : <GameIcon kind="item" id={it.id} name={it.name} size={50} />}</Fragment>)}</div>
     </div>}
