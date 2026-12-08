@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FULL_BUILD_SIZE, fullCore, MAX_ORDER_STEPS, purchaseOrder, recipeOrder, type BuildRow, type ItemMeta } from "./build";
+import { FULL_BUILD_SIZE, fullCore, MAX_ORDER_STEPS, purchaseOrder, recipeOrder, topComponents, type BuildRow, type ItemMeta } from "./build";
 import { buildVariants, withShared } from "./buildKinds";
 
 /** The blitz-style full build: five completed items + boots in the order they are bought, situational items under it, an order for every build. */
@@ -147,5 +147,30 @@ describe("every build has a build order: measured, or estimated from recipes", (
     const buys = [2, 30, 3, 21, 60, 62].flatMap((id) => (id === 30 ? [30] : [100 + 2 * done.indexOf(id), 101 + 2 * done.indexOf(id), id]));
     const tl = buildVariants("Ahri", "MID", many(60, () => game([2, 3, 21, 60, 62, 30], buys)), withParts)[0]!.build;
     expect(tl.purchaseEstimated).toBeUndefined(); expect(tl.purchaseOrder).not.toBeNull();
+  });
+});
+
+describe("the build order shows only the highest components", () => {
+  // basic parts 10 and 12, epic component 11 (built from 10), potion 13; X = epic 11 + basic 12; Y = basic 10 + basic 12 (no epic component); Z = potion + epic 11
+  const m = new Map<number, ItemMeta>([
+    [10, { name: "Basic A", total: 400, hasUpgrade: true }], [12, { name: "Basic B", total: 300, hasUpgrade: true }], [11, { name: "Epic", total: 900, hasUpgrade: true, from: [10] }],
+    [13, { name: "Potion", total: 50, hasUpgrade: false, tags: ["Consumable"] }],
+    [201, { name: "X", total: 3000, hasUpgrade: false, from: [11, 12] }], [202, { name: "Y", total: 3000, hasUpgrade: false, from: [10, 12] }], [203, { name: "Z", total: 3000, hasUpgrade: false, from: [13, 11] }],
+  ]);
+  const path = (...ids: number[]) => ({ items: ids.map((id) => ({ id, name: `i${id}`, count: 1 })), games: 20, wins: 10 });
+
+  it("topComponents: epic components when there are any, else the basic ones, never consumables", () => {
+    expect(topComponents(201, m)).toEqual([11]);        // the epic one only: Basic B is left out
+    expect(topComponents(202, m)).toEqual([10, 12]);    // no epic component among its direct ones: both basic parts stay
+    expect(topComponents(203, m)).toEqual([11]);        // the potion is no component
+    expect(topComponents(999, m)).toEqual([]);
+  });
+  it("estimated order: each completed item behind its highest components, a shared one only once", () => {
+    expect(ids(recipeOrder(path(201, 202, 203), m)?.items)).toEqual([11, 201, 10, 12, 202, 203]);
+  });
+  it("measured order: the same steps, placed where the games buy them", () => {
+    const buys = [10, 11, 201, 12, 202, 11, 203];   // 11 twice: a repeated purchase counts once
+    const rows = many(30, () => game([201, 202, 203], buys));
+    expect(ids(purchaseOrder(rows, m, path(201, 202, 203))?.items)).toEqual([10, 11, 12, 201, 202, 203]);   // 12 is shown for Y, and X is built from it too, so it moves before X (a part never comes after what it builds into)
   });
 });

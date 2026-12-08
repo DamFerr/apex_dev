@@ -331,10 +331,19 @@ export function fullCore(rows: BuildRow[], items: Map<number, ItemMeta>, anchor:
   return [...anchor, ...pick];
 }
 
+/**
+ * The components of a completed item that the build order shows: its HIGHEST direct components (Data Dragon `from`, one level, no consumables).
+ * An item with epic components (components that are themselves built from others: Sheen, Phage, Lost Chapter ...) shows only those; the basic parts
+ * (Long Sword, Amplifying Tome ...) are inside them and left out. Only an item with no epic component among its direct ones keeps its basic components.
+ */
+export function topComponents(id: number, items: Map<number, ItemMeta>): number[] {
+  const direct = (items.get(id)?.from ?? []).filter((c) => { const m = items.get(c); return !!m && m.total > 0 && !m.tags?.includes("Consumable"); });
+  const epic = direct.filter((c) => (items.get(c)!.from?.length ?? 0) > 0);
+  return [...new Set(epic.length ? epic : direct)];
+}
+
 /** Most steps the purchase order shows (components and finished items, in the order they are bought): enough for a full build, every completed item with its components. */
 export const MAX_ORDER_STEPS = 20;
-/** A component is a step of the purchase order when at least this share of the sample bought it. The items of the build order itself are always steps. */
-export const MIN_STEP_SHARE = 0.15;
 
 /** Everything an item is built from, transitively (Data Dragon `from`). Unknown ids and cycles are ignored. */
 export function ingredients(id: number, items: Map<number, ItemMeta>, seen: Set<number> = new Set()): Set<number> {
@@ -348,7 +357,7 @@ export function ingredients(id: number, items: Map<number, ItemMeta>, seen: Set<
  *  - sample: games with a timeline that kept the first three core items of `order` (the same games as `buildOrder`); under `minGames` it is null (callers fall back to `order`);
  *  - a purchase counts only when the player KEPT what it leads to (the item itself, or one of its ingredients, transitively): sold items, wards, potions and
  *    misclicks are left out, and a purchase undone or repeated counts once (first purchase);
- *  - a step needs `MIN_STEP_SHARE` of the sample, except the items of `order`, which are always steps (so it always contains every item of `order`, once);
+ *  - the steps are the items of `order` (always, once each) and their highest components (`topComponents`: epic components, or the basic ones when an item has no epic component), never the basic parts inside an epic component;
  *  - order of the steps: the average place among the steps of the games that bought them; the core items keep the order `order` gives them (one order everywhere),
  *    and a component never comes after something it is built into;
  *  - at most `MAX_ORDER_STEPS`: the least bought component goes first. The boots / support slot of `order` decides whether boots / the support item appear at all.
@@ -378,9 +387,10 @@ export function purchaseOrder(rows: BuildRow[], items: Map<number, ItemMeta>, or
   const n = seqs.length; if (n < Math.max(1, minGames)) return null;
   const share = new Map<number, number>(); for (const s of seqs) for (const t of s.seq) share.set(t, (share.get(t) ?? 0) + 1);
   const forced = new Set<number>([...core, ...(bootsId !== undefined ? [BOOTS] : []), ...(supportId !== undefined ? [SUPPORT] : [])]);
-  let steps = [...new Set([...forced, ...[...share].filter(([, c]) => c / n >= MIN_STEP_SHARE).map(([t]) => t)])];   // forced steps even when no timeline shows them bought
+  const parts = new Set<number>(); for (const id of skel) for (const c of topComponents(id, items)) if (!skel.includes(c)) parts.add(c);
+  let steps = [...new Set([...forced, ...parts])];   // every step is wanted by the recipe, so it is a step even when no timeline shows it bought (it is then placed just before the item it goes into)
   while (steps.length > MAX_ORDER_STEPS) {   // the least bought component goes first (ties: the higher id)
-    const drop = steps.filter((t) => !forced.has(t)).sort((a, b) => share.get(a)! - share.get(b)! || b - a)[0]; if (drop === undefined) break;
+    const drop = steps.filter((t) => !forced.has(t)).sort((a, b) => (share.get(a) ?? 0) - (share.get(b) ?? 0) || b - a)[0]; if (drop === undefined) break;
     steps = steps.filter((t) => t !== drop);
   }
   const sum = new Map<number, number>(), cnt = new Map<number, number>();
@@ -449,14 +459,14 @@ export function repairBoots(row: BuildRow, items: Map<number, ItemMeta>): BuildR
 
 /**
  * An ESTIMATED purchase order for builds without enough timeline games for a measured one: every completed item of `order`, each preceded by the components of its recipe
- * (Data Dragon `from`, one level), in the order of the completed items. A guess from the recipes, never from games, so callers must label it (`purchaseEstimated`).
+ * (its highest ones, see `topComponents`), in the order of the completed items. A guess from the recipes, never from games, so callers must label it (`purchaseEstimated`).
  * Over `MAX_ORDER_STEPS` the components of the last items go first. Null without items.
  */
 export function recipeOrder(order: ItemPathStat | null, items: Map<number, ItemMeta>): ItemPathStat | null {
   if (!order?.items.length) return null;
   const done = new Set(order.items.map((i) => i.id)), out: number[] = [];
   for (const { id } of order.items) {
-    for (const c of items.get(id)?.from ?? []) { const m = items.get(c); if (m && m.total > 0 && !m.tags?.includes("Consumable") && !done.has(c) && !out.includes(c)) out.push(c); }
+    for (const c of topComponents(id, items)) if (!done.has(c) && !out.includes(c)) out.push(c);
     if (!out.includes(id)) out.push(id);
   }
   while (out.length > MAX_ORDER_STEPS) { const i = out.map((id, k) => (done.has(id) ? -1 : k)).filter((k) => k >= 0).pop(); if (i === undefined) break; out.splice(i, 1); }

@@ -32,10 +32,11 @@ describe("purchaseOrder", () => {
     const sold = Array.from({ length: 20 }, () => game([3999, 1052, 3100, 1001, 3020, 3157, 3089], [3100, 3157, 3089, 3020]));
     expect(ids(purchaseOrder(sold, items, order))).not.toContain(3999);
   });
-  it("drops a component bought by fewer than MIN_STEP_SHARE of the games", () => {
-    const rows = [...typical(20), ...[]].map((r, i) => (i < 2 ? game([1052, 3057, 3100, 1001, 3020, 1036, 3157, 3089], [3100, 3157, 3089, 3020]) : game([3100, 1001, 3020, 3157, 3089], [3100, 3157, 3089, 3020])));
-    const p = ids(purchaseOrder(rows, items, order))!;
-    expect(p).toEqual([3100, 1001, 3020, 3157, 3089]);   // 1052, 3057 and 1036 are bought in 2 of 20 games only (10%, under MIN_STEP_SHARE)
+  it("shows only the highest components of each item: the epic ones, the basic ones only when an item has no epic component", () => {
+    // Lich Bane = Sheen (epic, built from the Amplifying Tome) + Amplifying Tome: only Sheen. Zhonya's = Long Sword only: no epic component, so the Long Sword stays.
+    expect(ids(purchaseOrder(typical(), items, path(3100, 3157)))).toEqual([3057, 3100, 1036, 3157]);
+    // Rabadon's = Amplifying Tome only: nothing epic to show instead, so the Amplifying Tome is its component (and Sheen is still Lich Bane's).
+    expect(ids(purchaseOrder(typical(), items, path(3100, 3089)))).toEqual([1052, 3057, 3100, 3089]);
   });
   it("is null under the minimum number of games, without a build order, and without timelines", () => {
     expect(purchaseOrder(typical(5), items, order)).toBeNull();
@@ -54,7 +55,7 @@ describe("purchaseOrder", () => {
   });
   it("puts the support quest item where it is bought, first when no timeline shows it", () => {
     const sup = Array.from({ length: 20 }, () => game([1052, 3871, 3100, 3157, 3089], [3871, 3100, 3157, 3089]));
-    expect(ids(purchaseOrder(sup, items, path(3871, 3100, 3157, 3089)))).toEqual([1052, 3871, 3100, 3157, 3089]);
+    expect(ids(purchaseOrder(sup, items, path(3871, 3100, 3157, 3089)))).toEqual([1052, 3871, 3057, 3100, 1036, 3157, 3089]);   // Sheen and the Long Sword are the highest components of Lich Bane and Zhonya's, bought or not
     const none = Array.from({ length: 20 }, () => game([3100, 3157, 3089], [3871, 3100, 3157, 3089]));
     expect(ids(purchaseOrder(none, items, path(3100, 3157, 3089, 3871)))![0]).toBe(3871);   // final inventory has it, timeline never recorded it
   });
