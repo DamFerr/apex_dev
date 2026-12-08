@@ -332,14 +332,13 @@ export function fullCore(rows: BuildRow[], items: Map<number, ItemMeta>, anchor:
 }
 
 /**
- * The components of a completed item that the build order shows: its HIGHEST direct components (Data Dragon `from`, one level, no consumables).
- * An item with epic components (components that are themselves built from others: Sheen, Phage, Lost Chapter ...) shows only those; the basic parts
- * (Long Sword, Amplifying Tome ...) are inside them and left out. Only an item with no epic component among its direct ones keeps its basic components.
+ * The components of a completed item that the build order shows: ALL its direct components (Data Dragon `from`, one level, no consumables),
+ * epic ones (Sheen, Phage, Lost Chapter ...) and basic ones (Long Sword, Dagger ...) alike. The parts inside an epic component (the Long Sword in a
+ * Sheen) are one level deeper and never shown: they belong to that component, not to the item.
  */
 export function topComponents(id: number, items: Map<number, ItemMeta>): number[] {
   const direct = (items.get(id)?.from ?? []).filter((c) => { const m = items.get(c); return !!m && m.total > 0 && !m.tags?.includes("Consumable"); });
-  const epic = direct.filter((c) => (items.get(c)!.from?.length ?? 0) > 0);
-  return [...new Set(epic.length ? epic : direct)];
+  return [...new Set(direct)];
 }
 
 /** Most steps the purchase order shows (components and finished items, in the order they are bought): enough for a full build, every completed item with its components. */
@@ -357,7 +356,7 @@ export function ingredients(id: number, items: Map<number, ItemMeta>, seen: Set<
  *  - sample: games with a timeline that kept the first three core items of `order` (the same games as `buildOrder`); under `minGames` it is null (callers fall back to `order`);
  *  - a purchase counts only when the player KEPT what it leads to (the item itself, or one of its ingredients, transitively): sold items, wards, potions and
  *    misclicks are left out, and a purchase undone or repeated counts once (first purchase);
- *  - the steps are the items of `order` (always, once each) and their highest components (`topComponents`: epic components, or the basic ones when an item has no epic component), never the basic parts inside an epic component;
+ *  - the steps are the items of `order` (always, once each) and their direct components (`topComponents`), never the basic parts inside an epic component;
  *  - order of the steps: the average place among the steps of the games that bought them; the core items keep the order `order` gives them (one order everywhere),
  *    and a component never comes after something it is built into;
  *  - at most `MAX_ORDER_STEPS`: the least bought component goes first. The boots / support slot of `order` decides whether boots / the support item appear at all.
@@ -459,7 +458,7 @@ export function repairBoots(row: BuildRow, items: Map<number, ItemMeta>): BuildR
 
 /**
  * An ESTIMATED purchase order for builds without enough timeline games for a measured one: every completed item of `order`, each preceded by the components of its recipe
- * (its highest ones, see `topComponents`), in the order of the completed items. A guess from the recipes, never from games, so callers must label it (`purchaseEstimated`).
+ * (its direct ones, see `topComponents`), in the order of the completed items. A guess from the recipes, never from games, so callers must label it (`purchaseEstimated`).
  * Over `MAX_ORDER_STEPS` the components of the last items go first. Null without items.
  */
 export function recipeOrder(order: ItemPathStat | null, items: Map<number, ItemMeta>): ItemPathStat | null {

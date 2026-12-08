@@ -1,6 +1,6 @@
 import { MIXED_ARCHETYPES, PURE_ARCHETYPES } from "@apex/schema";
 import type { BuildArchetype, BuildItem, BuildVariant, ChampionBuild, ItemPathStat, PathItem, Role, SharedPart } from "@apex/schema";
-import { computeBuild, fullCore, isBoots, isFinished, isSupportUpgrade, itemBlocks, itemWpas, LIMITS, purchaseFields, repairBoots, type BuildRow, type ItemMeta } from "./build";
+import { computeBuild, fullCore, isBoots, MIN_PLACE_GAMES, isFinished, isSupportUpgrade, itemBlocks, itemWpas, LIMITS, purchaseFields, repairBoots, type BuildRow, type ItemMeta } from "./build";
 
 /**
  * Build types, rebuilt (owner spec, Nov 2026). Every game becomes a signature [starter, tier 2 boots, core item 1, 2, 3] from its timeline,
@@ -180,6 +180,25 @@ export function extractGame(row: BuildRow, items: Map<number, ItemMeta>): GameBu
   return { starter, startFull, boots, core, late, win: r.win, row: r, bootsAt, timeline };
 }
 
+/**
+ * Games without a timeline only know the final inventory in SLOT order, which is not the order the items were bought in (an item built from an early Tear keeps
+ * slot 1). Left as they are, those games (most of them) split one real build into several labels (Manamune first, Endless Hunger first ...) and vote the wrong order.
+ * So their finished items are put in the order the champion's TIMELINE games usually buy them (average place, `MIN_PLACE_GAMES` timeline games or more; items no timeline
+ * shows keep their slot order after those), and the first three become the core. Games with a timeline are untouched.
+ */
+export function settleOrder(games: GameBuild[]): GameBuild[] {
+  const seen = new Map<number, number[]>();
+  for (const g of games) if (g.timeline) [...g.core, ...g.late].forEach((id, i) => { const a = seen.get(id); if (a) a.push(i); else seen.set(id, [i]); });
+  const place = (id: number): number | null => { const a = seen.get(id); return a && a.length >= MIN_PLACE_GAMES ? a.reduce((t, x) => t + x, 0) / a.length : null; };
+  return games.map((g) => {
+    if (g.timeline) return g;
+    const all = [...g.core, ...g.late].map((id, slot) => ({ id, slot, at: place(id) }));
+    all.sort((a, b) => (a.at != null && b.at != null ? a.at - b.at || a.slot - b.slot : a.at != null ? -1 : b.at != null ? 1 : a.slot - b.slot));
+    const ordered = all.map((x) => x.id);
+    return { ...g, core: ordered.slice(0, 3), late: ordered.slice(3) };
+  });
+}
+
 // ---------------------------------------------------------------- roll-up (spec sections 2 and 5)
 /** Games from which the 1% noise rule for signatures applies; below it every signature is kept (new patches, rare champions). */
 export const ABUNDANT_GAMES = 200, NOISE_SHARE = 0.01, MAX_VARIANTS = 4, SITUATIONAL_OFF_ARCHETYPE_SHARE = 0.05;
@@ -292,7 +311,7 @@ export function withShared(build: Omit<ChampionBuild, "variants">, overall: Omit
  * - A build needs MIN_BUILD_GAMES games and MIN_BUILD_SHARE of the games (low-data mode: MIN_LOW_DATA_GAMES and MIN_LOW_DATA_SHARE); the most played build always stays. At most MAX_VARIANTS.
  */
 export function buildVariants(champion: string, role: Role | null, rows: BuildRow[], items: Map<number, ItemMeta>): BuildVariant[] {
-  const extracted = rows.map((r) => extractGame(r, items)).filter((g): g is GameBuild => !!g);
+  const extracted = settleOrder(rows.map((r) => extractGame(r, items)).filter((g): g is GameBuild => !!g));
   if (!extracted.length) return [];
   const full = extracted.filter((g) => g.core.length >= 3), fullMode = full.length >= MIN_COMPLETE_GAMES, all = fullMode ? full : extracted;
   const counts = new Map<string, number>(); for (const g of all) counts.set(sigKey(g), (counts.get(sigKey(g)) ?? 0) + 1);

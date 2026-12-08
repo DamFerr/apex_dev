@@ -32,9 +32,9 @@ describe("purchaseOrder", () => {
     const sold = Array.from({ length: 20 }, () => game([3999, 1052, 3100, 1001, 3020, 3157, 3089], [3100, 3157, 3089, 3020]));
     expect(ids(purchaseOrder(sold, items, order))).not.toContain(3999);
   });
-  it("shows only the highest components of each item: the epic ones, the basic ones only when an item has no epic component", () => {
-    // Lich Bane = Sheen (epic, built from the Amplifying Tome) + Amplifying Tome: only Sheen. Zhonya's = Long Sword only: no epic component, so the Long Sword stays.
-    expect(ids(purchaseOrder(typical(), items, path(3100, 3157)))).toEqual([3057, 3100, 1036, 3157]);
+  it("shows the direct components of each item: epic and basic ones, never the parts inside an epic component", () => {
+    // Lich Bane = Sheen (epic) + Amplifying Tome (basic): both are direct components and both show. Zhonya's = Long Sword.
+    expect(ids(purchaseOrder(typical(), items, path(3100, 3157)))).toEqual([1052, 3057, 3100, 1036, 3157]);
     // Rabadon's = Amplifying Tome only: nothing epic to show instead, so the Amplifying Tome is its component (and Sheen is still Lich Bane's).
     expect(ids(purchaseOrder(typical(), items, path(3100, 3089)))).toEqual([1052, 3057, 3100, 3089]);
   });
