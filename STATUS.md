@@ -16,7 +16,7 @@
 - Backlog: queue-agnostic filter (needs a design call), game-end popup switch, store `visionScore`, per-role pool, comfort picks, longer-window pool endpoint.
 
 ## Next Step
-Owner: deploy (`docker compose up -d --build`), then `node scripts/check-builds.mjs Ezreal` (also Kai'Sa, Karthus, Ryze, Lucian). If it prints RESULT: OK and the app still looks wrong, paste the script output plus a screenshot: the cause is then in the data (stored `buys`), and the next lever is `scripts/check-timeline.mjs` on one game. Then pick from the backlog or the open verification items; re-run `backtest-draft.mjs` when the database has 2-3x the games.
+Owner ran `node scripts/check-builds.mjs Ezreal` after the deploy (Dec 8 2026): RESULT: OK. The server returns base forms only and one order (Bruiser: Trinity > Ionian > Manamune > Shojin). The screenshots in the bug report predate that. Owner: fully close and reopen the app (the response cache is in memory only), open Ezreal, and check all builds. Also run the script for Kai'Sa, Karthus, Ryze, Lucian. If the app STILL shows Muramana or a different order than the script, send a NEW screenshot plus the Settings > Data backend address (a local `pnpm api` or an old build would explain it), then use `scripts/check-timeline.mjs` on one game. Otherwise pick from the backlog or the open verification items.
 
 ## Files to Read Next
 1. Builds: `services/api/src/build.ts` (`TRANSFORMS`, `canonMap`, `canonRow`, `corePath`, `buildOrder`), `ddragon.ts` (`transformPairs`), `buildKinds.ts` (`extractGame`), `app.ts` (`/v1/champions/:id`, line ~285). 2. Item-set import: `packages/lcu-core/src/items.ts`. 3. Draft model: `packages/draft-engine/src/{model,engine,backtest}.ts`. 4. Backup / open mode: `scripts/backup-db.sh`, `docs/DEPLOY.md`.
