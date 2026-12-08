@@ -447,12 +447,40 @@ export function repairBoots(row: BuildRow, items: Map<number, ItemMeta>): BuildR
   return last ? { ...r, items: JSON.stringify([...final, last]) } : r;
 }
 
+/**
+ * An ESTIMATED purchase order for builds without enough timeline games for a measured one: every completed item of `order`, each preceded by the components of its recipe
+ * (Data Dragon `from`, one level), in the order of the completed items. A guess from the recipes, never from games, so callers must label it (`purchaseEstimated`).
+ * Over `MAX_ORDER_STEPS` the components of the last items go first. Null without items.
+ */
+export function recipeOrder(order: ItemPathStat | null, items: Map<number, ItemMeta>): ItemPathStat | null {
+  if (!order?.items.length) return null;
+  const done = new Set(order.items.map((i) => i.id)), out: number[] = [];
+  for (const { id } of order.items) {
+    for (const c of items.get(id)?.from ?? []) { const m = items.get(c); if (m && m.total > 0 && !m.tags?.includes("Consumable") && !done.has(c) && !out.includes(c)) out.push(c); }
+    if (!out.includes(id)) out.push(id);
+  }
+  while (out.length > MAX_ORDER_STEPS) { const i = out.map((id, k) => (done.has(id) ? -1 : k)).filter((k) => k >= 0).pop(); if (i === undefined) break; out.splice(i, 1); }
+  return { items: out.map((id) => ({ id, name: items.get(id)?.name ?? String(id), count: 1 })), games: order.games, wins: order.wins };
+}
+
+/** The measured purchase order, or (under the minimum timeline games) the recipe estimate with `estimated` set: every build with a build order has a purchase order. */
+export function purchaseOrderOrRecipe(rows: BuildRow[], items: Map<number, ItemMeta>, order: ItemPathStat | null, minGames: number = MIN_PATH_GAMES): { path: ItemPathStat | null; estimated: boolean } {
+  const real = purchaseOrder(rows, items, order, minGames); if (real) return { path: real, estimated: false };
+  const path = recipeOrder(order, items); return { path, estimated: !!path };
+}
+
+/** The `purchaseOrder` (and `purchaseEstimated`) fields of a build. */
+export function purchaseFields(rows: BuildRow[], items: Map<number, ItemMeta>, order: ItemPathStat | null): Pick<ChampionBuild, "purchaseOrder" | "purchaseEstimated"> {
+  const { path, estimated } = purchaseOrderOrRecipe(rows, items, order);
+  return { purchaseOrder: path, ...(estimated ? { purchaseEstimated: true } : {}) };
+}
+
 export function computeBuild(champion: string, role: Role | null, allRows: BuildRow[], items: Map<number, ItemMeta>, withVariants = true): ChampionBuild {
   const rows = allRows.map((r) => repairBoots(r, items));
   const path = corePath(rows, items), order = buildOrder(rows, items);
   const variants = withVariants ? buildVariants(champion, role, rows, items) : [];
   return { champion, role, games: rows.length, wins: rows.reduce((t, r) => t + r.win, 0), runePages: runePages(rows), keystones: keystoneStats(rows), spells: spellPair(rows), spellPairs: spellPairs(rows),
     itemBlocks: itemBlocks(rows, items, itemWpas(rows, items), path?.items.map((i) => i.id) ?? []),
-    timelineGames: rows.filter((r) => r.skills || r.buys).length, skillOrder: skillOrder(rows), startItems: startItems(rows, items), corePath: path, buildOrder: order, purchaseOrder: purchaseOrder(rows, items, order), minPathGames: MIN_PATH_GAMES,
+    timelineGames: rows.filter((r) => r.skills || r.buys).length, skillOrder: skillOrder(rows), startItems: startItems(rows, items), corePath: path, buildOrder: order, ...purchaseFields(rows, items, order), minPathGames: MIN_PATH_GAMES,
     ...(variants.length ? { variants } : {}) };
 }

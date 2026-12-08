@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FULL_BUILD_SIZE, fullCore, MAX_ORDER_STEPS, purchaseOrder, type BuildRow, type ItemMeta } from "./build";
+import { FULL_BUILD_SIZE, fullCore, MAX_ORDER_STEPS, purchaseOrder, recipeOrder, type BuildRow, type ItemMeta } from "./build";
 import { buildVariants, withShared } from "./buildKinds";
 
 /** The blitz-style full build: five completed items + boots in the order they are bought, situational items under it, an order for every build. */
@@ -118,5 +118,34 @@ describe("purchaseOrder shows every completed item with its components", () => {
     const p = ids(purchaseOrder(rows, withParts, order)?.items)!;
     expect(p).toHaveLength(15); expect(p).toEqual(buys);
     expect(MAX_ORDER_STEPS).toBeGreaterThanOrEqual(15);
+  });
+});
+
+describe("every build has a build order: measured, or estimated from recipes", () => {
+  const done = [2, 3, 21, 60, 62], comps = (i: number) => [100 + i * 2, 101 + i * 2];
+  const withParts = new Map(items);
+  done.forEach((id, i) => { withParts.set(id, { ...items.get(id)!, from: comps(i) }); for (const c of comps(i)) withParts.set(c, { name: `Part ${c}`, total: 500, hasUpgrade: true }); });
+  const order = { items: done.map((id) => ({ id, name: `x${id}`, count: 1 })), games: 30, wins: 15 };
+
+  it("recipeOrder puts each item's components before it, in the order of the completed items", () => {
+    expect(ids(recipeOrder(order, withParts)?.items)).toEqual(done.flatMap((id, i) => [...comps(i), id]));
+  });
+  it("shares a component only once, and never lists a completed item as a component", () => {
+    const shared = new Map(withParts); shared.set(3, { ...items.get(3)!, from: [100, 2] });   // 3 is built from Part 100 (also in 2's recipe) and from completed item 2
+    const p = ids(recipeOrder({ ...order, items: order.items.slice(0, 2) }, shared)?.items)!;
+    expect(p).toEqual([100, 101, 2, 3]);
+  });
+  it("keeps every completed item when over the step cap: the last items lose their components first", () => {
+    const six = [2, 3, 21, 60, 62, 63]; const m = new Map(withParts);
+    six.forEach((id, i) => { m.set(id, { ...items.get(id)!, from: [200 + i * 3, 201 + i * 3, 202 + i * 3] }); for (const c of [200 + i * 3, 201 + i * 3, 202 + i * 3]) m.set(c, { name: `P${c}`, total: 400, hasUpgrade: true }); });
+    const p = ids(recipeOrder({ items: six.map((id) => ({ id, name: "x", count: 1 })), games: 1, wins: 0 }, m)?.items)!;
+    expect(p.length).toBe(MAX_ORDER_STEPS); expect(six.every((id) => p.includes(id))).toBe(true); expect(p.slice(0, 4)).toEqual([200, 201, 202, 2]);
+  });
+  it("a build with no timeline gets an estimated purchase order, a build with timelines a measured one", () => {
+    const noTl = buildVariants("Ahri", "MID", many(60, () => game([2, 3, 21, 60, 62, 30])), withParts)[0]!.build;
+    expect(noTl.purchaseEstimated).toBe(true); expect(ids(noTl.purchaseOrder?.items)).toContain(100);
+    const buys = [2, 30, 3, 21, 60, 62].flatMap((id) => (id === 30 ? [30] : [100 + 2 * done.indexOf(id), 101 + 2 * done.indexOf(id), id]));
+    const tl = buildVariants("Ahri", "MID", many(60, () => game([2, 3, 21, 60, 62, 30], buys)), withParts)[0]!.build;
+    expect(tl.purchaseEstimated).toBeUndefined(); expect(tl.purchaseOrder).not.toBeNull();
   });
 });

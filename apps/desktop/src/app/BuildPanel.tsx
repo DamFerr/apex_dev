@@ -149,7 +149,8 @@ function ItemsColumn({ b }: { b: Core }) {
     {b.startItems && <Starting p={b.startItems} note={<Shared b={b} part="startItems" />} />}
     {missing && b.timelineGames > 0 && <div className="text-xs text-muted" title={`Needs ${b.minPathGames}+ timeline games with the same ${!b.skillOrder && !b.startItems ? "choices" : !b.skillOrder ? "max order" : "starting set"}.`}>{missing}: need {b.minPathGames}+ timeline games ({b.timelineGames.toLocaleString()} so far)</div>}
     {seq && <div className="space-y-2">
-      <div className="text-sm text-muted" title="Everything the players of this build buy, in the order they buy it: components, completed items (ringed) and the boots.">Build order</div>
+      <div className="flex items-baseline gap-2"><span className="text-sm text-muted" title="Everything the players of this build buy, in the order they buy it: components, completed items (ringed) and the boots.">Build order</span>
+        {b.purchaseEstimated && <span className="text-[11px] text-muted rounded border border-line/10 px-1.5 py-px" title="Too few games of this build have a match timeline for a measured buy order. The components come from each item's recipe, in the order of the completed items.">estimated</span>}</div>
       <BuyOrder seq={seq} done={doneIds} /></div>}
     {done && <div>
       <div className="mb-2"><Stat label="Completed items" wins={done.wins} games={done.games} hint={`${done.games.toLocaleString()} games with the first three items of this build. The full build: five completed items and the usual boots, in the order they are bought.`} /></div>
@@ -249,16 +250,16 @@ export function BuildPanel({ id, roles, role: roleProp, pick }: { id: string; ro
     {isError && <div className="text-sm text-muted">The build could not be loaded from the local backend.</div>}
     {b && !has && <div className="text-sm text-muted" title="Rune pages are stored for newly collected games only; games collected by older versions of Apex do not have them.">No build data for these filters yet.</div>}
     {b && cur && has && <div className="grid gap-x-10 gap-y-8 items-start grid-cols-[230px_minmax(0,1fr)] min-[1400px]:grid-cols-[230px_minmax(0,1fr)_minmax(0,1fr)]">
-      {/* Wide window (1400px+), three columns: build variants | runes, then summoner spells and skill order under them | items (as tall as the middle column).
+      {/* Wide window (1400px+), three columns: build variants | runes, with summoner spells beside the skill order under both of them | items (full height).
           Narrower: variants on the left, everything else stacked in the right column (spells beside the skill order when they fit). */}
       <div className="min-w-0 min-[1400px]:col-start-1 min-[1400px]:row-start-1">
         {variants.length > 0 ? <VariantList b={b} sort={sort} setSort={setSort} selected={active?.id ?? ""} setSelected={pick ? (v) => pick.onChange({ variantId: v }) : setVid} /> : <SingleBuild b={b} />}
       </div>
       <div key={`r-${active?.id ?? "all"}`} className="min-w-0 col-start-2 min-[1400px]:row-start-1"><RunesColumn b={cur} choose={pick && { index: pick.runeIndex, onPick: (i) => pick.onChange({ ...pick.sel, runePage: i }) }} /></div>
-      {/* Under the runes: spells, then the skill order (wide window); side by side when they fit (narrower window). */}
-      <div className="col-start-2 flex flex-wrap items-start gap-x-10 gap-y-8 min-[1400px]:col-start-2 min-[1400px]:row-start-2 min-[1400px]:flex-col min-[1400px]:flex-nowrap min-[1400px]:items-stretch">
+      {/* Spells and skill order side by side (the skill order drops under the spells when the row is too narrow for both), under the variants and runes so the items column keeps its full height. */}
+      <div className="col-start-2 flex flex-wrap items-start gap-x-10 gap-y-8 min-[1400px]:col-start-1 min-[1400px]:col-span-2 min-[1400px]:row-start-2">
         <SpellsBlock b={cur} choose={pick && { index: pick.spellIndex, onPick: (i) => pick.onChange({ ...pick.sel, spellPair: i }) }} />
-        {cur.skillOrder && <div className="flex-1 min-w-[420px] min-[1400px]:flex-none min-[1400px]:min-w-0"><SkillBlock id={id} b={cur} /></div>}
+        {cur.skillOrder && <div className="flex-1 min-w-[420px] "><SkillBlock id={id} b={cur} /></div>}
       </div>
       <div className="min-w-0 col-start-2 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:row-span-2"><ItemsColumn b={cur} /></div>
     </div>}

@@ -110,6 +110,8 @@ export interface ChampionBuild {
   buildOrder?: ItemPathStat | null;
   /** `buildOrder` extended with the components and the first boots, in the order they are bought (always contains every item of `buildOrder`). Null/absent: use `buildOrder`. Absent on old backends. */
   purchaseOrder?: ItemPathStat | null;
+  /** True when `purchaseOrder` is a recipe-based estimate (too few timeline games for a measured buy order): components come from item recipes, not from games. */
+  purchaseEstimated?: boolean;
   /** The two most played summoner spell pairs (`spells` is the first). Absent on old backends. */
   spellPairs?: SpellPairStat[];
   /** Parts this build has too few games of its own for and shows from ALL games of the champion in this role instead (so every build is complete). Absent: everything is its own. */

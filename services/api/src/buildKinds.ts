@@ -1,6 +1,6 @@
 import { MIXED_ARCHETYPES, PURE_ARCHETYPES } from "@apex/schema";
 import type { BuildArchetype, BuildItem, BuildVariant, ChampionBuild, ItemPathStat, PathItem, Role, SharedPart } from "@apex/schema";
-import { computeBuild, fullCore, isBoots, isFinished, isSupportUpgrade, itemBlocks, itemWpas, LIMITS, purchaseOrder, repairBoots, type BuildRow, type ItemMeta } from "./build";
+import { computeBuild, fullCore, isBoots, isFinished, isSupportUpgrade, itemBlocks, itemWpas, LIMITS, purchaseFields, repairBoots, type BuildRow, type ItemMeta } from "./build";
 
 /**
  * Build types, rebuilt (owner spec, Nov 2026). Every game becomes a signature [starter, tier 2 boots, core item 1, 2, 3] from its timeline,
@@ -267,7 +267,8 @@ function variantBuild(champion: string, role: Role | null, g: Group, items: Map<
   const rank = (n: string) => ["Support item", "Boots", "Core items", "Situational"].indexOf(n);
   const itemBlocksOut = [...blocks.filter((b) => b.name !== "Situational"), ...(situational.length ? [{ name: "Situational", items: situational }] : [])].sort((a, b) => rank(a.name) - rank(b.name));
   // The purchase order is recomputed for THIS build's own order and games (base.purchaseOrder was made for the group's own most common core, which can differ).
-  return { ...base, itemBlocks: itemBlocksOut, startItems, corePath, buildOrder, purchaseOrder: purchaseOrder(rows, items, buildOrder) };
+  const { purchaseEstimated: _drop, ...baseRest } = base; void _drop;   // the flag belongs to the purchase order computed below, not the group's own
+  return { ...baseRest, itemBlocks: itemBlocksOut, startItems, corePath, buildOrder, ...purchaseFields(rows, items, buildOrder) };
 }
 
 /**
