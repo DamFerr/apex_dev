@@ -19,7 +19,39 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 export const SUPPORT_UPGRADES = new Set(["Zaz'Zak's Realmspike", "Celestial Opposition", "Dream Maker", "Solstice Sleigh", "Bloodsong"].map(norm));
 export const isSupportUpgrade = (it: ItemMeta | undefined): boolean => !!it && SUPPORT_UPGRADES.has(norm(it.name));
 /** The one rule for a "finished" item (no boots, nothing it upgrades into, costs 2000+, or one of the five support upgrades). Core items, situational items, the champion Items table and the core path all use it, so they always agree. */
-export const isFinished = (it: ItemMeta | undefined): it is ItemMeta => !!it && !it.boots && !it.hasUpgrade && (it.total >= 2000 || isSupportUpgrade(it));
+export const isFinished = (it: ItemMeta | undefined): it is ItemMeta => !!it && !it.boots && (!it.hasUpgrade || isTransformBase(it)) && (it.total >= 2000 || isSupportUpgrade(it));
+
+/**
+ * Items that TRANSFORM into another item without a purchase (Manamune -> Muramana at max stacks, Archangel's Staff -> Seraph's Embrace,
+ * Winter's Approach -> Fimbulwinter). Data Dragon lists the base as "has an upgrade" and the timeline / final inventory can hold either form, so the same
+ * item used to show up twice (and in the wrong place: the transform shows up late in the timeline, the purchase early). Rule of the whole app: the item is
+ * ALWAYS its BASE form (the one you buy, the one an item set can hold). `TRANSFORMS` = [transformed name, base name], matched by normalised name.
+ */
+export const TRANSFORMS: ReadonlyArray<readonly [string, string]> = [["Muramana", "Manamune"], ["Seraph's Embrace", "Archangel's Staff"], ["Fimbulwinter", "Winter's Approach"]];
+const TRANSFORM_BASES = new Set(TRANSFORMS.map(([, base]) => norm(base)));
+/** A base form that is a finished item even though Data Dragon says it builds into something (see `TRANSFORMS`). */
+export const isTransformBase = (it: ItemMeta | undefined): boolean => !!it && TRANSFORM_BASES.has(norm(it.name));
+const canonCache = new WeakMap<Map<number, ItemMeta>, Map<number, number>>();
+/** transformed item id -> base item id (only the pairs present in this item table). Cached per item table. */
+export function canonMap(items: Map<number, ItemMeta>): Map<number, number> {
+  const hit = canonCache.get(items); if (hit) return hit;
+  const byName = new Map<string, number>(); for (const [id, it] of items) byName.set(norm(it.name), id);
+  const m = new Map<number, number>();
+  for (const [from, to] of TRANSFORMS) { const a = byName.get(norm(from)), b = byName.get(norm(to)); if (a !== undefined && b !== undefined) m.set(a, b); }
+  canonCache.set(items, m); return m;
+}
+/** The base id of an item (itself when it is not a transformed item). */
+export const canonId = (id: number, items: Map<number, ItemMeta>): number => canonMap(items).get(id) ?? id;
+/** A game with every transformed item replaced by its base form, in the final inventory and in the purchases (order kept, so the base keeps its EARLY purchase place). Idempotent. */
+export function canonRow(r: BuildRow, items: Map<number, ItemMeta>): BuildRow {
+  const m = canonMap(items); if (!m.size) return r;
+  const fix = (s: string | null | undefined): string | null | undefined => {
+    if (!s) return s; let a: number[]; try { a = JSON.parse(s) as number[]; } catch { return s; }
+    return a.some((id) => m.has(id)) ? JSON.stringify(a.map((id) => m.get(id) ?? id)) : s;
+  };
+  const items2 = fix(r.items) as string, buys2 = fix(r.buys);
+  return items2 === r.items && buys2 === r.buys ? r : { ...r, items: items2, ...(r.buys !== undefined ? { buys: buys2 } : {}) };
+}
 /**
  * The one rule for boots. Boots come in three tiers (basic 300g, tier 2 around 900-1200g, tier 3 around 1850g), so a boots item that
  * "builds into" something is NOT unfinished: most players end the game in tier 2, which builds into tier 3. Only the basic tier (and
@@ -92,7 +124,8 @@ export const spellPair = (rows: BuildRow[]): SpellPairStat | null => spellPairs(
  */
 export function itemBlocks(rows: BuildRow[], items: Map<number, ItemMeta>, wpas: Map<number, ItemWpa> = new Map(), order: number[] = []): BuildItemBlock[] {
   const boots = new Map<string, Tally>(), support = new Map<string, Tally>(), done = new Map<string, Tally>();
-  for (const r of rows) {
+  for (const raw of rows) {
+    const r = canonRow(raw, items);
     let ids: number[]; try { ids = JSON.parse(r.items) as number[]; } catch { continue; }
     for (const id of new Set(ids)) { // a duplicate (two copies) counts once per game
       const it = items.get(id);
@@ -196,7 +229,8 @@ export function corePath(rows: BuildRow[], items: Map<number, ItemMeta>, minGame
   if (core.length < 3) return null;
   const sample = seqs.filter((s) => core.every((id) => s.seq.includes(id)));
   if (sample.length < Math.max(1, minGames)) return null;
-  const avg = (id: number) => sample.reduce((t, s) => t + s.seq.indexOf(id), 0) / sample.length;
+  // Place among the three core items only: a non-core item bought in between (a 4th item, a one-off) must not move a core item.
+  const avg = (id: number) => sample.reduce((t, s) => t + s.seq.filter((x) => core.includes(x)).indexOf(id), 0) / sample.length;
   const order = [...core].sort((a, b) => avg(a) - avg(b) || a - b);
   return { items: order.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: sample.length, wins: sample.reduce((t, s) => t + s.win, 0) };
 }
@@ -262,7 +296,8 @@ const MAX_FINISHED_BAND = 5;
  */
 export function itemWpas(rows: BuildRow[], items: Map<number, ItemMeta>): Map<number, ItemWpa> {
   const totals = new Map<string, Tally>(), owned = new Map<number, Map<string, Tally>>();
-  for (const r of rows) {
+  for (const raw of rows) {
+    const r = canonRow(raw, items);
     if (!(r.duration && r.duration > 0)) continue;
     const ids = json<number[]>(r.items); if (!ids) continue;
     const set = new Set(ids), finished = [...set].filter((id) => isFinished(items.get(id))).length;
@@ -287,7 +322,8 @@ export function itemWpas(rows: BuildRow[], items: Map<number, ItemMeta>): Map<nu
  * a timeline and no boots in its final inventory, the LAST boots bought count as the final boots. Games without a timeline cannot be repaired.
  * Idempotent, and a game that already has boots is returned as it is.
  */
-export function repairBoots(r: BuildRow, items: Map<number, ItemMeta>): BuildRow {
+export function repairBoots(row: BuildRow, items: Map<number, ItemMeta>): BuildRow {
+  const r = canonRow(row, items);   // also the one place where every game gets its transformed items (Muramana ...) turned into the base form (Manamune ...)
   const final = json<number[]>(r.items), buys = json<number[]>(r.buys);
   if (!final || !buys || final.some((id) => isBoots(items.get(id)))) return r;
   const last = [...buys].reverse().find((id) => isBoots(items.get(id)));
