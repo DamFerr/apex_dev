@@ -201,6 +201,8 @@ export function labelTraits(label: BuildArchetype): Set<Trait> | null {
   return new Set(label.split(" / ").filter((p): p is Trait => (TRAITS as readonly string[]).includes(p)));
 }
 
+/** The three core items as a set (sorted ids): the same items in another order are the same core. */
+const setKey = (core: number[]) => [...core].sort((a, b) => a - b).join(",");
 const sigKey = (g: Signature) => `${g.starter.join(",")}|${g.boots}|${g.core.join(",")}`;
 interface Tally { games: number; wins: number }
 const tally = (m: Map<string, Tally>, key: string, win: number) => { const t = m.get(key) ?? { games: 0, wins: 0 }; t.games++; t.wins += win; m.set(key, t); };
@@ -227,8 +229,12 @@ function variantBuild(champion: string, role: Role | null, g: Group, items: Map<
   const rows = g.games.map((x) => x.row), base = computeBuild(champion, role, rows, items, false);
   const wins = (list: GameBuild[]) => list.reduce((n, x) => n + x.win, 0);
   const star = new Map<string, Tally>(), boot = new Map<string, Tally>(), core = new Map<string, Tally>();
-  for (const x of g.games) { if (x.timeline) tally(star, x.startFull.join(","), x.win); if (x.boots) tally(boot, String(x.boots), x.win); tally(core, x.core.join(","), x.win); }
-  const coreKey = topKey(core)![0], coreIdList = ids(coreKey), sameCore = g.games.filter((x) => x.core.join(",") === coreKey);
+  for (const x of g.games) { if (x.timeline) tally(star, x.startFull.join(","), x.win); if (x.boots) tally(boot, String(x.boots), x.win); tally(core, setKey(x.core), x.win); }
+  // WHICH three items: the most played set, from every game (order does not matter here). IN WHICH ORDER: only games with a timeline know the purchase order;
+  // the others only have the final inventory in slot order (an item built from an early Tear keeps slot 1), which is not the order the items were bought in.
+  const sameCore = g.games.filter((x) => setKey(x.core) === topKey(core)![0]), ordered = sameCore.some((x) => x.timeline);
+  const orderVotes = new Map<string, Tally>(); for (const x of sameCore) if (!ordered || x.timeline) tally(orderVotes, x.core.join(","), x.win);
+  const coreIdList = ids(topKey(orderVotes)![0]);
   const corePath: ItemPathStat = { items: coreIdList.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: sameCore.length, wins: wins(sameCore) };
   // Build order: the core in its usual order with the most played boots where they are usually bought (the support quest item keeps the slot computeBuild gave it).
   const bootsId = Number(topKey(boot)?.[0] ?? 0), withBoots = sameCore.filter((x) => x.boots === bootsId && x.timeline);
