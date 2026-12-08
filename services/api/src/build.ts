@@ -4,7 +4,7 @@ import { buildVariants } from "./buildKinds";
 
 /** One collected game of a champion (see Store.buildRows). */
 export interface BuildRow { /** Keystone rune id: stored for every game, also those collected before full rune pages were. */ keystone?: number | null; perks: string | null; items: string; spell1: number | null; spell2: number | null; win: number; skills?: string | null; start?: string | null; buys?: string | null; /** Game length in seconds (needed for WPA). */ duration?: number }
-export interface ItemMeta { name: string; total: number; hasUpgrade: boolean; boots?: boolean; /** Data Dragon item tags (SpellDamage, Damage, Armor ...), used to tell AP, AD and Tank builds apart. */ tags?: string[]; /** Short stat keys read from the Data Dragon description (see ddragon.ts `itemStats`): ad, ap, armor, mr, hp, as, crit, leth, hsp, onhit, active ... */ stats?: string[] }
+export interface ItemMeta { name: string; total: number; hasUpgrade: boolean; /** Base item this one transforms from without a purchase (Muramana -> Manamune), found by `transformPairs` in ddragon.ts. */ transformOf?: number; boots?: boolean; /** Data Dragon item tags (SpellDamage, Damage, Armor ...), used to tell AP, AD and Tank builds apart. */ tags?: string[]; /** Short stat keys read from the Data Dragon description (see ddragon.ts `itemStats`): ad, ap, armor, mr, hp, as, crit, leth, hsp, onhit, active ... */ stats?: string[] }
 
 const FLASH = 4;
 /** A build-order path needs at least this many games that kept the same core items; below it no path is shown (an arbitrary pick of 1-2 games is worse than nothing). */
@@ -35,9 +35,18 @@ const canonCache = new WeakMap<Map<number, ItemMeta>, Map<number, number>>();
 /** transformed item id -> base item id (only the pairs present in this item table). Cached per item table. */
 export function canonMap(items: Map<number, ItemMeta>): Map<number, number> {
   const hit = canonCache.get(items); if (hit) return hit;
-  const byName = new Map<string, number>(); for (const [id, it] of items) byName.set(norm(it.name), id);
+  const idsByName = new Map<string, number[]>();   // EVERY id of a name: Data Dragon can list one name under several ids (other game modes), and any of them may be in a game
+  for (const [id, it] of items) { const k = norm(it.name), l = idsByName.get(k); if (l) l.push(id); else idsByName.set(k, [id]); }
   const m = new Map<number, number>();
-  for (const [from, to] of TRANSFORMS) { const a = byName.get(norm(from)), b = byName.get(norm(to)); if (a !== undefined && b !== undefined) m.set(a, b); }
+  // 1. By shape (ddragon.ts `transformPairs`): one ingredient, same price. Independent of names.
+  for (const [id, it] of items) if (it.transformOf !== undefined && items.has(it.transformOf)) m.set(id, it.transformOf);
+  // 2. By name: every id carrying the transformed name (and every copy of the base name) goes to the lowest base id.
+  for (const [from, to] of TRANSFORMS) {
+    const bases = idsByName.get(norm(to)); if (!bases?.length) continue;
+    const base = Math.min(...bases);
+    for (const id of [...(idsByName.get(norm(from)) ?? []), ...bases]) if (id !== base) m.set(id, base);
+  }
+  for (const [id, to] of m) { let t = to; for (let n = 0; m.has(t) && n < 5; n++) t = m.get(t)!; m.set(id, t); }   // follow chains, so the target is always a base
   canonCache.set(items, m); return m;
 }
 /** The base id of an item (itself when it is not a transformed item). */
@@ -230,8 +239,14 @@ export function corePath(rows: BuildRow[], items: Map<number, ItemMeta>, minGame
   const sample = seqs.filter((s) => core.every((id) => s.seq.includes(id)));
   if (sample.length < Math.max(1, minGames)) return null;
   // Place among the three core items only: a non-core item bought in between (a 4th item, a one-off) must not move a core item.
-  const avg = (id: number) => sample.reduce((t, s) => t + s.seq.filter((x) => core.includes(x)).indexOf(id), 0) / sample.length;
-  const order = [...core].sort((a, b) => avg(a) - avg(b) || a - b);
+  // The ORDER is the most common order of the three (a vote, like the build variants and like blitz.gg), not an average place: an average
+  // can produce an order that almost nobody plays. Ties and the average place only break a tie between equally common orders.
+  const placed = sample.map((s) => s.seq.filter((x) => core.includes(x)));
+  const votes = new Map<string, number>(); for (const p of placed) votes.set(p.join(","), (votes.get(p.join(",")) ?? 0) + 1);
+  const avg = (id: number) => placed.reduce((t, p) => t + p.indexOf(id), 0) / placed.length;
+  const score = (k: string) => k.split(",").reduce((t, x, i) => t + Math.abs(avg(Number(x)) - i), 0);
+  const best = [...votes].sort((a, b) => b[1] - a[1] || score(a[0]) - score(b[0]) || (a[0] < b[0] ? -1 : 1))[0]![0];
+  const order = best.split(",").map(Number);
   return { items: order.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: sample.length, wins: sample.reduce((t, s) => t + s.win, 0) };
 }
 
@@ -280,7 +295,8 @@ export function buildOrder(rows: BuildRow[], items: Map<number, ItemMeta>, minGa
     pos.set(s, at.length ? at.reduce((t, x) => t + x, 0) / at.length : s === BOOTS ? 0.5 : -1);   // never seen in a timeline: boots 2nd (between the first and second core item) (the usual place), the support item first
   }
   const tie = (t: number) => (t === SUPPORT ? -1 : t === BOOTS ? Infinity : t);        // equal places: support item first, boots last, core by id
-  const order = [...slots].sort((a, b) => pos.get(a)! - pos.get(b)! || tie(a) - tie(b)).map((s) => (s === BOOTS ? top(bootsKept) : s === SUPPORT ? top(supportKept) : s));
+  let k = 0;   // boots / support take the place their averages give, but the three core items keep the order `corePath` voted for (one order everywhere)
+  const order = [...slots].sort((a, b) => pos.get(a)! - pos.get(b)! || tie(a) - tie(b)).map((s) => (core.includes(s) ? core[k++]! : s === BOOTS ? top(bootsKept) : s === SUPPORT ? top(supportKept) : s));
   return { items: order.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: path.games, wins: path.wins };
 }
 
