@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { RoleIcon } from "../components/RoleIcon";
-import type { BuildItem, ChampionBuild, ItemPathStat, Role, RunePageStat } from "@apex/schema";
+import type { BuildItem, ChampionBuild, ItemPathStat, PathItem, Role, RunePageStat, SharedPart } from "@apex/schema";
 import { itemLayout, SHARD_ROWS, sortVariants, SPELL_NAMES, type PageCore, type VariantSort } from "@apex/lcu-core";
 import { displaySpells } from "../lib/spells";
 import type { PickSetup } from "../lib/pickSetup";
@@ -16,6 +16,9 @@ const spellText = (ids: number[]) => displaySpells(ids).map((i) => SPELL_NAMES[i
 const Arrow = () => <ChevronRight size={14} className="text-muted/70 shrink-0" aria-hidden />;
 const Heading = ({ children }: { children: ReactNode }) => <div className="text-[1rem] leading-6 font-semibold font-display">{children}</div>;
 type Core = PageCore;
+/** Small label for a part this build shows from all games of the champion (its own sample was too small), so every build is complete and nothing is passed off as its own. */
+const Shared = ({ b, part }: { b: Core; part: SharedPart }) => b.shared?.includes(part)
+  ? <span className="text-[11px] font-normal text-muted rounded border border-line/10 px-1.5 py-px" title="This build has too few games of its own for this, so it is shown from all games of the champion in this role.">all builds</span> : null;
 
 /** One rune (or shard) among the others of its row: the chosen one is lit, the rest are dimmed, like in the game's rune editor. */
 function Pick({ on, children }: { on: boolean; children: ReactNode }) {
@@ -48,7 +51,7 @@ function RunesColumn({ b, choose }: { b: Core; choose?: Choose }) {
   const [shown, setShown] = useState(0), names = useRuneLookup(), at = choose ? (choose.index ?? 0) : shown;
   const page: RunePageStat | undefined = b.runePages[Math.min(at, b.runePages.length - 1)];
   return (<div className="space-y-5 mx-auto w-full max-w-[640px]">
-    <Heading>Runes</Heading>
+    <Heading><span className="inline-flex items-center gap-2">Runes<Shared b={b} part="runes" /></span></Heading>
     {(b.runePages.length > 1 || (choose && b.runePages.length > 0)) && <div className="flex flex-wrap justify-center gap-2">{b.runePages.map((p, i) =>
       <button key={i} onClick={() => (choose ? choose.onPick(i) : setShown(i))} aria-pressed={choose ? choose.index === i : i === shown} aria-label={choose ? `Rune page ${i + 1}, ${p.games} games` : undefined} className={`focus-ring rounded-lg border px-3 py-2 flex items-center gap-2.5 text-sm transition-colors ${(choose ? choose.index === i : i === shown) ? "border-accent/60 bg-accent/15" : "border-line/10 hover:bg-raised/60"}`} title={`${names.get(p.perkIds[0])?.name ?? "Page"}: ${p.games} games`}>
         <GameIcon kind="rune" id={p.perkIds[0]} size={32} /><span className="text-left leading-tight"><span className="block">{wr(p.wins, p.games)}</span><span className="block text-muted">{p.games.toLocaleString()} games</span></span></button>)}</div>}
@@ -80,7 +83,7 @@ function SpellsBlock({ b, choose }: { b: Core; choose?: Choose }) {
   if (!pairs.length) return null;
   const row = "flex items-center gap-4 rounded-lg border px-4 py-3 w-full text-left ";
   return (<div className="space-y-3 shrink-0 w-[380px] max-w-full">
-    <Heading>Summoner spells</Heading>
+    <Heading><span className="inline-flex items-center gap-2">Summoner spells<Shared b={b} part="spells" /></span></Heading>
     {pairs.map((p, i) => {
       const inner = <>
         <span className="inline-flex items-center gap-2">{displaySpells(p.ids).map((sid) => <GameIcon key={sid} kind="spell" id={sid} size={40} />)}</span>
@@ -94,9 +97,9 @@ function SpellsBlock({ b, choose }: { b: Core; choose?: Choose }) {
 }
 
 /** A section header: short label on the left, the win rate big and coloured on the right with its games ("low data" badge when small). The long explanation is the tooltip. */
-function Stat({ label, wins, games, hint, heading = false }: { label: string; wins: number; games: number; hint?: string; heading?: boolean }) {
+function Stat({ label, wins, games, hint, heading = false, note }: { label: string; wins: number; games: number; hint?: string; heading?: boolean; note?: ReactNode }) {
   return (<div className="flex items-baseline justify-between gap-3">
-    <span className={heading ? "text-[1rem] leading-6 font-semibold font-display" : "text-sm text-muted"} title={hint}>{label}</span>
+    <span className="inline-flex items-baseline gap-2"><span className={heading ? "text-[1rem] leading-6 font-semibold font-display" : "text-sm text-muted"} title={hint}>{label}</span>{note}</span>
     <span className="inline-flex items-baseline gap-2"><span className="text-xl font-semibold font-display leading-none">{wr(wins, games)}</span><span className="text-xs text-muted">{games.toLocaleString()} games</span><LowBadge games={games} /></span></div>);
 }
 
@@ -107,16 +110,24 @@ function ItemCell({ it }: { it: BuildItem }) {
     <span className="text-xs leading-none">{wr(it.wins, it.games)}</span>{it.wpa && <span className="text-xs leading-none"><Wpa w={it.wpa} /></span>}<span className="text-[11px] text-muted leading-none">{it.games}</span></div>);
 }
 
-function Starting({ p }: { p: ItemPathStat }) {
-  return (<div className="space-y-2"><Stat label="Starting items" wins={p.wins} games={p.games} hint="The most common starting set, from games with a match timeline" />
+function Starting({ p, note }: { p: ItemPathStat; note?: ReactNode }) {
+  return (<div className="space-y-2"><Stat label="Starting items" wins={p.wins} games={p.games} note={note} hint="The most common starting set, from games with a match timeline" />
     <div className="flex items-center gap-2">{p.items.map((it) => <GameIcon key={it.id} kind="item" id={it.id} name={it.name} size={46} count={it.count} />)}</div></div>);
 }
 
-/** The purchase sequence, icons only like blitz: components small, completed items (and boots) big and ringed. */
+/**
+ * The purchase sequence, icons only like blitz, grouped by what is built: a completed item (big, ringed) together with the components bought for it (small), one chip per item,
+ * chips in the order they are completed. Wraps between chips, never inside one.
+ */
 function BuyOrder({ seq, done }: { seq: ItemPathStat; done: Set<number> }) {
-  return (<div className="flex flex-wrap items-center gap-x-1 gap-y-2" aria-label={`Build order ${seq.items.map((i) => i.name).join(", then ")}`}>{seq.items.map((it, i) => <Fragment key={it.id}>
-    {i > 0 && <Arrow />}
-    {done.has(it.id) ? <span className="inline-flex rounded-md ring-2 ring-gold/60"><GameIcon kind="item" id={it.id} name={it.name} size={40} /></span> : <span className="inline-flex opacity-80"><GameIcon kind="item" id={it.id} name={it.name} size={30} /></span>}</Fragment>)}</div>);
+  const chips: PathItem[][] = []; let cur: PathItem[] = [];
+  for (const it of seq.items) { cur.push(it); if (done.has(it.id)) { chips.push(cur); cur = []; } }
+  if (cur.length) chips.push(cur);   // components bought after the last completed item
+  return (<div className="flex flex-wrap items-center gap-x-1 gap-y-2" aria-label={`Build order ${seq.items.map((i) => i.name).join(", then ")}`}>{chips.map((chip, ci) => <Fragment key={ci}>
+    {ci > 0 && <Arrow />}
+    <span className="inline-flex items-center gap-1 rounded-lg bg-raised/40 border border-line/5 px-1.5 py-1">{chip.map((it) => done.has(it.id)
+      ? <span key={it.id} className="inline-flex rounded-md ring-2 ring-gold/60"><GameIcon kind="item" id={it.id} name={it.name} size={40} /></span>
+      : <span key={it.id} className="inline-flex opacity-80"><GameIcon kind="item" id={it.id} name={it.name} size={28} /></span>)}</span></Fragment>)}</div>);
 }
 
 /**
@@ -131,10 +142,11 @@ function ItemsColumn({ b }: { b: Core }) {
   const seq = order && done && order.items.length > done.items.length ? order : null;
   // No timeline to show the order: it is then how often the items are kept (a best guess), and the page says so.
   const guess = !!done && b.timelineGames < b.minPathGames;
+  const side = blocks.filter((blk) => blk.key === "Boots" || blk.key === "Support item"), rest = blocks.filter((blk) => !side.includes(blk));
   const missing = [!b.skillOrder && "Skill order", !b.startItems && "Starting items"].filter(Boolean).join(" and ");
   return (<div className="space-y-5">
     <Heading><span title="Win rates are from final inventories (what players owned at the end), not from the order they bought things.">Items</span></Heading>
-    {b.startItems && <Starting p={b.startItems} />}
+    {b.startItems && <Starting p={b.startItems} note={<Shared b={b} part="startItems" />} />}
     {missing && b.timelineGames > 0 && <div className="text-xs text-muted" title={`Needs ${b.minPathGames}+ timeline games with the same ${!b.skillOrder && !b.startItems ? "choices" : !b.skillOrder ? "max order" : "starting set"}.`}>{missing}: need {b.minPathGames}+ timeline games ({b.timelineGames.toLocaleString()} so far)</div>}
     {seq && <div className="space-y-2">
       <div className="text-sm text-muted" title="Everything the players of this build buy, in the order they buy it: components, completed items (ringed) and the boots.">Build order</div>
@@ -145,7 +157,11 @@ function ItemsColumn({ b }: { b: Core }) {
         {i > 0 && <span className="self-start mt-4"><Arrow /></span>}{stats.get(it.id) ? <ItemCell it={stats.get(it.id)!} /> : <GameIcon kind="item" id={it.id} name={it.name} size={50} />}</Fragment>)}</div>
       {guess && <div className="text-[11px] text-muted mt-2" title={`Fewer than ${b.minPathGames} games of this build have a match timeline, so the order is how often players keep each item: a best guess, not a measured buy order.`}>Order estimated · {b.timelineGames.toLocaleString()} timeline games</div>}
     </div>}
-    {blocks.map((blk) => <div key={blk.key}>
+    {/* Boots and support item options are short lists: side by side in one row, not one section each. */}
+    {side.length > 0 && <div className="flex flex-wrap items-start gap-x-10 gap-y-4">{side.map((blk) => <div key={blk.key}>
+      <div className="text-sm text-muted mb-1.5">{blk.label}</div>
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-4">{blk.items.map((it) => <ItemCell key={it.id} it={it} />)}</div></div>)}</div>}
+    {rest.map((blk) => <div key={blk.key}>
       <div className="text-sm text-muted mb-1.5">{blk.label}</div>
       <div className="flex flex-wrap items-start gap-x-3 gap-y-4">{blk.items.map((it) => <ItemCell key={it.id} it={it} />)}</div></div>)}
     {b.itemBlocks.some((blk) => blk.items.some((it) => it.wpa)) && <div className="text-[11px] text-muted" title="WPA = win probability added, in percentage points, vs games without the item of the same length and number of finished items. Green or red only when its 95% range excludes 0. A link, not proof.">Under each item: win rate, <span className="text-text">WPA</span>, games. A link, not proof.</div>}
@@ -158,7 +174,7 @@ function SkillBlock({ id, b }: { id: string; b: Core }) {
   const grid = s.grid ?? s.levels, levels = Array.from({ length: grid.length }, (_, i) => i + 1);
   const cols = { gridTemplateColumns: `30px repeat(${grid.length}, minmax(0, 1fr))` };   // fluid: cells grow and shrink with the width, never scroll
   return (<div className="space-y-3 w-full">
-    <Stat label="Skill order" wins={s.wins} games={s.games} heading hint="Most common max order among games with a match timeline" />
+    <Stat label="Skill order" wins={s.wins} games={s.games} heading note={<Shared b={b} part="skillOrder" />} hint="Most common max order among games with a match timeline" />
     <div className="flex items-center gap-3"><span className="text-sm text-muted">Max order</span>
       <div className="flex items-center gap-1" aria-label={`Max order ${s.max.join(" then ")}`}>{s.max.map((k, i) => <Fragment key={k}>{i > 0 && <Arrow />}<GameIcon kind="ability" champion={id} slot={k as "Q" | "W" | "E"} size={34} /></Fragment>)}</div>
     </div>
@@ -233,19 +249,18 @@ export function BuildPanel({ id, roles, role: roleProp, pick }: { id: string; ro
     {isError && <div className="text-sm text-muted">The build could not be loaded from the local backend.</div>}
     {b && !has && <div className="text-sm text-muted" title="Rune pages are stored for newly collected games only; games collected by older versions of Apex do not have them.">No build data for these filters yet.</div>}
     {b && cur && has && <div className="grid gap-x-10 gap-y-8 items-start grid-cols-[230px_minmax(0,1fr)] min-[1400px]:grid-cols-[230px_minmax(0,1fr)_minmax(0,1fr)]">
-      {/* Wide window (1400px+), a 3-column grid in two rows:
-          row 1: build variants | runes | items;  row 2: summoner spells | skill order, together as wide as the three columns.
+      {/* Wide window (1400px+), three columns: build variants | runes, then summoner spells and skill order under them | items (as tall as the middle column).
           Narrower: variants on the left, everything else stacked in the right column (spells beside the skill order when they fit). */}
       <div className="min-w-0 min-[1400px]:col-start-1 min-[1400px]:row-start-1">
         {variants.length > 0 ? <VariantList b={b} sort={sort} setSort={setSort} selected={active?.id ?? ""} setSelected={pick ? (v) => pick.onChange({ variantId: v }) : setVid} /> : <SingleBuild b={b} />}
       </div>
       <div key={`r-${active?.id ?? "all"}`} className="min-w-0 col-start-2 min-[1400px]:row-start-1"><RunesColumn b={cur} choose={pick && { index: pick.runeIndex, onPick: (i) => pick.onChange({ ...pick.sel, runePage: i }) }} /></div>
-      {/* Bottom row: spells (fixed width) | skill order (takes the rest), covering all three columns on wide screens. */}
-      <div className="col-start-2 flex flex-wrap items-start gap-x-10 gap-y-8 min-[1400px]:col-start-1 min-[1400px]:col-span-3 min-[1400px]:row-start-2 min-[1400px]:flex-nowrap">
+      {/* Under the runes: spells, then the skill order (wide window); side by side when they fit (narrower window). */}
+      <div className="col-start-2 flex flex-wrap items-start gap-x-10 gap-y-8 min-[1400px]:col-start-2 min-[1400px]:row-start-2 min-[1400px]:flex-col min-[1400px]:flex-nowrap min-[1400px]:items-stretch">
         <SpellsBlock b={cur} choose={pick && { index: pick.spellIndex, onPick: (i) => pick.onChange({ ...pick.sel, spellPair: i }) }} />
-        {cur.skillOrder && <div className="flex-1 min-w-[420px] min-[1400px]:min-w-0"><SkillBlock id={id} b={cur} /></div>}
+        {cur.skillOrder && <div className="flex-1 min-w-[420px] min-[1400px]:flex-none min-[1400px]:min-w-0"><SkillBlock id={id} b={cur} /></div>}
       </div>
-      <div className="min-w-0 col-start-2 min-[1400px]:col-start-3 min-[1400px]:row-start-1"><ItemsColumn b={cur} /></div>
+      <div className="min-w-0 col-start-2 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:row-span-2"><ItemsColumn b={cur} /></div>
     </div>}
     <div className="text-xs text-muted" title="Skill order, starting items and build order come only from the games that have a match timeline (a sample). Win rates are adjusted for small samples. In champ select, Apex can import this build to the League client (Draft screen).">{(cur ?? b)?.games.toLocaleString() ?? "…"} collected games{active ? ` with ${active.label} builds` : ""}{role ? ` as ${role}` : ""} · {(cur ?? b)?.timelineGames.toLocaleString() ?? "…"} with a timeline</div>
   </div>);

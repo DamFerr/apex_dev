@@ -331,10 +331,10 @@ export function fullCore(rows: BuildRow[], items: Map<number, ItemMeta>, anchor:
   return [...anchor, ...pick];
 }
 
-/** Most steps the purchase order shows (the screenshot-style list: components and finished items, in the order they are bought). */
-export const MAX_ORDER_STEPS = 12;
+/** Most steps the purchase order shows (components and finished items, in the order they are bought): enough for a full build, every completed item with its components. */
+export const MAX_ORDER_STEPS = 20;
 /** A component is a step of the purchase order when at least this share of the sample bought it. The items of the build order itself are always steps. */
-export const MIN_STEP_SHARE = 0.3;
+export const MIN_STEP_SHARE = 0.15;
 
 /** Everything an item is built from, transitively (Data Dragon `from`). Unknown ids and cycles are ignored. */
 export function ingredients(id: number, items: Map<number, ItemMeta>, seen: Set<number> = new Set()): Set<number> {

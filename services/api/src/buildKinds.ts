@@ -1,5 +1,5 @@
 import { MIXED_ARCHETYPES, PURE_ARCHETYPES } from "@apex/schema";
-import type { BuildArchetype, BuildItem, BuildVariant, ChampionBuild, ItemPathStat, PathItem, Role } from "@apex/schema";
+import type { BuildArchetype, BuildItem, BuildVariant, ChampionBuild, ItemPathStat, PathItem, Role, SharedPart } from "@apex/schema";
 import { computeBuild, fullCore, isBoots, isFinished, isSupportUpgrade, itemBlocks, itemWpas, LIMITS, purchaseOrder, repairBoots, type BuildRow, type ItemMeta } from "./build";
 
 /**
@@ -271,6 +271,19 @@ function variantBuild(champion: string, role: Role | null, g: Group, items: Map<
 }
 
 /**
+ * A build with too few timeline games of its own (starting items, skill order) or too few rune pages / spell pairs shows those parts from ALL games of the champion in this role,
+ * and says so in `shared`: every build is complete, and the page can label what is borrowed. Items, order and win rates are never borrowed.
+ */
+export function withShared(build: Omit<ChampionBuild, "variants">, overall: Omit<ChampionBuild, "variants">): Omit<ChampionBuild, "variants"> {
+  const shared: SharedPart[] = []; let b = build;
+  if (!b.startItems && overall.startItems) { b = { ...b, startItems: overall.startItems }; shared.push("startItems"); }
+  if (!b.skillOrder && overall.skillOrder) { b = { ...b, skillOrder: overall.skillOrder }; shared.push("skillOrder"); }
+  if (!b.runePages.length && !b.keystones.length && (overall.runePages.length || overall.keystones.length)) { b = { ...b, runePages: overall.runePages, keystones: overall.keystones }; shared.push("runes"); }
+  if (!b.spellPairs?.length && !b.spells && (overall.spellPairs?.length || overall.spells)) { b = { ...b, spells: overall.spells, ...(overall.spellPairs ? { spellPairs: overall.spellPairs } : {}) }; shared.push("spells"); }
+  return shared.length ? { ...b, shared } : b;
+}
+
+/**
  * The builds of a champion (one role, your filters): signatures -> names -> roll-up by name, most played first, at least ONE whenever any game has a finished item.
  * - Only games with a full core (3 finished items) count when there are MIN_COMPLETE_GAMES of them; otherwise all games with at least one finished item.
  * - 1% noise rule: with ABUNDANT_GAMES or more such games, signatures under 1% are dropped, unless that would drop more than half of the games (ordered 5-item
@@ -291,5 +304,6 @@ export function buildVariants(champion: string, role: Role | null, rows: BuildRo
   }
   const need = fullMode ? Math.max(MIN_BUILD_GAMES, Math.ceil(used.length * MIN_BUILD_SHARE)) : Math.max(MIN_LOW_DATA_GAMES, Math.ceil(used.length * MIN_LOW_DATA_SHARE));
   const top = [...groups.values()].sort((a, b) => b.games.length - a.games.length || (a.label < b.label ? -1 : 1)).filter((g, i) => i === 0 || g.games.length >= need).slice(0, MAX_VARIANTS);
-  return top.map((g) => ({ id: archetypeId(g.label), label: g.label, games: g.games.length, wins: g.games.reduce((n, x) => n + x.win, 0), build: variantBuild(champion, role, g, items) }));
+  const overall = computeBuild(champion, role, rows, items, false);
+  return top.map((g) => ({ id: archetypeId(g.label), label: g.label, games: g.games.length, wins: g.games.reduce((n, x) => n + x.win, 0), build: withShared(variantBuild(champion, role, g, items), overall) }));
 }

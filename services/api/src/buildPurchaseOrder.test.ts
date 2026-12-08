@@ -33,9 +33,9 @@ describe("purchaseOrder", () => {
     expect(ids(purchaseOrder(sold, items, order))).not.toContain(3999);
   });
   it("drops a component bought by fewer than MIN_STEP_SHARE of the games", () => {
-    const rows = [...typical(20), ...[]].map((r, i) => (i < 3 ? game([1052, 3057, 3100, 1001, 3020, 1036, 3157, 3089], [3100, 3157, 3089, 3020]) : game([3100, 1001, 3020, 3157, 3089], [3100, 3157, 3089, 3020])));
+    const rows = [...typical(20), ...[]].map((r, i) => (i < 2 ? game([1052, 3057, 3100, 1001, 3020, 1036, 3157, 3089], [3100, 3157, 3089, 3020]) : game([3100, 1001, 3020, 3157, 3089], [3100, 3157, 3089, 3020])));
     const p = ids(purchaseOrder(rows, items, order))!;
-    expect(p).toEqual([3100, 1001, 3020, 3157, 3089]);   // 1052, 3057 and 1036 are bought in 3 of 20 games only
+    expect(p).toEqual([3100, 1001, 3020, 3157, 3089]);   // 1052, 3057 and 1036 are bought in 2 of 20 games only (10%, under MIN_STEP_SHARE)
   });
   it("is null under the minimum number of games, without a build order, and without timelines", () => {
     expect(purchaseOrder(typical(5), items, order)).toBeNull();

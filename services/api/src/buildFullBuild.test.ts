@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FULL_BUILD_SIZE, fullCore, purchaseOrder, type BuildRow, type ItemMeta } from "./build";
-import { buildVariants } from "./buildKinds";
+import { FULL_BUILD_SIZE, fullCore, MAX_ORDER_STEPS, purchaseOrder, type BuildRow, type ItemMeta } from "./build";
+import { buildVariants, withShared } from "./buildKinds";
 
 /** The blitz-style full build: five completed items + boots in the order they are bought, situational items under it, an order for every build. */
 const fin = (name: string, stats: string[]): ItemMeta => ({ name, total: 3000, hasUpgrade: false, stats });
@@ -86,5 +86,37 @@ describe("purchaseOrder with a five-item build", () => {
     const p = purchaseOrder(rows, items, order);
     expect(p).not.toBeNull(); expect(p!.games).toBe(28);
     expect(ids(p!.items)).toEqual(expect.arrayContaining([2, 3, 21, 60, 62]));
+  });
+});
+
+describe("withShared: every build is complete", () => {
+  const start = { items: [{ id: 40, name: "Doran's Ring", count: 1 }], games: 30, wins: 15 };
+  const skill = { max: ["Q", "W", "E"], levels: ["Q", "W", "E", "Q", "Q", "R", "Q", "W", "Q"], games: 30, wins: 15 } as never;
+  const empty = { champion: "Ahri", role: "MID", games: 10, runePages: [], keystones: [], spells: null, itemBlocks: [], timelineGames: 0, skillOrder: null, startItems: null, corePath: null, minPathGames: 10 } as never as Parameters<typeof withShared>[0];
+  const overall = { ...empty, startItems: start, skillOrder: skill, keystones: [{ id: 8112, games: 20, wins: 10 }], spells: { ids: [4, 14], games: 20, wins: 10 } } as never as Parameters<typeof withShared>[0];
+  it("borrows what a build lacks from the overall data and says what", () => {
+    const b = withShared(empty, overall);
+    expect(b.startItems).toBe(start); expect(b.skillOrder).toBe((overall as { skillOrder: unknown }).skillOrder); expect(b.keystones.length).toBe(1); expect(b.spells).not.toBeNull();
+    expect(b.shared).toEqual(["startItems", "skillOrder", "runes", "spells"]);
+  });
+  it("never replaces what the build has of its own, and adds no `shared` when nothing is borrowed", () => {
+    const own = { ...overall, startItems: { ...start, games: 99 } } as never as Parameters<typeof withShared>[0];
+    const b = withShared(own, overall);
+    expect(b).toBe(own); expect(b.shared).toBeUndefined();
+  });
+});
+
+describe("purchaseOrder shows every completed item with its components", () => {
+  // five completed items, each built from two components: 15 steps, more than the old cap of 12
+  const done = [2, 3, 21, 60, 62], comps = (i: number) => [100 + i * 2, 101 + i * 2];
+  const withParts = new Map(items);
+  done.forEach((id, i) => { withParts.set(id, { ...items.get(id)!, from: comps(i) }); for (const c of comps(i)) withParts.set(c, { name: `Part ${c}`, total: 500, hasUpgrade: true }); });
+  it("keeps all 10 components and the 5 completed items, each component before the item it builds into", () => {
+    const buys = done.flatMap((id, i) => [...comps(i), id]);
+    const rows = many(30, () => game(done, buys));
+    const order = { items: done.map((id) => ({ id, name: `x${id}`, count: 1 })), games: 30, wins: 30 };
+    const p = ids(purchaseOrder(rows, withParts, order)?.items)!;
+    expect(p).toHaveLength(15); expect(p).toEqual(buys);
+    expect(MAX_ORDER_STEPS).toBeGreaterThanOrEqual(15);
   });
 });
