@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { FULL_BUILD_SIZE, fullCore, purchaseOrder, type BuildRow, type ItemMeta } from "./build";
+import { buildVariants } from "./buildKinds";
+
+/** The blitz-style full build: five completed items + boots in the order they are bought, situational items under it, an order for every build. */
+const fin = (name: string, stats: string[]): ItemMeta => ({ name, total: 3000, hasUpgrade: false, stats });
+const items = new Map<number, ItemMeta>([
+  [2, fin("Test AP", ["ap"])], [3, fin("Test AP 2", ["ap"])], [21, fin("Banshee's Veil", ["ap", "mr"])], [60, fin("Test AP 3", ["ap"])], [62, fin("Test AP 4", ["ap"])],
+  [63, fin("Test AP 5", ["ap"])], [66, fin("Test AP 6", ["ap"])],
+  [30, { name: "Sorcerer's Shoes", total: 1100, hasUpgrade: false, boots: true }],
+  [40, { name: "Doran's Ring", total: 400, hasUpgrade: true }],
+]);
+/** `buys` = purchase order (a timeline game), `final` = what was owned at the end. Without `buys` the game has no timeline. */
+const game = (final: number[], buys?: number[], win = 1): BuildRow => ({ perks: null, items: JSON.stringify(final), spell1: 4, spell2: 14, win, start: buys ? JSON.stringify([40]) : null, ...(buys ? { buys: JSON.stringify(buys) } : {}) });
+const many = (n: number, make: (i: number) => BuildRow) => Array.from({ length: n }, (_, i) => make(i));
+const ids = (l: { id: number }[] | undefined) => (l ?? []).map((i) => i.id);
+
+describe("fullCore", () => {
+  it("is five items: the anchor first, then the most kept items in the order they are bought", () => {
+    const rows = many(30, () => game([2, 3, 21, 62, 60], [2, 3, 21, 60, 62]));   // slot order differs from the buy order on purpose
+    expect(FULL_BUILD_SIZE).toBe(5);
+    expect(fullCore(rows, items, [2, 3, 21])).toEqual([2, 3, 21, 60, 62]);
+  });
+  it("picks the 4th and 5th by how many games kept them, not by one odd game", () => {
+    const rows = [...many(20, () => game([2, 3, 21, 60, 62], [2, 3, 21, 60, 62])), ...many(3, () => game([2, 3, 21, 60, 63], [2, 3, 21, 60, 63]))];
+    expect(fullCore(rows, items, [2, 3, 21])).toEqual([2, 3, 21, 60, 62]);
+  });
+  it("always gives an order, also with no timeline at all: by how often the items are kept", () => {
+    const rows = [...many(30, () => game([2, 3, 21, 62, 60])), ...many(10, () => game([2, 3, 21, 62, 66]))];   // 62 in all 40, 60 in 30, 66 in 10
+    expect(fullCore(rows, items, [2, 3, 21])).toEqual([2, 3, 21, 62, 60]);
+  });
+  it("places an item by the timeline only when enough timeline games show it; the others follow, most kept first", () => {
+    const rows = [...many(2, () => game([2, 3, 21, 60, 62], [2, 3, 21, 62, 60])), ...many(30, () => game([2, 3, 21, 60, 62]))];   // 2 timeline games: under MIN_PLACE_GAMES
+    expect(fullCore(rows, items, [2, 3, 21])).toEqual([2, 3, 21, 60, 62]);   // tie on kept games: lower id first, the two timeline games do not decide
+  });
+  it("returns what exists when a build has fewer finished items than five", () => {
+    expect(fullCore(many(20, () => game([2, 3, 21, 60], [2, 3, 21, 60])), items, [2, 3, 21])).toEqual([2, 3, 21, 60]);
+  });
+  it("never picks boots or sold items", () => {
+    const rows = many(20, () => game([2, 3, 21, 60, 30], [2, 3, 21, 66, 60, 30]));   // 66 was bought and sold
+    expect(fullCore(rows, items, [2, 3, 21])).toEqual([2, 3, 21, 60]);
+  });
+});
+
+describe("buildVariants: the full build of one build", () => {
+  const timeline = (n: number, final: number[], buys: number[]) => many(n, () => game(final, buys));
+
+  it("lists five completed items plus the boots, in buy order, with the boots where they are bought", () => {
+    const [v] = buildVariants("Ahri", "MID", timeline(60, [2, 30, 3, 21, 60, 62], [2, 30, 3, 21, 60, 62]), items);
+    expect(ids(v!.build.corePath?.items)).toEqual([2, 3, 21, 60, 62]);
+    expect(ids(v!.build.buildOrder?.items)).toEqual([2, 30, 3, 21, 60, 62]);   // boots after the first item, as the timeline shows
+    const core = v!.build.itemBlocks.find((b) => b.name === "Core items");
+    expect(ids(core?.items)).toEqual([2, 3, 21, 60, 62]); expect(core?.ordered).toBe(true);
+  });
+
+  it("still has an order (boots second) when the build has no timeline game", () => {
+    const [v] = buildVariants("Ahri", "MID", many(60, () => game([2, 3, 21, 60, 62, 30])), items);
+    expect(ids(v!.build.corePath?.items)).toEqual([2, 3, 21, 60, 62]);
+    expect(ids(v!.build.buildOrder?.items)).toEqual([2, 30, 3, 21, 60, 62]);
+    expect(v!.build.timelineGames).toBe(0);   // the page can tell the order is an estimate
+  });
+
+  it("Situational holds what players kept beyond the five, never a sold item and never an item of the core", () => {
+    const rows = [
+      ...timeline(40, [2, 30, 3, 21, 60, 62], [2, 30, 3, 21, 60, 62]),
+      ...timeline(20, [2, 30, 3, 21, 60, 63], [2, 30, 3, 21, 60, 63]),                 // 63 is kept by 20 games
+      ...timeline(10, [2, 30, 3, 21, 60, 62], [2, 30, 3, 21, 60, 62, 66]),            // 66 bought and sold: not situational
+    ];
+    const [v] = buildVariants("Ahri", "MID", rows, items), sit = v!.build.itemBlocks.find((b) => b.name === "Situational");
+    expect(ids(v!.build.corePath?.items)).toEqual([2, 3, 21, 60, 62]);
+    expect(ids(sit?.items)).toEqual([63]);
+  });
+
+  it("the games and wins of the build are unchanged by the longer core (they stay those of the three-item core)", () => {
+    const [v] = buildVariants("Ahri", "MID", [...timeline(40, [2, 3, 21, 60, 62], [2, 3, 21, 60, 62]), ...timeline(20, [2, 3, 21, 60, 63], [2, 3, 21, 60, 63])], items);
+    expect(v!.build.corePath?.games).toBe(60); expect(v!.games).toBe(60);
+  });
+});
+
+describe("purchaseOrder with a five-item build", () => {
+  it("is built from the games of the first three items, so a long build does not empty the sample", () => {
+    // 12 games keep all five items; 20 keep only the first three plus other things. Under the old rule (all core items kept) the sample would be 12: still enough here,
+    // but with 5 items real data has far fewer, so the sample must be the first three.
+    const rows = [...many(8, () => game([2, 3, 21, 60, 62], [2, 3, 21, 60, 62])), ...many(20, () => game([2, 3, 21, 63, 66], [2, 3, 21, 63, 66]))];
+    const order = { items: [2, 3, 21, 60, 62].map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: 28, wins: 28 };
+    const p = purchaseOrder(rows, items, order);
+    expect(p).not.toBeNull(); expect(p!.games).toBe(28);
+    expect(ids(p!.items)).toEqual(expect.arrayContaining([2, 3, 21, 60, 62]));
+  });
+});

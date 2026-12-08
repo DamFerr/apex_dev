@@ -8,6 +8,7 @@ const items = new Map<number, ItemMeta>([
   [1, fin("Test AD", ["ad"])], [2, fin("Test AP", ["ap"])], [3, fin("Test AP 2", ["ap"])], [4, fin("Test AD 2", ["ad"])], [5, fin("Test AD 3", ["ad"])],
   [10, fin("Kraken Slayer", [])], [11, fin("Blade of the Ruined King", [])], [12, fin("Terminus", [])], [13, fin("Nashor's Tooth", [])], [14, fin("Guinsoo's Rageblade", [])],
   [20, fin("Infinity Edge", ["crit", "ad"])], [21, fin("Banshee's Veil", ["ap", "mr"])], [60, fin("Test AP 3", ["ap"])], [61, fin("Test AD 4", ["ad"])],
+  [62, fin("Test AP 4", ["ap"])], [63, fin("Test AP 5", ["ap"])], [64, fin("Test AD 5", ["ad"])], [65, fin("Test AD 6", ["ad"])],
   [30, { name: "Sorcerer's Shoes", total: 1100, hasUpgrade: false, boots: true }], [31, { name: "Plated Steelcaps", total: 1200, hasUpgrade: false, boots: true }],
   [40, { name: "Doran's Blade", total: 450, hasUpgrade: true }], [41, { name: "Health Potion", total: 50, hasUpgrade: false, tags: ["Consumable"] }], [42, { name: "Stealth Ward", total: 0, hasUpgrade: false, tags: ["Trinket"] }],
   [50, { name: "Component", total: 1000, hasUpgrade: true }], [99, fin("Plain Item", [])],
@@ -84,11 +85,12 @@ describe("buildVariants", () => {
   });
   it("games without any finished item give no build", () => expect(buildVariants("Ahri", "MID", [row([50, 30])], items)).toEqual([]));
   it("situational items are pooled per build, never from another build, and never include the core", () => {
-    const apGames = Array.from({ length: 60 }, () => row([2, 3, 21, 60], 1)), adGames = Array.from({ length: 60 }, () => row([1, 4, 5, 61], 0));
+    // The core is five items now (the first three plus the next two most kept): the 6th item is the one left over for Situational.
+    const apGames = Array.from({ length: 60 }, () => row([2, 3, 21, 60, 62, 63], 1)), adGames = Array.from({ length: 60 }, () => row([1, 4, 5, 61, 64, 65], 0));
     const v = buildVariants("Ahri", "MID", [...apGames, ...adGames], items), byLabel = (l: string) => v.find((x) => x.label === l)!;
     const sit = (l: string) => byLabel(l).build.itemBlocks.find((b) => b.name === "Situational")?.items.map((i) => i.id) ?? [];
     expect(v.map((x) => x.label).sort()).toEqual(["AD", "AP"]);
-    expect(sit("AP")).toEqual([60]); expect(sit("AD")).toEqual([61]);   // each build only sees its own games: no 61 in the AP build, no 60 in the AD build
+    expect(sit("AP")).toEqual([63]); expect(sit("AD")).toEqual([65]);   // each build only sees its own games: no 65 in the AP build, no 63 in the AD build
   });
 });
 

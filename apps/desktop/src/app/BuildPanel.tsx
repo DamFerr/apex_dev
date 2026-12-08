@@ -112,24 +112,42 @@ function Starting({ p }: { p: ItemPathStat }) {
     <div className="flex items-center gap-2">{p.items.map((it) => <GameIcon key={it.id} kind="item" id={it.id} name={it.name} size={46} count={it.count} />)}</div></div>);
 }
 
+/** The purchase sequence, icons only like blitz: components small, completed items (and boots) big and ringed. */
+function BuyOrder({ seq, done }: { seq: ItemPathStat; done: Set<number> }) {
+  return (<div className="flex flex-wrap items-center gap-x-1 gap-y-2" aria-label={`Build order ${seq.items.map((i) => i.name).join(", then ")}`}>{seq.items.map((it, i) => <Fragment key={it.id}>
+    {i > 0 && <Arrow />}
+    {done.has(it.id) ? <span className="inline-flex rounded-md ring-2 ring-gold/60"><GameIcon kind="item" id={it.id} name={it.name} size={40} /></span> : <span className="inline-flex opacity-80"><GameIcon kind="item" id={it.id} name={it.name} size={30} /></span>}</Fragment>)}</div>);
+}
+
+/**
+ * The items, laid out like blitz.gg: Starting items, Build order (everything bought, in order), Completed items (the full build, five items plus the boots,
+ * in order, each with its win rate, WPA and games), then Boots options and Situational. The same blocks the draft import writes to the client (`itemLayout`).
+ */
 function ItemsColumn({ b }: { b: Core }) {
   const stats = new Map<number, BuildItem>(b.itemBlocks.flatMap((blk) => blk.items.map((i) => [i.id, i] as const)));
-  // The same layout the draft import writes to the client (`itemLayout` in lcu-core): every item once, boots in the order or under "Boots options".
   const { order, groups: blocks } = itemLayout(b);
+  const done = b.buildOrder ?? b.corePath ?? null, doneIds = new Set(done?.items.map((i) => i.id));
+  // The purchase sequence is worth its own row only when it holds more than the completed items (the components); otherwise it would repeat the row below it.
+  const seq = order && done && order.items.length > done.items.length ? order : null;
+  // No timeline to show the order: it is then how often the items are kept (a best guess), and the page says so.
+  const guess = !!done && b.timelineGames < b.minPathGames;
   const missing = [!b.skillOrder && "Skill order", !b.startItems && "Starting items"].filter(Boolean).join(" and ");
   return (<div className="space-y-5">
     <Heading><span title="Win rates are from final inventories (what players owned at the end), not from the order they bought things.">Items</span></Heading>
     {b.startItems && <Starting p={b.startItems} />}
     {missing && b.timelineGames > 0 && <div className="text-xs text-muted" title={`Needs ${b.minPathGames}+ timeline games with the same ${!b.skillOrder && !b.startItems ? "choices" : !b.skillOrder ? "max order" : "starting set"}.`}>{missing}: need {b.minPathGames}+ timeline games ({b.timelineGames.toLocaleString()} so far)</div>}
-    {order && <div>
-      <div className="mb-2"><Stat label="Build order" wins={order.wins} games={order.games} hint={`${order.games.toLocaleString()} games that kept all the core items (the usual purchase order: components, boots and, for supports, the support item, where they are bought)`} /></div>
-      <div className="flex flex-wrap items-start gap-x-1 gap-y-3" aria-label={`Build order ${order.items.map((i) => i.name).join(", then ")}`}>{order.items.map((it, i) => <Fragment key={it.id}>
+    {seq && <div className="space-y-2">
+      <div className="text-sm text-muted" title="Everything the players of this build buy, in the order they buy it: components, completed items (ringed) and the boots.">Build order</div>
+      <BuyOrder seq={seq} done={doneIds} /></div>}
+    {done && <div>
+      <div className="mb-2"><Stat label="Completed items" wins={done.wins} games={done.games} hint={`${done.games.toLocaleString()} games with the first three items of this build. The full build: five completed items and the usual boots, in the order they are bought.`} /></div>
+      <div className="flex flex-wrap items-start gap-x-1 gap-y-3" aria-label={`Completed items ${done.items.map((i) => i.name).join(", then ")}`}>{done.items.map((it, i) => <Fragment key={it.id}>
         {i > 0 && <span className="self-start mt-4"><Arrow /></span>}{stats.get(it.id) ? <ItemCell it={stats.get(it.id)!} /> : <GameIcon kind="item" id={it.id} name={it.name} size={50} />}</Fragment>)}</div>
+      {guess && <div className="text-[11px] text-muted mt-2" title={`Fewer than ${b.minPathGames} games of this build have a match timeline, so the order is how often players keep each item: a best guess, not a measured buy order.`}>Order estimated · {b.timelineGames.toLocaleString()} timeline games</div>}
     </div>}
     {blocks.map((blk) => <div key={blk.key}>
       <div className="text-sm text-muted mb-1.5">{blk.label}</div>
       <div className="flex flex-wrap items-start gap-x-3 gap-y-4">{blk.items.map((it) => <ItemCell key={it.id} it={it} />)}</div></div>)}
-    {!order && b.timelineGames > 0 && b.itemBlocks.some((blk) => blk.name === "Core items") && <div className="text-xs text-muted" title="Core items are shown by popularity, not build order. The order needs timeline games that kept the same three items.">Core items by popularity · order needs {b.minPathGames}+ timeline games ({b.timelineGames.toLocaleString()} so far)</div>}
     {b.itemBlocks.some((blk) => blk.items.some((it) => it.wpa)) && <div className="text-[11px] text-muted" title="WPA = win probability added, in percentage points, vs games without the item of the same length and number of finished items. Green or red only when its 95% range excludes 0. A link, not proof.">Under each item: win rate, <span className="text-text">WPA</span>, games. A link, not proof.</div>}
   </div>);
 }
@@ -156,11 +174,11 @@ function SkillBlock({ id, b }: { id: string; b: Core }) {
   </div>);
 }
 
-/** Keystone and the first items of a build, as small icons. */
+/** Keystone and the whole build (five items and the boots, in order), as small icons. */
 function BuildIcons({ build }: { build: Core }) {
   // Without a build order the summary still starts with the support item (supports always build it), then the most built core items.
   const items = (build.buildOrder ?? build.corePath)?.items ?? [...(build.itemBlocks.find((x) => x.name === "Support item")?.items.slice(0, 1) ?? []), ...(build.itemBlocks.find((x) => x.name === "Core items")?.items ?? [])], key = build.runePages[0]?.perkIds[0] ?? build.keystones[0]?.id;
-  return <div className="flex flex-wrap items-center gap-1.5">{key && <GameIcon kind="rune" id={key} size={28} />}{items.slice(0, 4).map((it) => <GameIcon key={it.id} kind="item" id={it.id} name={it.name} size={30} />)}</div>;
+  return <div className="flex flex-wrap items-center gap-[3px]">{key && <GameIcon kind="rune" id={key} size={26} />}{items.slice(0, 6).map((it) => <GameIcon key={it.id} kind="item" id={it.id} name={it.name} size={26} />)}</div>;
 }
 
 /** The left column when there are no separate variants (few games, or everyone builds the same): the one build shown on the right, as a single selected row. */

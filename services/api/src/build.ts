@@ -300,8 +300,39 @@ export function buildOrder(rows: BuildRow[], items: Map<number, ItemMeta>, minGa
   return { items: order.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: path.games, wins: path.wins };
 }
 
+/** Completed items a full build shows (the boots and the support item come on top of these). */
+export const FULL_BUILD_SIZE = 5;
+/** The place of an item in the buy order is trusted when this many timeline games show it; below that the item is placed by how often it is kept. */
+export const MIN_PLACE_GAMES = 3;
+
+/**
+ * The completed items of ONE build, the way blitz.gg and u.gg list them: `anchor` (the build's usual first items, already in their voted order) followed by the
+ * most kept finished items after them, `size` in all, IN THE ORDER THEY ARE BOUGHT. Always returns an order, whatever the sample:
+ *  - which items: the most kept finished items (final inventory, so every game counts, with or without a timeline) among the games that kept all of `anchor`
+ *    (all games when fewer than 5 did); support quest items and boots have their own slots and are never picked here;
+ *  - in which order: the average place in the buy order of the games with a timeline that show the item (`MIN_PLACE_GAMES` or more);
+ *    items no timeline shows come after those, most kept first. So a build with no timeline at all is ordered by how often its items are kept (the best guess there is),
+ *    and callers can tell it is a guess from `timelineGames`.
+ */
+export function fullCore(rows: BuildRow[], items: Map<number, ItemMeta>, anchor: number[], size: number = FULL_BUILD_SIZE): number[] {
+  const games: { kept: Set<number>; seq: number[] }[] = [];
+  for (const raw of rows) {
+    const r = canonRow(raw, items), final = json<number[]>(r.items); if (!final) continue;
+    const kept = new Set(final.filter((id) => isFinished(items.get(id)) && !isSupportUpgrade(items.get(id)))), seq: number[] = [];
+    for (const id of json<number[]>(r.buys) ?? []) if (kept.has(id) && !seq.includes(id)) seq.push(id);
+    games.push({ kept, seq });
+  }
+  const owners = games.filter((g) => anchor.every((id) => g.kept.has(id))), pool = owners.length >= 5 ? owners : games;
+  const count = new Map<number, number>(); for (const g of pool) for (const id of g.kept) if (!anchor.includes(id)) count.set(id, (count.get(id) ?? 0) + 1);
+  const pick = [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, Math.max(0, size - anchor.length)).map(([id]) => id);
+  const place = (id: number): number | null => { const at = pool.filter((g) => g.seq.includes(id)).map((g) => g.seq.indexOf(id)); return at.length >= MIN_PLACE_GAMES ? at.reduce((t, x) => t + x, 0) / at.length : null; };
+  const where = new Map(pick.map((id) => [id, place(id)] as const)), pop = new Map(pick.map((id, i) => [id, i] as const));
+  pick.sort((a, b) => { const pa = where.get(a), pb = where.get(b); return pa != null && pb != null ? pa - pb || pop.get(a)! - pop.get(b)! : pa != null ? -1 : pb != null ? 1 : pop.get(a)! - pop.get(b)!; });
+  return [...anchor, ...pick];
+}
+
 /** Most steps the purchase order shows (the screenshot-style list: components and finished items, in the order they are bought). */
-export const MAX_ORDER_STEPS = 8;
+export const MAX_ORDER_STEPS = 12;
 /** A component is a step of the purchase order when at least this share of the sample bought it. The items of the build order itself are always steps. */
 export const MIN_STEP_SHARE = 0.3;
 
@@ -314,7 +345,7 @@ export function ingredients(id: number, items: Map<number, ItemMeta>, seen: Set<
 /**
  * The purchase order: `order` (the finished build order: core items, usual boots, support item) EXTENDED with the components and the first boots,
  * in the order players buy them (what blitz.gg or u.gg show as "Build order"). Never a different build, only more steps of the same one:
- *  - sample: games with a timeline that kept every core item of `order` (the same games as `buildOrder`); under `minGames` it is null (callers fall back to `order`);
+ *  - sample: games with a timeline that kept the first three core items of `order` (the same games as `buildOrder`); under `minGames` it is null (callers fall back to `order`);
  *  - a purchase counts only when the player KEPT what it leads to (the item itself, or one of its ingredients, transitively): sold items, wards, potions and
  *    misclicks are left out, and a purchase undone or repeated counts once (first purchase);
  *  - a step needs `MIN_STEP_SHARE` of the sample, except the items of `order`, which are always steps (so it always contains every item of `order`, once);
@@ -342,7 +373,7 @@ export function purchaseOrder(rows: BuildRow[], items: Map<number, ItemMeta>, or
       else if (items.get(id)?.boots && bootsId === undefined) continue;                  // no boots slot in the order: the first boots are no step either
       if (!seq.includes(tok)) seq.push(tok);
     }
-    if (core.every((id) => seq.includes(id))) seqs.push({ seq, win: r.win });
+    if (core.slice(0, 3).every((id) => seq.includes(id))) seqs.push({ seq, win: r.win });   // the sample is the games of the first three core items: a sample that had to keep all five would be tiny
   }
   const n = seqs.length; if (n < Math.max(1, minGames)) return null;
   const share = new Map<number, number>(); for (const s of seqs) for (const t of s.seq) share.set(t, (share.get(t) ?? 0) + 1);

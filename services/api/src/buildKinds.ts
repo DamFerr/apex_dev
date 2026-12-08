@@ -1,6 +1,6 @@
 import { MIXED_ARCHETYPES, PURE_ARCHETYPES } from "@apex/schema";
 import type { BuildArchetype, BuildItem, BuildVariant, ChampionBuild, ItemPathStat, PathItem, Role } from "@apex/schema";
-import { computeBuild, isBoots, isFinished, isSupportUpgrade, itemBlocks, itemWpas, LIMITS, purchaseOrder, repairBoots, type BuildRow, type ItemMeta } from "./build";
+import { computeBuild, fullCore, isBoots, isFinished, isSupportUpgrade, itemBlocks, itemWpas, LIMITS, purchaseOrder, repairBoots, type BuildRow, type ItemMeta } from "./build";
 
 /**
  * Build types, rebuilt (owner spec, Nov 2026). Every game becomes a signature [starter, tier 2 boots, core item 1, 2, 3] from its timeline,
@@ -210,12 +210,16 @@ const topKey = (m: Map<string, Tally>) => [...m].sort((a, b) => b[1].games - a[1
 const ids = (k: string) => (k ? k.split(",").map(Number) : []);
 
 /**
- * Situational items (4th to 6th) of ONE build: counted only in that build's games, never the displayed core, and off-archetype items
+ * Situational items of ONE build (every finished item its games kept beyond the displayed core): counted only in that build's games, and off-archetype items
  * (a Crit item in an AP build) only when more than 5% of that build's games have them. Ranked by games, then win rate.
  */
 export function situationalItems(games: GameBuild[], label: BuildArchetype, coreIds: Set<number>, items: Map<number, ItemMeta>, wpas = new Map<number, BuildItem["wpa"]>()): BuildItem[] {
   const t = new Map<number, Tally>();
-  for (const g of games) for (const id of new Set(g.late)) if (!coreIds.has(id) && items.has(id)) { const e = t.get(id) ?? { games: 0, wins: 0 }; e.games++; e.wins += g.win; t.set(id, e); }
+  for (const g of games) {
+    // Kept = in the final inventory, so a sold or swapped purchase is no situational pick. A game without a readable inventory counts what it bought.
+    const final = json<number[]>(g.row.items), kept = final ? new Set(final) : null;
+    for (const id of new Set([...g.core, ...g.late])) if (!coreIds.has(id) && items.has(id) && (!kept || kept.has(id))) { const e = t.get(id) ?? { games: 0, wins: 0 }; e.games++; e.wins += g.win; t.set(id, e); }
+  }
   const allowed = labelTraits(label), onArchetype = (id: number) => !allowed || itemKinds(items.get(id)!).kinds.some((k) => allowed.has(k));
   return [...t].filter(([id, e]) => onArchetype(id) || e.games / games.length > SITUATIONAL_OFF_ARCHETYPE_SHARE)
     .sort((a, b) => b[1].games - a[1].games || b[1].wins / b[1].games - a[1].wins / a[1].games || a[0] - b[0]).slice(0, LIMITS.situational)
@@ -241,12 +245,14 @@ function variantBuild(champion: string, role: Role | null, g: Group, items: Map<
     const places = new Map(coreIdList.map((id) => [id, place(id)] as const));
     coreIdList = [...coreIdList].sort((a, b) => (places.get(a)! === places.get(b)! ? 0 : places.get(a)! - places.get(b)!));
   }
-  const corePath: ItemPathStat = { items: coreIdList.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: sameCore.length, wins: wins(sameCore) };
-  // Build order: the core in its usual order with the most played boots where they are usually bought (the support quest item keeps the slot computeBuild gave it).
+  // The full build (blitz-style): the three voted items plus the next most kept ones up to five, in the order they are bought. games/wins stay those of the three-item core, so the numbers do not move.
+  const fullIds = fullCore(rows, items, coreIdList);
+  const corePath: ItemPathStat = { items: fullIds.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: sameCore.length, wins: wins(sameCore) };
+  // Build order: the full build in its usual order with the most played boots where they are usually bought (no timeline shows it: second, the usual place); the support quest item keeps the slot computeBuild gave it.
   const bootsId = Number(topKey(boot)?.[0] ?? 0), withBoots = sameCore.filter((x) => x.boots === bootsId && x.timeline);
   const at = new Map<string, Tally>(); for (const x of withBoots) tally(at, String(Math.min(x.bootsAt, coreIdList.length)), x.win);
-  const order: PathItem[] = coreIdList.map((id) => ({ id, name: items.get(id)!.name, count: 1 }));
-  if (bootsId && items.has(bootsId)) order.splice(Number(topKey(at)?.[0] ?? coreIdList.length), 0, { id: bootsId, name: items.get(bootsId)!.name, count: 1 });
+  const order: PathItem[] = fullIds.map((id) => ({ id, name: items.get(id)!.name, count: 1 }));
+  if (bootsId && items.has(bootsId)) order.splice(Math.min(Number(topKey(at)?.[0] ?? 1), order.length), 0, { id: bootsId, name: items.get(bootsId)!.name, count: 1 });
   const sup = base.buildOrder?.items.findIndex((i) => isSupportUpgrade(items.get(i.id))) ?? -1;
   if (sup >= 0) order.splice(Math.min(sup, order.length), 0, base.buildOrder!.items[sup]!);
   const buildOrder: ItemPathStat = { items: order, games: sameCore.length, wins: wins(sameCore) };
@@ -255,7 +261,7 @@ function variantBuild(champion: string, role: Role | null, g: Group, items: Map<
   const counts = new Map<number, number>(); for (const id of ids(starKey ?? "")) counts.set(id, (counts.get(id) ?? 0) + 1);
   const startItems: ItemPathStat | null = starKey ? { items: [...counts].map(([id, c]): PathItem => ({ id, name: items.get(id)!.name, count: c })), games: startGames.length, wins: wins(startGames) } : base.startItems;
   // Items: computeBuild's blocks for the group's games, with the Core block following the chosen order and the Situational block rebuilt from slots 4 to 6 of this build only.
-  const blocks = itemBlocks(rows, items, itemWpas(rows, items), coreIdList), shownCore = new Set((blocks.find((b) => b.name === "Core items")?.items ?? []).map((i) => i.id));
+  const blocks = itemBlocks(rows, items, itemWpas(rows, items), fullIds), shownCore = new Set((blocks.find((b) => b.name === "Core items")?.items ?? []).map((i) => i.id));
   const wpaOf = new Map<number, BuildItem["wpa"]>(blocks.flatMap((b) => b.items).filter((i) => i.wpa).map((i) => [i.id, i.wpa] as const));
   const situational = situationalItems(g.games, g.label, shownCore.size ? shownCore : new Set(coreIdList), items, wpaOf);
   const rank = (n: string) => ["Support item", "Boots", "Core items", "Situational"].indexOf(n);
