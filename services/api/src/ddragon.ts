@@ -23,18 +23,24 @@ export function itemStats(description: string | undefined): string[] {
 }
 export interface DD { champs: Champs; items: Map<number, { name: string; total: number; hasUpgrade: boolean; boots?: boolean; tags?: string[]; stats?: string[]; transformOf?: number }>; runes: Map<number, string> }
 
+interface RawItem { gold: { total: number; purchasable?: boolean }; from?: string[]; into?: string[]; specialRecipe?: number; inStore?: boolean }
 /**
- * Items that TRANSFORM into another item without a purchase (Manamune -> Muramana, Archangel's Staff -> Seraph's Embrace, Winter's Approach -> Fimbulwinter),
- * found by their shape in Data Dragon instead of by name: the transformed item has exactly ONE ingredient (the base) and costs exactly as much as it (a real
- * upgrade always adds a recipe cost). Only finished-item prices count (2000+), so the support quest items and boots can never match.
- * Returns transformed id -> base id. Names are a second net in `build.ts` (`TRANSFORMS`), this one also catches renamed and future items.
+ * Items that TRANSFORM into another item without a purchase (Manamune -> Muramana, Whispering Circlet -> Diadem of Songs ...), found from how Data Dragon
+ * describes them, never by name. Returns transformed id -> base id. The base must have a finished-item price (2000+), so support quest items and boots never match.
+ * Any one of these is enough:
+ *  1. the item is not sold in the shop and its `specialRecipe` names the base;
+ *  2. the item has exactly one ingredient (the base) and costs exactly as much (a real upgrade always adds a recipe cost);
+ *  3. the base lists it in `into`, it is not sold in the shop and costs the same.
  */
-export function transformPairs(data: Record<string, { gold: { total: number }; from?: string[] }>): Map<number, number> {
+export function transformPairs(data: Record<string, RawItem>): Map<number, number> {
   const out = new Map<number, number>();
+  const unsold = (i: RawItem) => i.inStore === false || i.gold.purchasable === false;
+  const add = (id: string, baseId: string) => { const base = data[baseId]; if (base && baseId !== id && base.gold.total >= 2000 && !out.has(Number(id))) out.set(Number(id), Number(baseId)); };
   for (const [id, i] of Object.entries(data)) {
-    const from = i.from; if (from?.length !== 1) continue;
-    const base = data[from[0]!]; if (base && base.gold.total >= 2000 && base.gold.total === i.gold.total) out.set(Number(id), Number(from[0]));
+    if (unsold(i) && i.specialRecipe) add(id, String(i.specialRecipe));
+    if (i.from?.length === 1 && data[i.from[0]!]?.gold.total === i.gold.total) add(id, i.from[0]!);
   }
+  for (const [baseId, base] of Object.entries(data)) for (const id of base.into ?? []) { const i = data[id]; if (i && unsold(i) && i.gold.total === base.gold.total) add(id, baseId); }
   return out;
 }
 
@@ -45,7 +51,7 @@ export function ddLoader(fetchFn: typeof fetch = fetch): () => Promise<DD> {
     const base = "https://ddragon.leagueoflegends.com", v = (await json<string[]>(`${base}/api/versions.json`))[0];
     const [ch, it, ru] = await Promise.all([
       json<{ data: Record<string, { id: string; key: string; name: string; tags: string[] }> }>(`${base}/cdn/${v}/data/en_US/champion.json`),
-      json<{ data: Record<string, { name: string; gold: { total: number }; into?: string[]; from?: string[]; tags?: string[]; description?: string }> }>(`${base}/cdn/${v}/data/en_US/item.json`),
+      json<{ data: Record<string, { name: string; gold: { total: number; purchasable?: boolean }; into?: string[]; from?: string[]; specialRecipe?: number; inStore?: boolean; tags?: string[]; description?: string }> }>(`${base}/cdn/${v}/data/en_US/item.json`),
       json<{ slots: { runes: { id: number; name: string }[] }[] }[]>(`${base}/cdn/${v}/data/en_US/runesReforged.json`),
     ]);
     const transforms = transformPairs(it.data);

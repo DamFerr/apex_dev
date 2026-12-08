@@ -234,7 +234,13 @@ function variantBuild(champion: string, role: Role | null, g: Group, items: Map<
   // the others only have the final inventory in slot order (an item built from an early Tear keeps slot 1), which is not the order the items were bought in.
   const sameCore = g.games.filter((x) => setKey(x.core) === topKey(core)![0]), ordered = sameCore.some((x) => x.timeline);
   const orderVotes = new Map<string, Tally>(); for (const x of sameCore) if (!ordered || x.timeline) tally(orderVotes, x.core.join(","), x.win);
-  const coreIdList = ids(topKey(orderVotes)![0]);
+  let coreIdList = ids(topKey(orderVotes)![0]);
+  // No timeline game owns exactly this set: slot order says nothing about purchase order, so place each item by where the build's timeline games bought it.
+  if (!ordered) {
+    const place = (id: number) => { const at = g.games.filter((x) => x.timeline).map((x) => [...x.core, ...x.late].indexOf(id)).filter((i) => i >= 0); return at.length ? at.reduce((n, i) => n + i, 0) / at.length : Infinity; };
+    const places = new Map(coreIdList.map((id) => [id, place(id)] as const));
+    coreIdList = [...coreIdList].sort((a, b) => (places.get(a)! === places.get(b)! ? 0 : places.get(a)! - places.get(b)!));
+  }
   const corePath: ItemPathStat = { items: coreIdList.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: sameCore.length, wins: wins(sameCore) };
   // Build order: the core in its usual order with the most played boots where they are usually bought (the support quest item keeps the slot computeBuild gave it).
   const bootsId = Number(topKey(boot)?.[0] ?? 0), withBoots = sameCore.filter((x) => x.boots === bootsId && x.timeline);
