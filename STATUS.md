@@ -15,8 +15,10 @@
 ## Next Step
 **K (full spec: `PLAN.md` section 8, "K"). K.0 to K.4 DONE (Dec 9 2026).** K.3 verified on the VPS (blocks returned). K.4: `apps/desktop/src/app/BuildBlock.tsx` on the champion page above the old `BuildPanel` (desktop typecheck ok, 184 unit tests, e2e `buildblock` + `champions` pass; not seen with real data). Spells follow the Flash-key setting in the new block (K spec); old panel unchanged.
 **Support item fix (Dec 9, api 442/442, tsc clean; NOT checked after deploy):** Riot timelines mostly lack purchase events for the support line (Thresh 3000 games: Atlas in start 0, quest item in buys 424, kept 2907). Starter adds `rules.questStarter` when the game ended with the quest line; the support slot comes from the final inventory, its place from the games that show it. Owner deploys and checks Thresh.
+**Type grouping fix (Dec 9):** real data showed types with 0 timeline games (Ezreal On-Hit / AD, 1408 games). `buildTypes.ts`: timeline games name the types, other full-build games join by owned items. Needs deploy; owner checks every Ezreal type has timeline games. The old panel still uses the old grouping until K.5. Thresh support fix verified.
+Open (owner's screenshots): at 1900px the runes column is very wide and leaves empty space; tidy in K.5.
 Known: the build-type signature still uses the OLD finished-item rule (a Muramana game groups by Muramana, not Manamune).
-Next: owner confirms Thresh, then **K.5** (remove old Items / Runes blocks and `BuildPanel`; move `RunesColumn` / `SkillBlock` into the new component first, it imports them).
+Next: owner confirms the Ezreal types, then **K.5** (remove old Items / Runes blocks and `BuildPanel`; move `RunesColumn` / `SkillBlock` into the new component first, it imports them).
 
 ## Files to Read Next
 1. Only if Thresh is still wrong: `services/api/src/{buildBlock,itemRules}.ts`. 2. K.5: `apps/desktop/src/app/{BuildBlock,BuildPanel,ChampionPage}.tsx`, `apps/desktop/e2e/champions.spec.ts`, `packages/lcu-core/src/items.ts`. 3. K.6: `grep -n "BuildPanel" apps/desktop/src`, `packages/lcu-core/src/pageBuild.ts`. 4. Backup / open mode: `scripts/backup-db.sh`, `docs/DEPLOY.md`.
