@@ -93,6 +93,17 @@ function TypeIcons({ t }: { t: BuildBlockType }) {
     {t.order?.slots.slice(0, 4).map((s) => <GameIcon key={s.id} kind="item" id={s.shownId ?? s.id} name={s.name} size={22} />)}</span>);
 }
 
+const SORTS = [["common", "Common"], ["winrate", "Win rate"]] as const;
+/** One build type: label and win rate, games, and the icons that tell it apart. */
+function TypeButton({ x, on, onClick }: { x: BuildBlockType; on: boolean; onClick: () => void }) {
+  return (<button onClick={onClick} aria-pressed={on} aria-label={`${x.label} build, ${x.games} games`}
+    className={`focus-ring w-full text-left rounded-lg border p-2.5 space-y-1.5 transition-colors ${on ? "border-accent/60 bg-accent/15" : "border-line/10 hover:bg-raised/60"}`}>
+    <span className="flex items-baseline justify-between gap-2 text-sm"><span className="font-display font-semibold">{x.label}</span><WinRate wins={x.wins} games={x.games} /></span>
+    <span className="block text-[11px] text-muted" title={`${x.timelineGames.toLocaleString()} of them have a timeline: starter and build order come from those`}>{x.games.toLocaleString()} games<LowBadge games={x.games} /></span>
+    <TypeIcons t={x} />
+  </button>);
+}
+
 /** The build block (K): build types on the left, runes in the middle, items on the right, spells and skill order underneath. `role` is the page's role switch. */
 export function BuildBlock({ id, role, pick }: { id: string; role?: Role; pick?: BlockPick }) {
   const { data, isLoading, isError } = useChampionBuild(id, role), [sort, setSort] = useState<Sort>("common"), [picked, setPicked] = useState("");
@@ -105,21 +116,22 @@ export function BuildBlock({ id, role, pick }: { id: string; role?: Role; pick?:
   // Three columns need the full page width: the setup page has the draft panel beside the block, so it keeps two.
   const wide = !pick;
   return (<section className="glass rounded-lg p-3" aria-label="Build block">
-    <div className={`grid gap-3 grid-cols-[210px_minmax(0,1fr)] ${wide ? "min-[1400px]:grid-cols-[210px_minmax(0,1fr)_440px]" : ""}`}>
-      <div className={`${CARD} space-y-2`} role="group" aria-label="Build types">
-        <div className="flex gap-1.5">{([["common", "Common"], ["winrate", "Win rate"]] as const).map(([k, l]) => <Chip key={k} active={sort === k} onClick={() => { setSort(k); setPicked(""); }}>{l}</Chip>)}</div>
-        <ul className="space-y-1.5">{sorted.map((x) => <li key={x.id}><button onClick={() => (pick ? pick.onChange({ variantId: x.id }) : setPicked(x.id))} aria-pressed={x.id === t.id} aria-label={`${x.label} build, ${x.games} games`}
-          className={`focus-ring w-full text-left rounded-lg border p-2.5 space-y-1.5 transition-colors ${x.id === t.id ? "border-accent/60 bg-accent/15" : "border-line/10 hover:bg-raised/60"}`}>
-          <span className="flex items-baseline justify-between gap-2 text-sm"><span className="font-display font-semibold">{x.label}</span><WinRate wins={x.wins} games={x.games} /></span>
-          <span className="block text-[11px] text-muted" title={`${x.timelineGames.toLocaleString()} of them have a timeline: starter and build order come from those`}>{x.games.toLocaleString()} games<LowBadge games={x.games} /></span>
-          <TypeIcons t={x} />
-        </button></li>)}</ul>
-      </div>
+    {wide && <div className={`${CARD} space-y-2 mb-3`} role="group" aria-label="Build types">
+      <div className="flex flex-wrap items-center gap-1.5"><span className="text-xs text-muted mr-1">Build</span>{SORTS.map(([k, l]) => <Chip key={k} active={sort === k} onClick={() => { setSort(k); setPicked(""); }}>{l}</Chip>)}</div>
+      <ul className="grid gap-2 grid-cols-[repeat(auto-fit,minmax(220px,1fr))]">{sorted.map((x) => <li key={x.id}><TypeButton x={x} on={x.id === t.id} onClick={() => setPicked(x.id)} /></li>)}</ul>
+    </div>}
+    <div className={`grid gap-3 ${wide ? "grid-cols-1 min-[1400px]:grid-cols-[minmax(0,1fr)_440px]" : "grid-cols-[210px_minmax(0,1fr)]"}`}>
+      {!wide && <div className={`${CARD} space-y-2`} role="group" aria-label="Build types">
+        <div className="flex gap-1.5">{SORTS.map(([k, l]) => <Chip key={k} active={sort === k} onClick={() => { setSort(k); setPicked(""); }}>{l}</Chip>)}</div>
+        <ul className="space-y-1.5">{sorted.map((x) => <li key={x.id}><TypeButton x={x} on={x.id === t.id} onClick={() => (pick ? pick.onChange({ variantId: x.id }) : setPicked(x.id))} /></li>)}</ul>
+      </div>}
       <Fragment key={t.id}>
-        <div className={`${CARD} min-w-0`}><RunesColumn b={t} compact choose={pick && { index: pick.runeIndex, onPick: (i) => pick.onChange({ ...pick.sel, runePage: i, customRunes: undefined }), custom: pick.sel.customRunes, onCustom: (c) => pick.onChange({ ...pick.sel, customRunes: c ?? undefined }) }} /></div>
-        <div className={`${CARD} min-w-0 col-span-2 ${wide ? "min-[1400px]:col-span-1 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:row-span-2" : ""}`}><ItemsColumn t={t} /></div>
-        <div className={`${CARD} min-w-0 ${wide ? "min-[1400px]:row-start-2" : ""}`}><Spells t={t} pick={pick} /></div>
-        <div className={`${CARD} min-w-0 ${wide ? "min-[1400px]:row-start-2" : ""}`}>{t.skillOrder ? <SkillBlock id={id} b={t} /> : <p className="text-sm text-muted">No skill order yet.</p>}</div>
+        <div className={`${CARD} min-w-0`}><RunesColumn b={t} compact wide={wide} choose={pick && { index: pick.runeIndex, onPick: (i) => pick.onChange({ ...pick.sel, runePage: i, customRunes: undefined }), custom: pick.sel.customRunes, onCustom: (c) => pick.onChange({ ...pick.sel, customRunes: c ?? undefined }) }} /></div>
+        <div className={`${CARD} min-w-0 ${wide ? "min-[1400px]:col-start-2 min-[1400px]:row-start-1 min-[1400px]:row-span-2" : "col-span-2"}`}><ItemsColumn t={t} /></div>
+        <div className={wide ? "grid gap-3 grid-cols-[210px_minmax(0,1fr)] min-w-0 min-[1400px]:row-start-2" : "contents"}>
+          <div className={`${CARD} min-w-0`}><Spells t={t} pick={pick} /></div>
+          <div className={`${CARD} min-w-0`}>{t.skillOrder ? <SkillBlock id={id} b={t} /> : <p className="text-sm text-muted">No skill order yet.</p>}</div>
+        </div>
       </Fragment>
     </div>
   </section>);
