@@ -25,7 +25,7 @@ export function buildBlocks(rows: BuildRow[], items: Map<number, ItemMeta & Item
     return {
       id: archetypeId(g.label), label: g.label, games: b.games, wins: b.wins, timelineGames: b.timelineGames,
       starter: b.starter && { ...b.starter, items: b.starter.items.map((i) => ({ ...i, name: name(i.id) })) },
-      order: b.order && { ...b.order, slots: b.order.slots.map((s) => ({ ...s, name: name(s.id) })), steps: b.order.steps.map((s) => ({ ...s, name: name(s.id) })) },
+      order: b.order && { ...b.order, slots: b.order.slots.map((s) => ({ ...s, name: name(s.shownId ?? s.id) })), steps: b.order.steps.map((s) => ({ ...s, name: name(s.shownId ?? s.id) })) },
       items: { restSlots: b.items.restSlots, rest: b.items.rest.map(item), bootsOptions: b.items.bootsOptions.map(item), situational: b.items.situational.map(item) },
       spellPairs: b.spellPairs, skillOrder: b.skillOrder, keystones: b.keystones, runePages: b.runePages,
     };

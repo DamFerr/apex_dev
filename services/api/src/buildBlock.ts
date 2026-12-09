@@ -28,12 +28,17 @@ export const BOOTS_OUTSIDE_SLOTS: readonly Role[] = ["ADC", "SUPPORT"];
 export const MIN_LATE_GAMES = 2;
 /** The boots slot / support quest item slot exists when the most common one is kept in at least this share of the timeline games. */
 export const BOOTS_SLOT_SHARE = 0.5, SUPPORT_SLOT_SHARE = 0.5;
+/** Owner, Dec 9 2026: in these roles the page DRAWS the tier 3 boots (the upgrade of the tier 2 boots), while the order keeps the tier 2 boots, which the item set can buy. */
+export const TIER3_BOOTS_ROLES: readonly Role[] = ["MID"];
+/** The tier 3 form is shown when it is kept in at least this share of the games that ended with that boots (any form). */
+export const TIER3_SHARE = 0.5;
 
 export interface StarterSet { items: { id: number; count: number }[]; games: number; wins: number }
 export type SlotKind = "legendary" | "boots" | "support";
-export interface OrderSlot { id: number; kind: SlotKind }
+/** `shownId`: only for display (tier 3 boots of a mid laner); `id` stays the buyable tier 2 form that item sets and the overlay use. */
+export interface OrderSlot { id: number; kind: SlotKind; shownId?: number }
 /** One purchase of the order. `forId` is the slot item a component is bought for (null for the item itself). */
-export interface PurchaseStep { id: number; count: number; kind: "component" | "item"; slot: SlotKind | null; forId: number | null }
+export interface PurchaseStep { id: number; count: number; kind: "component" | "item"; slot: SlotKind | null; forId: number | null; shownId?: number }
 export interface BuildOrder {
   slots: OrderSlot[]; steps: PurchaseStep[];
   /** Games (and wins) that played exactly the winning tuple (same ordered core, boots position, support item). */
@@ -95,6 +100,28 @@ function starterSet(games: { win: number; start: number[] }[]): StarterSet | nul
   const top = mode(tally); if (!top) return null;
   const count = new Map<number, number>(); for (const id of top[0].split(",").map(Number)) count.set(id, (count.get(id) ?? 0) + 1);
   return { items: [...count].map(([id, c]) => ({ id, count: c })), games: top[1].games, wins: top[1].wins };
+}
+
+/**
+ * Display only: the most common tier 3 form of the order's boots, when the games ended with it often enough (`TIER3_SHARE`). Never changes `id`:
+ * tier 3 boots are an upgrade and cannot be bought, so the item set must keep the tier 2 boots. Games without boots in the final inventory (7th slot, old data)
+ * use the last boots they bought, as `keptItems` does. Returns the order unchanged when there is nothing to show.
+ */
+export function withTier3Boots(order: BuildOrder, rows: BuildRow[], rules: ItemRules): BuildOrder {
+  const main = order.slots.find((s) => s.kind === "boots"); if (!main) return order;
+  const forms = new Map<number, number>(); let games = 0;
+  for (const r of rows) {
+    const bootsOf = (ids: number[]) => ids.filter((id) => rules.isBoots(rules.canonical(id)));
+    const raw = bootsOf(ints(r.items)).length ? bootsOf(ints(r.items)) : bootsOf(ints(r.buys)).slice(-1);
+    if (!raw.some((id) => rules.canonical(id) === main.id)) continue;
+    games++; for (const id of raw) if (id !== main.id && rules.canonical(id) === main.id) forms.set(id, (forms.get(id) ?? 0) + 1);
+  }
+  const best = [...forms].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  if (!best || best[1] / games < TIER3_SHARE) return order;
+  const shownId = best[0], isMain = (x: { id: number; kind?: string; slot?: string | null }) => x.id === main.id;
+  return { ...order,
+    slots: order.slots.map((s) => (s.kind === "boots" && isMain(s) ? { ...s, shownId } : s)),
+    steps: order.steps.map((s) => (s.kind === "item" && s.slot === "boots" && isMain(s) ? { ...s, shownId } : s)) };
 }
 
 /**
@@ -192,7 +219,7 @@ function buildOrder(all: Played[], rules: ItemRules, role: Role | null): BuildOr
  */
 export function buildBlock(rows: BuildRow[], rules: ItemRules, wpas: Map<number, ItemWpa> = itemWpasByRules(rows, rules), role: Role | null = null): BuildBlock {
   const timeline = rows.map((r) => play(r, rules)).filter((g): g is Played => !!g), withBuys = rows.filter((r) => ints(r.buys).length);
-  const order = buildOrder(timeline, rules, role);
+  const base = buildOrder(timeline, rules, role), order = base && role && TIER3_BOOTS_ROLES.includes(role) ? withTier3Boots(base, rows, rules) : base;
   return {
     games: rows.length, wins: rows.reduce((a, r) => a + (r.win ? 1 : 0), 0), timelineGames: withBuys.length,
     starter: starterSet(withBuys.map((r) => ({ win: r.win, start: startOf(r, rules) }))),

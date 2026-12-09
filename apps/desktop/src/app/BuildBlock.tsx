@@ -54,7 +54,7 @@ function ItemsColumn({ t }: { t: BuildBlockType }) {
     </Section>}
     {order && <Section title="Build order" hint="Components (small) and finished items in the order they are usually bought" stat={order}>
       <ol className="flex flex-wrap items-center gap-x-0.5 gap-y-2">{order.steps.map((s, i) => <li key={i} data-kind={s.kind} className="inline-flex items-center gap-0.5">
-        <span className={`inline-flex rounded-md ${s.kind === "item" ? "ring-1 ring-gold/70" : ""}`}><GameIcon kind="item" id={s.id} name={s.name} count={s.count} size={s.kind === "item" ? 36 : 26} /></span>
+        <span className={`inline-flex rounded-md ${s.kind === "item" ? "ring-1 ring-gold/70" : ""}`}><GameIcon kind="item" id={s.shownId ?? s.id} name={s.name} count={s.count} size={s.kind === "item" ? 36 : 26} /></span>
         {i < order.steps.length - 1 && <ChevronRight size={12} className="text-muted/70 shrink-0" aria-hidden />}</li>)}</ol>
     </Section>}
     {!order && <p className="text-xs text-muted">{t.timelineGames ? "Not enough finished items in timeline games for a build order." : "No timeline games yet: no start or build order."}</p>}
@@ -86,7 +86,7 @@ function Spells({ t, pick }: { t: BuildBlockType; pick?: BlockPick }) {
 function TypeIcons({ t }: { t: BuildBlockType }) {
   const key = t.runePages[0]?.perkIds[0] ?? t.keystones[0]?.id;
   return (<span className="flex flex-wrap items-center gap-1">{key && <GameIcon kind="rune" id={key} size={22} />}
-    {t.order?.slots.slice(0, 4).map((s) => <GameIcon key={s.id} kind="item" id={s.id} name={s.name} size={22} />)}</span>);
+    {t.order?.slots.slice(0, 4).map((s) => <GameIcon key={s.id} kind="item" id={s.shownId ?? s.id} name={s.name} size={22} />)}</span>);
 }
 
 /** The build block (K): build types on the left, runes in the middle, items on the right, spells and skill order underneath. `role` is the page's role switch. */

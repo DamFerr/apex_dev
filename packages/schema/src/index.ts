@@ -100,14 +100,15 @@ export interface ChampionBuild {
 export interface BlockItem { id: number; name: string; games: number; wins: number; wpa?: ItemWpa }
 export type BlockSlotKind = "legendary" | "boots" | "support";
 /** One purchase of the build order: a direct component (`kind` "component", bought for `forId`) or the item itself. */
-export interface BlockStep { id: number; name: string; count: number; kind: "component" | "item"; slot: BlockSlotKind | null; forId: number | null }
+/** `shownId`: what the page DRAWS when it differs from `id` (mid laners: the tier 3 boots; `id` stays the tier 2 boots, the one the item set buys). */
+export interface BlockStep { id: number; name: string; count: number; kind: "component" | "item"; slot: BlockSlotKind | null; forId: number | null; shownId?: number }
 /** One build type of the new build block. Games and wins are all games of the type; `timelineGames` are those that starter and order are based on. */
 export interface BuildBlockType {
   id: string; label: BuildArchetype; games: number; wins: number; timelineGames: number;
   /** The most common exact start set of the timeline games (potions, wards, pets included). */
   starter: { items: { id: number; name: string; count: number }[]; games: number; wins: number } | null;
   /** First three kept legendary items + boots + support quest item as real purchase steps (direct components only), then the later legendary items in purchase order as plain items, until the build is full (6 legendary items for an ADC, boots outside the 6 slots in the bot lane). `games`: games that played exactly the first part. Null without timeline games. */
-  order: { slots: { id: number; name: string; kind: BlockSlotKind }[]; steps: BlockStep[]; games: number; wins: number } | null;
+  order: { slots: { id: number; name: string; kind: BlockSlotKind; shownId?: number }[]; steps: BlockStep[]; games: number; wins: number } | null;
   /** `restSlots` = how many items the type usually keeps beyond the order; `rest` = the most played of them (no path); the rest of the legendary items are `situational`. */
   items: { restSlots: number; rest: BlockItem[]; bootsOptions: BlockItem[]; situational: BlockItem[] };
   spellPairs: SpellPairStat[]; skillOrder: SkillOrderStat | null; keystones: KeystoneStat[]; runePages: RunePageStat[];
