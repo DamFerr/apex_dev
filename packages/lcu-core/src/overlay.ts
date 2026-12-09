@@ -1,4 +1,4 @@
-import type { Role } from "@apex/schema";
+import type { ChampionBuild, Role, SkillOrderStat } from "@apex/schema";
 import type { DraftState } from "./draft";
 import type { GameflowPhase } from "./types";
 
@@ -60,3 +60,23 @@ export const START_ITEMS_MS = 45_000;
  * (not your inventory, gold or the game clock), so it cannot know what you bought. `shownAt` null = not shown yet = full time left.
  */
 export const startItemsLeftMs = (shownAt: number | null, now: number, ttl = START_ITEMS_MS) => shownAt === null ? ttl : Math.max(0, Math.min(ttl, shownAt + ttl - now));
+
+/** What the in-game overlay shows of a build. */
+export interface OverlayBuild {
+  skillOrder: SkillOrderStat | null;
+  /** The usual start set (with counts), from timeline games. */
+  start: { id: number; name: string; count: number }[] | null;
+  /** The first three legendary items, the boots and the support item in the order they are usually bought (finished items only). */
+  items: { id: number; name: string }[];
+}
+
+/**
+ * The overlay shows the same build as the page opens with (K.5b-2): the first build type of the Common order. Without an order (no timeline games) it
+ * shows no items, only the most common boots when there are some. null = no build block for this champion yet.
+ */
+export function overlayBuild(build: Pick<ChampionBuild, "blocks"> | null): OverlayBuild | null {
+  const bb = build?.blocks, t = bb && (bb.types.find((x) => x.id === bb.order.common[0]) ?? bb.types[0]);
+  if (!t) return null;
+  const boots = t.items.bootsOptions[0];
+  return { skillOrder: t.skillOrder, start: t.starter?.items ?? null, items: t.order ? t.order.slots.map(({ id, name }) => ({ id, name })) : boots ? [{ id: boots.id, name: boots.name }] : [] };
+}
