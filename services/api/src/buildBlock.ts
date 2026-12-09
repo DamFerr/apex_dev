@@ -96,6 +96,27 @@ function starterSet(games: { win: number; start: number[] }[]): StarterSet | nul
   return { items: [...count].map(([id, c]) => ({ id, count: c })), games: top[1].games, wins: top[1].wins };
 }
 
+/**
+ * The later items of one build as a chain (K.8b). `lates`: per game, the kept legendary items bought after the core, in purchase order.
+ * Item N is the most common NEXT purchase among the games that contain every item chosen so far (in any order, so a swapped purchase still
+ * counts as the same build), needing `minGames` of them. Games that ended before reaching an item simply do not vote for it. Ties: smaller id.
+ * Result: up to `count` items in purchase order; shorter when the sample runs out. A later item that is only situational (rarely the next buy
+ * of the common path, e.g. Guardian Angel) stays out and shows in the situational list.
+ */
+export function pickLate(lates: number[][], count: number, minGames = MIN_LATE_GAMES): number[] {
+  const chosen: number[] = [];
+  let pool = lates;
+  while (chosen.length < count) {
+    const tally = new Map<number, number>();
+    for (const l of pool) { const next = l.find((id) => !chosen.includes(id)); if (next !== undefined) tally.set(next, (tally.get(next) ?? 0) + 1); }
+    const best = [...tally].filter(([, n]) => n >= minGames).sort((x, y) => y[1] - x[1] || x[0] - y[0])[0];
+    if (!best) break;
+    chosen.push(best[0]);
+    pool = pool.filter((l) => l.includes(best[0]));
+  }
+  return chosen;
+}
+
 function buildOrder(all: Played[], rules: ItemRules, role: Role | null): BuildOrder | null {
   // Full builds decide the order; shorter games (stomps, remakes) only count when no game has three kept legendary items.
   const full = all.filter((g) => g.core.length === CORE_SIZE), games = full.length ? full : all;
@@ -150,18 +171,14 @@ function buildOrder(all: Played[], rules: ItemRules, role: Role | null): BuildOr
     entries.push({ key, seq: n++, step: { id: s.id, count: 1, kind: "item", slot: s.kind, forId: null } });
   }
   entries.sort((a, b) => a.key - b.key || a.seq - b.seq);
-  // Later legendary items: the most played ones after the core (only timeline games say in which order they were bought), listed by their usual place.
-  // They are plain items: no components. Games that never reached a later item simply do not vote for it.
-  const lateStat = new Map<number, { games: number; at: number[] }>();
-  for (const g of games) g.late.forEach((id, i) => { const e = lateStat.get(id) ?? lateStat.set(id, { games: 0, at: [] }).get(id)!; e.games++; e.at.push(i); });
+  // Later legendary items (K.8b): a real build, not a vote per item. Only timeline games say in which order items were bought.
   // The order is always the FULL build of the role: every slot of the inventory filled (6 legendary items for an ADC, 5 + boots for a mid laner,
-  // 5 + the support item for a support without boots ...), not just what the games had bought when they ended. The most played items after the core
-  // fill it, listed by their usual place; an item needs MIN_LATE_GAMES games, so a thin sample may leave the order shorter.
+  // 5 + the support item for a support without boots ...). Each later item is the most common next purchase among the games that
+  // followed the items chosen so far (pickLate); a thin sample may leave the order shorter.
   const bootsTakeSlot = slots.some((s) => s.kind === "boots") && !(role && BOOTS_OUTSIDE_SLOTS.includes(role));
   const fullLegendary = ITEM_SLOTS - (slots.some((s) => s.kind === "support") ? 1 : 0) - (bootsTakeSlot ? 1 : 0);
   const lateCount = Math.max(0, Math.min(MAX_LATE, fullLegendary - CORE_SIZE));
-  const late = [...lateStat].filter(([, e]) => e.games >= MIN_LATE_GAMES).sort((a, b) => b[1].games - a[1].games || a[0] - b[0]).slice(0, lateCount)
-    .sort((a, b) => median(a[1].at) - median(b[1].at) || b[1].games - a[1].games || a[0] - b[0]).map(([id]) => id);
+  const late = pickLate(games.map((g) => g.late), lateCount);
   const slotList = [...slots.map(({ id, kind }) => ({ id, kind })), ...late.map((id) => ({ id, kind: "legendary" as SlotKind }))];
   const steps = [...entries.map((e) => e.step), ...late.map((id): PurchaseStep => ({ id, count: 1, kind: "item", slot: "legendary", forId: null }))];
   return { slots: slotList, steps, games: top[1].games, wins: top[1].wins };

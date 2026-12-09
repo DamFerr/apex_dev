@@ -96,7 +96,7 @@ describe("the order is the full build of the role (all item slots filled)", () =
     expect(b.items.rest).toEqual([]);
   });
   it("any other role (or none) has boots in a normal slot: 5 legendary + boots", () => {
-    expect(ids(buildBlock(games(20), rules, undefined, "MID"))).toEqual([4001, 3020, 4002, 4003, 4005, 4004]);   // equally played: the lower ids win the two places, then bought order
+    expect(ids(buildBlock(games(20), rules, undefined, "MID"))).toEqual([4001, 3020, 4002, 4003, 4006, 4005]);   // K.8b: the chain follows the real purchases, so the first two later buys (4006, 4005), not a vote
     expect(ids(buildBlock(games(20), rules))).toHaveLength(6);
   });
   it("the order is full even though most games ended before the last items (the 6th item needs only 2 games)", () => {
