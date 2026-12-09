@@ -4,7 +4,7 @@
  *
  * Words used here:
  *  - legendary: a finished, assembled item (not boots, consumable, trinket or component) at the top of its recipe tree;
- *  - upgrade form: an item built from exactly ONE finished item, alone (Muramana from Manamune, Diadem of Songs from Whispering Circlet, tier 3 boots from tier 2
+ *  - upgrade form: an item built from exactly ONE finished item, alone (or, when Data Dragon gives it no recipe, an orphan found by shape, see K.1c below) (Muramana from Manamune, Diadem of Songs from Whispering Circlet, tier 3 boots from tier 2
  *    boots). It is the same slot of the build, so it is SHOWN AND COUNTED AS ITS BASE FORM (`canonical`). Upgrades are NOT purchasable, so rules never filter by `purchasable`;
  *  - quest item: one of SEVERAL forms of the same unfinished base (the five support quest items are all built from Bounty of Worlds): a choice the player makes, shown as it is.
  */
@@ -61,6 +61,21 @@ export function buildItemRules(items: Map<number, ItemData>): ItemRules {
     const names = new Set(forms.map((f) => get(f)!.name));
     if (finishedBase(base) && names.size === 1) forms.forEach((f) => formOf.set(f, base));     // one upgrade of a finished item: the same slot of the build
     else if (!finishedBase(base) && names.size >= 2 && forms.every((f) => (get(f)!.base ?? 1) === 0)) forms.forEach((f) => quest.add(f));   // several FREE forms of one unfinished base: a choice (support quest items)
+  }
+  // K.1c: Data Dragon 16.24.1 gives the transform items (Muramana, Seraph's Embrace, Fimbulwinter, Diadem of Songs) NO recipe at all: no `from`, no `into`, not
+  // purchasable, and the same `gold.total` as their base. So they are found by shape: an orphan that is not bought, priced like a finished item, next to ONE finished
+  // item (by name) of the same total that shares at least two tags. The base that lists the orphan in its `into` wins (Whispering Circlet -> Diadem); otherwise the
+  // closest id (3042 -> 3004, not the Arena copy 323004). Gargoyle-like items that have a recipe are not orphans and never fold.
+  const tagsOf = (id: number) => new Set(get(id)?.tags ?? []);
+  const shared = (a: number, b: number) => { const t = tagsOf(b); return [...tagsOf(a)].filter((x) => t.has(x)).length; };
+  const MIN_SHARED_TAGS = 2;
+  for (const [id, it] of items) {
+    if (formOf.has(id) || quest.has(id) || it.purchasable !== false || it.from?.length || it.into?.length || it.total < LEGENDARY_MIN_GOLD) continue;
+    const cands = [...items].filter(([b, bi]) => b !== id && !formOf.has(b) && !quest.has(b) && bi.total === it.total && finishedBase(b) && !bootsLike(b) && shared(id, b) >= MIN_SHARED_TAGS);
+    const linked = cands.filter(([, bi]) => bi.into?.includes(id));
+    const from = linked.length ? linked : cands, top = Math.max(0, ...from.map(([b]) => shared(id, b))), pool = from.filter(([b]) => shared(id, b) === top);   // the most shared tags (Seraph's shares 3 with Archangel's Staff, only 2 with Manamune of the same price)
+    if (new Set(pool.map(([, bi]) => bi.name)).size !== 1) continue;       // none or ambiguous: no guess
+    formOf.set(id, pool.map(([b]) => b).sort((a, b) => Math.abs(a - id) - Math.abs(b - id) || a - b)[0]!);
   }
   const canonical = (id: number): number => { let cur = id; for (let i = 0; i < 8 && formOf.has(cur); i++) cur = formOf.get(cur)!; return cur; };
 

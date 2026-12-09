@@ -76,3 +76,39 @@ describe("direct components", () => {
   it("a free upgrade and a quest item have no components (nothing is bought)", () => { expect(r.components(3042)).toEqual([]); expect(r.components(3870)).toEqual([]); });
   it("no consumables, none for unknown items", () => { expect(r.components(999999)).toEqual([]); });
 });
+
+// K.1c: the REAL 16.24.1 shape (facts-report, Dec 9 2026): transform items have no from / into, are not purchasable and cost the same as their base.
+describe("transform items without a recipe (real Data Dragon 16.24.1) fold into their base by shape", () => {
+  const O = (name: string, total: number, tags: string[], o: Partial<ItemData> = {}): ItemData => ({ name, total, base: total, purchasable: true, tags, ...o });
+  const real = new Map<number, ItemData>([
+    [3070, I("Tear of the Goddess", 400)], [3133, I("Caulfield's Warhammer", 1100)], [1036, I("Long Sword", 350)], [3802, I("Lost Chapter", 1100)], [3108, I("Fiendish Codex", 900)],
+    [3004, O("Manamune", 2900, ["Damage", "Mana", "CooldownReduction", "OnHit", "AbilityHaste"], { base: 1100, from: [3070, 3133, 1036] })],
+    [323004, O("Manamune", 2900, ["Damage", "Mana", "CooldownReduction", "OnHit", "AbilityHaste"], { base: 1100, from: [3070, 3133, 1036] })],
+    [223004, O("Manamune", 2500, ["Damage", "Mana"])],
+    [3042, O("Muramana", 2900, ["Damage", "Mana", "CooldownReduction", "OnHit", "ArmorPenetration"], { purchasable: false })],
+    [323042, O("Muramana", 2900, ["Damage", "Mana", "CooldownReduction", "OnHit", "ArmorPenetration"], { purchasable: false })],
+    [223042, O("Muramana", 2500, ["Damage", "Mana"], { purchasable: false })],
+    [3003, O("Archangel's Staff", 2900, ["SpellDamage", "Mana", "AbilityHaste"], { base: 450, from: [3070, 3802, 3108] })],
+    [3040, O("Seraph's Embrace", 2900, ["SpellDamage", "Mana", "AbilityHaste"], { purchasable: false })],
+    [2526, O("Whispering Circlet", 2250, ["Health", "Mana", "ManaRegen"], { base: 850, from: [3070, 3802], into: [2530] })],
+    [322526, O("Whispering Circlet", 2250, ["Health", "Mana", "ManaRegen"], { base: 850, from: [3070, 3802], into: [322530] })],
+    [2530, O("Diadem of Songs", 2250, ["Health", "Mana", "ManaRegen", "AbilityHaste"], { purchasable: false })],
+    [322530, O("Diadem of Songs", 2250, ["Health", "Mana", "ManaRegen", "AbilityHaste"], { purchasable: false })],
+    [3193, O("Gargoyle Stoneplate", 3150, ["Armor", "Active"], { base: 1350, from: [3070, 3133], purchasable: false })],
+    [9001, O("Some Passive Relic", 3000, ["Armor"], { purchasable: false })],      // an orphan with no finished item of its price next to it: stays alone
+  ]);
+  const R = buildItemRules(real);
+  it("Muramana, Seraph's Embrace and Diadem of Songs count as their base; the nearest id wins over the Arena copy", () => {
+    expect(R.canonical(3042)).toBe(3004); expect(R.canonical(323042)).toBe(323004);
+    expect(R.canonical(3040)).toBe(3003); expect(R.canonical(2530)).toBe(2526); expect(R.canonical(322530)).toBe(322526);
+  });
+  it("the base stays legendary, Whispering Circlet becomes legendary, the forms themselves are not", () => {
+    for (const id of [3004, 3003, 2526]) expect(R.isLegendary(id)).toBe(true);
+    for (const id of [3042, 3040, 2530]) expect(R.isLegendary(id)).toBe(false);
+  });
+  it("too few shared tags, a recipe, or no match: nothing is folded", () => {
+    expect(R.canonical(223042)).toBe(223042);      // Arena copy: its base has no recipe, so there is no finished item of its price
+    expect(R.canonical(3193)).toBe(3193);          // has a recipe: not an orphan
+    expect(R.canonical(9001)).toBe(9001);
+  });
+});
