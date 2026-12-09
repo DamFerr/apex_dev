@@ -100,4 +100,10 @@ describe("later legendary items in the order (4th to 6th, plain items)", () => {
     const mixed = [...many(12, () => row(final, { buys: JSON.stringify([4001, 4002, 4003, 4004, 4005, 4006]) })), ...many(30, () => row([4001, 4002, 4003, 4009, 4008, 4007]))];
     expect(buildBlock(mixed, rules).order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003, 4004, 4005, 4006]);   // 4007-4009 only in games without a timeline
   });
+  it("a later slot is shown when 10% of the timeline games reached it, not by the median of items (most games end before the 6th item)", () => {
+    const base = (n: number) => many(n, () => row([4001, 4002, 4003, 4004], { buys: JSON.stringify([4001, 4002, 4003, 4004]) }));
+    const deep = (n: number) => many(n, () => row(final, { buys: JSON.stringify([4001, 4002, 4003, 4004, 4005, 4006]) }));
+    expect(buildBlock([...base(18), ...deep(2)], rules).order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003, 4004, 4005, 4006]);   // 10%: the 5th and 6th slot show
+    expect(buildBlock([...base(19), ...deep(1)], rules).order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003, 4004]);               // 5%: they do not
+  });
 });

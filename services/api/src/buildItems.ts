@@ -70,13 +70,6 @@ export function itemWpasByRules(rows: BuildRow[], rules: ItemRules): Map<number,
   return out;
 }
 
-/** How many legendary items the games of a group usually keep (the median of the kept legendary items per game; 0 without any). ADC 6, support 4 ... */
-export function usualLegendaryCount(rows: BuildRow[], rules: ItemRules): number {
-  const counts: number[] = [];
-  for (const r of rows) { const n = [...keptItems(r, rules)].filter(rules.isLegendary).length; if (n) counts.push(n); }
-  return counts.length ? median(counts) : 0;
-}
-
 /** Rest items, boots options and situational items of one group of games, next to the order (null when there is none: then nothing is shown by it). */
 export function buildItems(rows: BuildRow[], rules: ItemRules, order: BuildOrder | null, wpas: Map<number, ItemWpa> = new Map()): BuildItems {
   const legendary = new Map<number, Tally>(), boots = new Map<number, Tally>(), counts: number[] = [];

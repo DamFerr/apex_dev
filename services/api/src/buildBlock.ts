@@ -1,8 +1,8 @@
 /**
  * K.2a: build engine part 1, pure. Input: the rows of ONE build type (one group of games of a champion and role) and the item rules (`itemRules.ts`).
  * Output: games / wins of the group, the starter set, and the build ORDER (first three legendary items + boots + support quest item, written as
- * the real purchase steps with the direct components of every item), then the LATER legendary items (4th to 6th, as many as the group usually keeps)
- * in purchase order as plain items without components.
+ * the real purchase steps with the direct components of every item), then the LATER legendary items (4th to 6th)
+ * in purchase order as plain items without components (a slot is shown when LATE_SLOT_SHARE of the timeline games reached it).
  *
  * Rules (PLAN.md section 8, K):
  *  - ORDER and STARTER come only from games WITH a timeline (`buys`): the inventory slot order of the other games is not purchase order.
@@ -14,12 +14,18 @@
  */
 import type { ItemWpa, KeystoneStat, RunePageStat, SkillOrderStat, SpellPairStat } from "@apex/schema";
 import { keystoneStats, runePages, skillOrder, spellPairs, type BuildRow } from "./build";
-import { buildItems, ints, itemWpasByRules, keptItems, median, usualLegendaryCount, type BuildItems } from "./buildItems";
+import { buildItems, ints, itemWpasByRules, keptItems, median, type BuildItems } from "./buildItems";
 import type { ItemRules } from "./itemRules";
 
 export const CORE_SIZE = 3;
 /** Legendary items in the order after the core: at most 6 in total. */
 export const MAX_LATE = 3;
+/**
+ * A later slot (4th, 5th, 6th legendary item) is shown when at least this share of the timeline games reached it. Most games end before the 6th item,
+ * so the median of items kept would hide it for an ADC; a share this low still keeps it away from builds that really end at 4 or 5 items (supports ...).
+ * Hand-set, like BOOTS_SLOT_SHARE.
+ */
+export const LATE_SLOT_SHARE = 0.1;
 /** The boots slot / support quest item slot exists when the most common one is kept in at least this share of the timeline games. */
 export const BOOTS_SLOT_SHARE = 0.5, SUPPORT_SLOT_SHARE = 0.5;
 
@@ -91,7 +97,7 @@ function starterSet(games: { win: number; start: number[] }[]): StarterSet | nul
   return { items: [...count].map(([id, c]) => ({ id, count: c })), games: top[1].games, wins: top[1].wins };
 }
 
-function buildOrder(all: Played[], rules: ItemRules, lateCount: number): BuildOrder | null {
+function buildOrder(all: Played[], rules: ItemRules): BuildOrder | null {
   // Full builds decide the order; shorter games (stomps, remakes) only count when no game has three kept legendary items.
   const full = all.filter((g) => g.core.length === CORE_SIZE), games = full.length ? full : all;
   const tally = new Map<string, { games: number; wins: number }>();
@@ -149,7 +155,8 @@ function buildOrder(all: Played[], rules: ItemRules, lateCount: number): BuildOr
   // They are plain items: no components. Games that never reached a later item simply do not vote for it.
   const lateStat = new Map<number, { games: number; at: number[] }>();
   for (const g of games) g.late.forEach((id, i) => { const e = lateStat.get(id) ?? lateStat.set(id, { games: 0, at: [] }).get(id)!; e.games++; e.at.push(i); });
-  const late = [...lateStat].sort((a, b) => b[1].games - a[1].games || a[0] - b[0]).slice(0, Math.max(0, lateCount))
+  let lateCount = 0; while (lateCount < MAX_LATE && games.filter((g) => g.late.length > lateCount).length / Math.max(1, games.length) >= LATE_SLOT_SHARE) lateCount++;
+  const late = [...lateStat].sort((a, b) => b[1].games - a[1].games || a[0] - b[0]).slice(0, lateCount)
     .sort((a, b) => median(a[1].at) - median(b[1].at) || b[1].games - a[1].games || a[0] - b[0]).map(([id]) => id);
   const slotList = [...slots.map(({ id, kind }) => ({ id, kind })), ...late.map((id) => ({ id, kind: "legendary" as SlotKind }))];
   const steps = [...entries.map((e) => e.step), ...late.map((id): PurchaseStep => ({ id, count: 1, kind: "item", slot: "legendary", forId: null }))];
@@ -162,7 +169,7 @@ function buildOrder(all: Played[], rules: ItemRules, lateCount: number): BuildOr
  */
 export function buildBlock(rows: BuildRow[], rules: ItemRules, wpas: Map<number, ItemWpa> = itemWpasByRules(rows, rules)): BuildBlock {
   const timeline = rows.map((r) => play(r, rules)).filter((g): g is Played => !!g), withBuys = rows.filter((r) => ints(r.buys).length);
-  const order = buildOrder(timeline, rules, Math.min(MAX_LATE, Math.max(0, usualLegendaryCount(rows, rules) - CORE_SIZE)));
+  const order = buildOrder(timeline, rules);
   return {
     games: rows.length, wins: rows.reduce((a, r) => a + (r.win ? 1 : 0), 0), timelineGames: withBuys.length,
     starter: starterSet(withBuys.map((r) => ({ win: r.win, start: startOf(r, rules) }))),
