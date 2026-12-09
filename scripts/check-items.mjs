@@ -2,6 +2,7 @@
 // Usage (repo root, PowerShell):   node scripts/check-items.mjs > items-report.txt        then paste items-report.txt in the chat
 //   node scripts/check-items.mjs --item "Muramana"     prints the raw Data Dragon entry of one item (name match, case-insensitive)
 //   node scripts/check-items.mjs --file item.json      reads a saved item.json instead of downloading it
+//   node --experimental-strip-types scripts/check-items.mjs --rules    runs the REAL K.1 rules (services/api/src/itemRules.ts) on the live list and prints what they find
 // Names below appear ONLY as a comparison ("does the rule find the one I know?"); the rules themselves never use a name.
 import { readFileSync } from "node:fs";
 
@@ -25,6 +26,22 @@ if (arg("--item")) {
   const q = arg("--item").toLowerCase(), hits = all.filter((i) => i.name.toLowerCase().includes(q));
   for (const i of hits) console.log(JSON.stringify({ ...i, description: (i.description ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 300) }, null, 1));
   if (!hits.length) console.log("no item with that name");
+  process.exit(0);
+}
+
+if (process.argv.includes("--rules")) {
+  const { buildItemRules } = await import("../services/api/src/itemRules.ts");
+  const map = new Map(all.filter(sr).map((i) => [Number(i.id), { name: i.name, total: total(i), base: base(i), from: (i.from ?? []).map(Number), into: (i.into ?? []).map(Number), tags: i.tags ?? [], purchasable: buyable(i) }]));
+  const R = buildItemRules(map), name = (id) => map.get(id)?.name ?? `#${id}`, uniq = (xs) => [...new Set(xs)];
+  const ids = [...map.keys()];
+  console.log(`K.1 rules on Data Dragon ${version} (${map.size} Rift items)`);
+  list("legendary (one entry per name)", ids.filter((id) => R.isLegendary(id)).map(name).filter((n, i, a) => a.indexOf(n) === i), (n) => n);
+  list("upgrade forms folded into their base", ids.filter((id) => R.canonical(id) !== id), (id) => `${name(id)} -> ${name(R.canonical(id))}`);
+  list("quest items", ids.filter((id) => R.isQuestItem(id)), name);
+  list("boots (tier 2, tier 3 folded)", uniq(ids.filter((id) => R.isBoots(id)).map((id) => R.canonical(id))), name);
+  const sample = ["Trinity Force", "Manamune", "Lich Bane", "Overlord's Bloodmail", "Ionian Boots of Lucidity", "Dream Maker", "Endless Hunger"];
+  console.log("\n== direct components of samples");
+  for (const n of sample) { const id = ids.find((x) => name(x) === n && R.isLegendary(x)) ?? ids.find((x) => name(x) === n); console.log(`${n}: ${id === undefined ? "not found" : R.components(id).map((c) => name(c.id) + (c.count > 1 ? ` x${c.count}` : "")).join(" + ") || "(none)"}`); }
   process.exit(0);
 }
 

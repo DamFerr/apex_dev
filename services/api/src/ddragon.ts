@@ -21,7 +21,8 @@ export function itemStats(description: string | undefined): string[] {
   if (/<active>|<aura>|\bAura\b/i.test(description)) out.add("active");
   return [...out];
 }
-export interface DD { champs: Champs; items: Map<number, { name: string; total: number; hasUpgrade: boolean; boots?: boolean; tags?: string[]; stats?: string[] }>; runes: Map<number, string> }
+/** `from` / `into` are the recipe (item ids), `base` the gold of the recipe step alone (0 = free upgrade), `purchasable` as Data Dragon says; the item rules (`itemRules.ts`) read these. */
+export interface DD { champs: Champs; items: Map<number, { name: string; total: number; hasUpgrade: boolean; boots?: boolean; tags?: string[]; stats?: string[]; from?: number[]; into?: number[]; base?: number; purchasable?: boolean }>; runes: Map<number, string> }
 
 export function ddLoader(fetchFn: typeof fetch = fetch): () => Promise<DD> {
   let p: Promise<DD> | null = null;
@@ -30,12 +31,12 @@ export function ddLoader(fetchFn: typeof fetch = fetch): () => Promise<DD> {
     const base = "https://ddragon.leagueoflegends.com", v = (await json<string[]>(`${base}/api/versions.json`))[0];
     const [ch, it, ru] = await Promise.all([
       json<{ data: Record<string, { id: string; key: string; name: string; tags: string[] }> }>(`${base}/cdn/${v}/data/en_US/champion.json`),
-      json<{ data: Record<string, { name: string; gold: { total: number }; into?: string[]; from?: string[]; tags?: string[]; description?: string }> }>(`${base}/cdn/${v}/data/en_US/item.json`),
+      json<{ data: Record<string, { name: string; gold: { total: number; base?: number; purchasable?: boolean }; into?: string[]; from?: string[]; tags?: string[]; description?: string }> }>(`${base}/cdn/${v}/data/en_US/item.json`),
       json<{ slots: { runes: { id: number; name: string }[] }[] }[]>(`${base}/cdn/${v}/data/en_US/runesReforged.json`),
     ]);
     return {
       champs: new Map(Object.values(ch.data).map((c) => [Number(c.key), { id: c.id, name: c.name, tags: c.tags }] as const)),
-      items: new Map(Object.entries(it.data).map(([id, i]) => [Number(id), { name: i.name, total: i.gold.total, hasUpgrade: !!i.into?.length, boots: !!i.tags?.includes("Boots") || !!i.from?.includes(BASE_BOOTS), tags: i.tags, stats: itemStats(i.description) }] as const)),
+      items: new Map(Object.entries(it.data).map(([id, i]) => [Number(id), { name: i.name, total: i.gold.total, hasUpgrade: !!i.into?.length, boots: !!i.tags?.includes("Boots") || !!i.from?.includes(BASE_BOOTS), tags: i.tags, stats: itemStats(i.description), from: i.from?.map(Number), into: i.into?.map(Number), base: i.gold.base, purchasable: i.gold.purchasable }] as const)),
       runes: new Map(ru.flatMap((s) => s.slots.flatMap((sl) => sl.runes.map((r) => [r.id, r.name] as const)))),
     };
   })().catch((e) => { p = null; throw e; }));
