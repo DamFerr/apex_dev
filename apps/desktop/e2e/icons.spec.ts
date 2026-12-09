@@ -6,8 +6,8 @@ const unnamedImages = (page: import("@playwright/test").Page) => page.evaluate((
 test("build panel icons (items, spells, skills, shards) all carry names", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/#/champions/Ahri");
-  const panel = page.getByLabel("Recommended build");
-  await expect(panel.getByRole("group", { name: "Summoner spells Flash + Ignite" })).toBeVisible();
+  const panel = page.getByRole("region", { name: "Build block" });
+  await expect(panel.getByRole("group", { name: "Summoner spells Ignite + Flash" })).toBeVisible();
   await expect(panel.getByRole("img", { name: "Ignite" })).toBeVisible();
   await expect(panel.getByRole("img", { name: "Flash" })).toBeVisible();
   await expect(panel.getByRole("img", { name: "Zhonya's Hourglass" }).first()).toBeVisible();
@@ -19,7 +19,7 @@ test("build panel icons (items, spells, skills, shards) all carry names", async 
 
 test("the skill grid names every lit cell and the max order icons carry their key letter", async ({ page }) => {
   await page.goto("/#/champions/Ahri");
-  const panel = page.getByLabel("Recommended build");
+  const panel = page.getByRole("region", { name: "Build block" });
   await expect(panel.getByLabel("Max order Q then E then W").locator("span[aria-hidden]").filter({ hasText: /^[QWE]$/ })).toHaveCount(3);
   await expect(panel.getByRole("table", { name: "Skill order by level" }).getByLabel(/^Level \d+: [QWER]$/)).toHaveCount(18);
 });
@@ -28,9 +28,9 @@ test("everything still works, with names instead of pictures, when Data Dragon i
   const errors = collectErrors(page);
   await page.route("https://ddragon.leagueoflegends.com/**", (r) => r.abort());       // registered last, so it wins over the fake
   await page.goto("/#/champions/Ahri");
-  const panel = page.getByLabel("Recommended build");
+  const panel = page.getByRole("region", { name: "Build block" });
   await expect(panel).toBeVisible();
-  await expect(panel.getByRole("group", { name: "Summoner spells Flash + Ignite" })).toBeVisible();
+  await expect(panel.getByRole("group", { name: "Summoner spells Ignite + Flash" })).toBeVisible();
   await expect(panel.getByRole("img", { name: "Zhonya's Hourglass" }).first()).toBeVisible();
   await expect(panel.getByLabel("Max order Q then E then W")).toBeVisible();
   expect(await unnamedImages(page)).toBe(0);
@@ -69,13 +69,10 @@ test("the post-game recap shows your own loadout", async ({ page }) => {
   await expect(load.getByRole("img", { name: "Lich Bane" })).toBeVisible();
 });
 
-test("champion page lists show item, keystone and matchup icons and the skill order as ability icons", async ({ page }) => {
+test("the champion page shows the skill order as ability icons", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/#/champions/Ahri");
-  const items = page.getByRole("table").filter({ hasText: "Items" }).first();
-  await expect(items.getByRole("img", { name: "Zhonya's Hourglass" })).toBeVisible();
-  await expect(items.getByText("Zhonya's Hourglass")).toBeVisible();                   // the name stays as text next to the icon
-  const panel = page.getByLabel("Recommended build");
+  const panel = page.getByRole("region", { name: "Build block" });
   await expect(panel.getByLabel("Max order Q then E then W").getByRole("img", { name: "Q: Ahri Q" })).toBeVisible();
   await expect(panel.getByText("First 9 levels: Q W E Q Q R Q E Q")).toBeAttached();   // text kept for screen readers
   await expect(panel.locator('[aria-label="R: Ahri R"]').first()).toBeAttached();   // drawn, but hidden from screen readers (the text above says the same)

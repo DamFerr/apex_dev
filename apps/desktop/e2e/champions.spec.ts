@@ -36,8 +36,8 @@ test("opens a champion page with stats, builds and matchups", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Ahri" })).toBeVisible();
   await expect(page.getByText("Win rate (adjusted)").first()).toBeVisible();
   await expect(page.getByRole("tab", { name: "Counters" })).toBeVisible();
-  await expect(page.getByText("Skill order (max priority)")).toHaveCount(0);   // the skill order is shown once, in the recommended build
-  await expect(page.getByLabel("Recommended build").getByText("Skill order", { exact: true })).toBeVisible();
+  await expect(page.getByText("Skill order (max priority)")).toHaveCount(0);   // the skill order is shown once, in the build block
+  await expect(page.getByRole("region", { name: "Build block" }).getByText("Skill order", { exact: true })).toBeVisible();
 });
 
 // 40 games on 26.22 and 20 on 26.21 (see below): the change vs the last patch needs 50 in both, so the strip must show a dash, never a made-up number.
@@ -72,27 +72,17 @@ test.describe("with the backend not running", () => {
   });
 });
 
-test("shows the recommended build (runes, spells, items) with sample sizes on the champion page", async ({ page }) => {
+test("shows the build block (runes, spells, items) with sample sizes on the champion page", async ({ page }) => {
   await page.goto("/#/champions/Ahri");
-  const panel = page.getByLabel("Recommended build");
+  const panel = page.getByRole("region", { name: "Build block" });
   await expect(panel).toBeVisible();
-  await expect(panel.getByRole("group", { name: "Summoner spells Flash + Ignite" })).toBeVisible();
+  await expect(panel.getByRole("group", { name: "Summoner spells Ignite + Flash" })).toBeVisible();
   await expect(panel.getByText("Skill order", { exact: true })).toBeVisible();
   await expect(panel.getByLabel("Max order Q then E then W")).toBeVisible();
   await expect(panel.getByText("First 9 levels: Q W E Q Q R Q E Q")).toBeVisible();
-  await expect(panel.getByText("Starting items", { exact: true })).toBeVisible();
-  await expect(panel.getByText("Build order", { exact: true })).toBeVisible();
-  await expect(panel.getByText(/^Core items/)).toHaveCount(0);              // one row (the build order), not an ordered and an unordered copy
-  await expect(panel.getByText(/collected games/).last()).toContainText("40");
-});
-
-test("boots are shown once: in the build order where they are bought, never again under Boots options", async ({ page }) => {
-  await page.goto("/#/champions/Ahri");
-  const panel = page.getByLabel("Recommended build");
-  const order = panel.getByLabel(/^Build order /);
-  await expect(order).toHaveAttribute("aria-label", /Sorcerer's Shoes/);                 // every collected game bought the same boots: they are part of the order
-  await expect(panel.getByText("Boots options")).toHaveCount(0);                         // no other boots, so no second list
-  await expect(order.getByRole("img", { name: "Sorcerer's Shoes" })).toHaveCount(1);     // once in the order row (the small build summary on the left also shows the first items, so the panel as a whole has 2)
+  await expect(panel.getByRole("region", { name: "Starter" })).toBeVisible();
+  await expect(panel.getByRole("region", { name: "Build order" })).toBeVisible();
+  await expect(panel.getByRole("group", { name: "Build types" })).toContainText("40 games");
 });
 
 test("shows matchups and synergy with sample sizes and the difference from expected", async ({ page }) => {
@@ -125,20 +115,9 @@ test("a champion without enough pairings says so instead of showing an empty tab
   await expect(page.getByLabel("Matchups and synergy").getByText(/Not enough games yet/)).toBeVisible();
 });
 
-test("items show WPA (win probability added) with its explanation, on the champion page and in the build", async ({ page }) => {
-  await page.goto("/#/champions/Ahri");
-  const items = page.getByRole("table").filter({ hasText: "Items" }).first();
-  await expect(items.getByRole("columnheader", { name: "WPA" })).toBeVisible();
-  await expect(items.getByText(/^([+−]\d+\.\d|0\.0)$/).first()).toBeVisible();                     // a signed number in percentage points (a value that rounds to zero is a plain 0.0)
-  await expect(page.getByText(/^WPA: win probability added/)).toBeVisible();
-  const panel = page.getByLabel("Recommended build");
-  await expect(panel.getByText(/Under each item: win rate, WPA/)).toBeVisible();
-  await expect(panel.getByText(/^([+−]\d+\.\d|0\.0)$/).first()).toBeVisible();
-});
-
 test("the skill order shows the 18-level grid with one lit cell per level", async ({ page }) => {
   await page.goto("/#/champions/Ahri");
-  const grid = page.getByLabel("Recommended build").getByRole("table", { name: "Skill order by level" });
+  const grid = page.getByRole("region", { name: "Build block" }).getByRole("table", { name: "Skill order by level" });
   await expect(grid.getByRole("columnheader")).toHaveCount(18);
   await expect(grid.locator('[data-on="true"]')).toHaveCount(18);                       // every level has exactly one skill
   await expect(grid.locator('[data-on="true"]').first()).toHaveText("Q");
@@ -147,7 +126,7 @@ test("the skill order shows the 18-level grid with one lit cell per level", asyn
 
 test("the rune page shows the whole trees with the chosen runes lit and 3 chosen shards", async ({ page }) => {
   await page.goto("/#/champions/Ahri");
-  const panel = page.getByLabel("Recommended build");
+  const panel = page.getByRole("region", { name: "Build block" });
   const shards = panel.getByRole("group", { name: "Stat shards" });
   await expect(shards.locator('[data-selected="true"]')).toHaveCount(3);
   await expect(shards.locator("[data-selected]")).toHaveCount(9);                      // 3 rows of 3 options
@@ -155,34 +134,12 @@ test("the rune page shows the whole trees with the chosen runes lit and 3 chosen
   await expect(panel.getByRole("group", { name: "Secondary runes" }).locator('[data-selected="true"]')).toHaveCount(2);
 });
 
-test("build variants (AP / Tank) can be switched and sorted; the build below follows the choice", async ({ page }) => {
-  await page.route("**/v1/champions/Ahri/build**", async (route) => {
-    const res = await route.fetch(), body = await res.json();
-    const mk = (label: string, games: number, wins: number, itemName: string) => ({ id: label, label, games, wins, build: { ...body, games, itemBlocks: [{ name: "Situational", items: [{ id: 3157, name: itemName, games, wins }] }], buildOrder: null, corePath: null } });
-    await route.fulfill({ json: { ...body, variants: [mk("AP", 300, 150, "Zhonya AP variant"), mk("Tank", 100, 70, "Tank variant item")] } });
-  });
-  await page.goto("/#/champions/Ahri");
-  const panel = page.getByLabel("Recommended build"), list = panel.getByRole("group", { name: "Build variants" });
-  // Best = lower end of the 95% range: Tank (70 of 100) clears it far higher than AP (150 of 300, exactly 50%), so Tank leads and is selected.
-  await expect(list.getByRole("listitem").first()).toContainText("Tank");
-  await expect(list.getByRole("button", { name: /^Tank build, 100 games/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(panel.getByRole("img", { name: "Tank variant item" }).first()).toBeVisible();
-  await list.getByRole("button", { name: /^AP build/ }).click();
-  await expect(panel.getByRole("img", { name: "Zhonya AP variant" }).first()).toBeVisible();
-  await expect(panel.getByText(/with AP builds/)).toBeVisible();
-  await list.getByRole("button", { name: "Common", exact: true }).click();
-  await expect(list.getByRole("button", { name: "Common", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(list.getByRole("listitem").first()).toContainText("AP");                 // 300 games beat 100
-  await list.getByRole("button", { name: "Win rate", exact: true }).click();
-  await expect(list.getByRole("listitem").first()).toContainText("Tank");               // 70% beats 50%
-});
-
 test("with Data Dragon's rune trees, every rune of the tree is listed and only the chosen ones are lit", async ({ page }) => {
   const style = (id: number, key: string) => ({ id, key, name: key, icon: `perk-images/Styles/${key}.png`,
     slots: [[8005, 8112, 8010], [8126, 8139, 8304], [8138, 8135, 8347], [8105, 8106, 8352]].map((r) => ({ runes: r.map((x) => ({ id: x, name: `Rune ${x}`, icon: `perk-images/${x}.png` })) })) });
   await page.route("**/runesReforged.json", (r) => r.fulfill({ json: [style(8000, "Precision"), style(8100, "Domination"), style(8200, "Sorcery"), style(8300, "Inspiration")] }));
   await page.goto("/#/champions/Ahri");
-  const primary = page.getByLabel("Recommended build").getByRole("group", { name: "Primary runes" }), secondary = page.getByLabel("Recommended build").getByRole("group", { name: "Secondary runes" });
+  const primary = page.getByRole("region", { name: "Build block" }).getByRole("group", { name: "Primary runes" }), secondary = page.getByRole("region", { name: "Build block" }).getByRole("group", { name: "Secondary runes" });
   await expect(primary.locator("[data-selected]")).toHaveCount(12);       // 4 rows of 3
   await expect(primary.locator('[data-selected="true"]')).toHaveCount(4);
   await expect(secondary.locator("[data-selected]")).toHaveCount(9);      // the secondary tree has no keystone row
@@ -191,7 +148,7 @@ test("with Data Dragon's rune trees, every rune of the tree is listed and only t
 
 test("long explanations live in tooltips, the page keeps short lines", async ({ page }) => {
   await page.goto("/#/champions/Ahri");
-  await expect(page.getByText(/^WPA: win probability added, pp/)).toHaveAttribute("title", /link, not proof/);
+  await expect(page.getByText(/^Under each item: win rate, WPA/)).toHaveAttribute("title", /link, not proof/);
   await expect(page.getByText(/^vs expected:/)).toHaveAttribute("title", /overall win rates predict/);
   await expect(page.getByText(/^Change vs the patch below/)).toHaveAttribute("title", /95% range excludes 0/);
   await expect(page.getByText(/Final inventories only, so it shows a link/)).toHaveCount(0);   // the old long sentence is gone from the page text
@@ -199,11 +156,6 @@ test("long explanations live in tooltips, the page keeps short lines", async ({ 
 
 test("table win rates are big numbers; the raw rate and the 95% range are one hover away (and in text for screen readers)", async ({ page }) => {
   await page.goto("/#/champions/Ahri");
-  const items = page.getByRole("table").filter({ hasText: "Items" }).first();
-  const big = items.locator("tbody tr").first().locator("span[title]").filter({ hasText: /^\d+(\.\d)?%$/ });
-  await expect(big).toBeVisible();
-  await expect(big).toHaveAttribute("title", /^Raw \d+(\.\d)?% · 95% range \d+%–\d+%$/);
-  await expect(items.getByRole("columnheader", { name: "95% range" })).toHaveCount(0);      // no separate column any more
   const lux = page.getByLabel("Matchups and synergy").locator("tbody tr").first();
   await expect(lux.locator("span[title]").filter({ hasText: /^\d+(\.\d)?%$/ })).toHaveAttribute("title", /· expected \d+(\.\d)?%$/);
   await expect(lux.locator(".sr-only").first()).toContainText("95% range");

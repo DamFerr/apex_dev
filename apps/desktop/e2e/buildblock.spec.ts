@@ -26,7 +26,7 @@ test("build block: types, both sort orders and the items of the chosen type", as
   await expect(block.getByRole("region", { name: "Situational" })).toBeVisible();
   await block.getByRole("button", { name: "Win rate" }).click();
   await expect(types.first()).toContainText("AD");
-  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.setViewportSize({ width: 1920, height: 1030 });
   await block.screenshot({ path: "test-results/block-wide.png" });
   await page.setViewportSize({ width: 1100, height: 900 });
   await block.screenshot({ path: "test-results/block-narrow.png" });

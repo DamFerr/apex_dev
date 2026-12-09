@@ -4,7 +4,7 @@ import type { BlockItem, BuildBlockType, Role } from "@apex/schema";
 import { placeFlash, SPELL_NAMES } from "@apex/lcu-core";
 import { RunesColumn, SkillBlock } from "./BuildPanel";
 import { GameIcon } from "../components/GameIcon";
-import { Chip } from "../components/ui";
+import { Chip, Skeleton } from "../components/ui";
 import { pct, rate, LowBadge, Wpa, wrClass } from "../components/StatRows";
 import { useChampionBuild } from "../lib/api";
 import { useUi } from "../lib/store";
@@ -47,7 +47,7 @@ function ItemsColumn({ t }: { t: BuildBlockType }) {
         <span className={`inline-flex rounded-md ${s.kind === "item" ? "ring-1 ring-gold/70" : ""}`}><GameIcon kind="item" id={s.id} name={s.name} count={s.count} size={s.kind === "item" ? 36 : 26} /></span>
         {i < order.steps.length - 1 && <ChevronRight size={12} className="text-muted/70 shrink-0" aria-hidden />}</li>)}</ol>
     </Section>}
-    {!order && <p className="text-xs text-muted">No timeline games yet: no start or build order.</p>}
+    {!order && <p className="text-xs text-muted">{t.timelineGames ? "Not enough finished items in timeline games for a build order." : "No timeline games yet: no start or build order."}</p>}
     {items.rest.length > 0 && <Section title="Then" hint={`Most played of the other items; games of this build usually fill ${items.restSlots} more slot${items.restSlots === 1 ? "" : "s"}`}><ItemGrid items={items.rest} /></Section>}
     {items.bootsOptions.length > 0 && <Section title="Boots options" hint="Other boots players of this build ended with"><ItemGrid items={items.bootsOptions} /></Section>}
     {items.situational.length > 0 && <Section title="Situational" hint="Every other legendary item players of this build kept"><ItemGrid items={items.situational} /></Section>}
@@ -74,15 +74,17 @@ function TypeIcons({ t }: { t: BuildBlockType }) {
     {t.order?.slots.slice(0, 4).map((s) => <GameIcon key={s.id} kind="item" id={s.id} name={s.name} size={22} />)}</span>);
 }
 
-/** The build block (K): build types on the left, runes in the middle, items on the right, spells and skill order underneath. Hidden when the backend sends no `blocks`. */
+/** The build block (K): build types on the left, runes in the middle, items on the right, spells and skill order underneath. `role` is the page's role switch. */
 export function BuildBlock({ id, role }: { id: string; role?: Role }) {
-  const { data } = useChampionBuild(id, role), [sort, setSort] = useState<Sort>("common"), [picked, setPicked] = useState("");
+  const { data, isLoading, isError } = useChampionBuild(id, role), [sort, setSort] = useState<Sort>("common"), [picked, setPicked] = useState("");
   const blocks = data?.blocks;
-  if (!blocks?.types.length) return null;
+  if (!blocks?.types.length) return (<section className="glass rounded-lg p-4" aria-label="Build block">
+    {isLoading ? <Skeleton className="h-64" /> : <p className="text-sm text-muted">{isError ? "The build could not be loaded from the backend." : "No build data for these filters yet."}</p>}
+  </section>);
   const sorted = blocks.order[sort].flatMap((tid) => blocks.types.find((t) => t.id === tid) ?? []);
   const t = sorted.find((x) => x.id === picked) ?? sorted[0] ?? blocks.types[0]!;
   return (<section className="glass rounded-lg p-4" aria-label="Build block">
-    <div className="grid gap-x-6 gap-y-5 items-start grid-cols-[190px_minmax(0,1fr)] min-[1400px]:grid-cols-[190px_minmax(0,1fr)_minmax(0,380px)]">
+    <div className="grid gap-x-6 gap-y-5 items-start grid-cols-[190px_minmax(0,1fr)] min-[1400px]:grid-cols-[190px_minmax(0,640px)_minmax(380px,1fr)]">
       <div className="space-y-2" role="group" aria-label="Build types">
         <div className="flex gap-1.5">{([["common", "Common"], ["winrate", "Win rate"]] as const).map(([k, l]) => <Chip key={k} active={sort === k} onClick={() => { setSort(k); setPicked(""); }}>{l}</Chip>)}</div>
         <ul className="space-y-1.5">{sorted.map((x) => <li key={x.id}><button onClick={() => setPicked(x.id)} aria-pressed={x.id === t.id}

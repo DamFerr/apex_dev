@@ -31,10 +31,9 @@ test("Champions page shows real collected statistics with their sample size", as
 test("champion page shows collected items, keystones and matchups", async ({ page }) => {
   await page.goto("/#/champions/Ahri");
   await expect(page.getByRole("heading", { name: "Ahri" })).toBeVisible();
-  await expect(page.getByText("Zhonya's Hourglass")).toBeVisible();
-  await expect(page.getByText("Press the Attack")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Build block" }).getByRole("img", { name: "Zhonya's Hourglass" }).first()).toBeVisible();
   await expect(page.getByRole("cell", { name: "Lux" })).toBeVisible();
-  await expect(page.getByLabel("Recommended build").getByText("Skill order", { exact: true })).toBeVisible(); // from the games that have a timeline
+  await expect(page.getByRole("region", { name: "Build block" }).getByText("Skill order", { exact: true })).toBeVisible(); // from the games that have a timeline
   await expect(page.getByText("Skill order", { exact: true })).toHaveCount(1);                                 // shown once on the page
 });
 
