@@ -11,7 +11,9 @@
  *  - Components are the DIRECT components only (one level); they are placed by their MEDIAN purchase position and never after the item they build.
  *    They are always shown, also when no game bought them as such. Rest items, boots options and situational items are K.2b.
  */
-import type { BuildRow } from "./build";
+import type { ItemWpa, KeystoneStat, RunePageStat, SkillOrderStat, SpellPairStat } from "@apex/schema";
+import { keystoneStats, runePages, skillOrder, spellPairs, type BuildRow } from "./build";
+import { buildItems, ints, itemWpasByRules, keptItems, median, type BuildItems } from "./buildItems";
 import type { ItemRules } from "./itemRules";
 
 export const CORE_SIZE = 3;
@@ -33,13 +35,14 @@ export interface BuildBlock {
   /** Games with a timeline: what starter and order are based on (the page shows it). */
   timelineGames: number;
   starter: StarterSet | null; order: BuildOrder | null;
+  /** K.2b: rest items, boots options, situational items (all games of the group). */
+  items: BuildItems;
+  /** Existing functions on the group's games: summoner spell pairs, skill order, keystones, rune pages. */
+  spellPairs: SpellPairStat[]; skillOrder: SkillOrderStat | null; keystones: KeystoneStat[]; runePages: RunePageStat[];
 }
 
 interface Played { win: number; core: number[]; boots: number; bootsAt: number; quest: number; questAt: number; seq: number[]; start: number[] }
 
-const ints = (s: string | null | undefined): number[] => { try { const v = JSON.parse(s ?? "null"); return Array.isArray(v) ? v.filter((x) => Number.isInteger(x)) : []; } catch { return []; } };
-/** Lower median (deterministic for even counts). */
-const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]!; };
 /** The key with the most games, then the most wins, then the smallest key (stable, so equal data gives equal output). */
 function mode(tally: Map<string, { games: number; wins: number }>): [string, { games: number; wins: number }] | null {
   let best: [string, { games: number; wins: number }] | null = null;
@@ -51,7 +54,7 @@ const bump = (m: Map<string, { games: number; wins: number }>, k: string, win: n
 /** One timeline game: the first three kept legendary items in purchase order, the kept boots and support quest item and where they came (how many core items were bought before). */
 function play(row: BuildRow, rules: ItemRules): Played | null {
   const buys = ints(row.buys); if (!buys.length) return null;
-  const kept = new Set(ints(row.items).map(rules.canonical)), seq = buys.map(rules.canonical);
+  const kept = keptItems(row, rules), seq = buys.map(rules.canonical);
   const core: number[] = [];
   for (const id of seq) if (core.length < CORE_SIZE && rules.isLegendary(id) && kept.has(id) && !core.includes(id)) core.push(id);
   if (!core.length) return null;
@@ -124,13 +127,17 @@ function buildOrder(all: Played[], rules: ItemRules): BuildOrder | null {
   return { slots: slots.map(({ id, kind }) => ({ id, kind })), steps: entries.map((e) => e.step), games: top[1].games, wins: top[1].wins };
 }
 
-/** The build block of one build type from its rows. Starter and order are null without timeline games (never guessed from the inventory). */
-export function buildBlock(rows: BuildRow[], rules: ItemRules): BuildBlock {
-  const timeline = rows.map((r) => play(r, rules)).filter((g): g is Played => !!g);
-  const withBuys = rows.filter((r) => ints(r.buys).length).length;
+/**
+ * The build block of one build type from its rows. Starter and order are null without timeline games (never guessed from the inventory).
+ * `wpas`: item WPA, best computed once over ALL games of the champion and role (a small build type alone is too noisy); default: this group's games.
+ */
+export function buildBlock(rows: BuildRow[], rules: ItemRules, wpas: Map<number, ItemWpa> = itemWpasByRules(rows, rules)): BuildBlock {
+  const timeline = rows.map((r) => play(r, rules)).filter((g): g is Played => !!g), withBuys = rows.filter((r) => ints(r.buys).length);
+  const order = buildOrder(timeline, rules);
   return {
-    games: rows.length, wins: rows.reduce((a, r) => a + (r.win ? 1 : 0), 0), timelineGames: withBuys,
-    starter: starterSet(rows.filter((r) => ints(r.buys).length).map((r) => ({ win: r.win, start: ints(r.start).sort((x, y) => x - y) }))),
-    order: buildOrder(timeline, rules),
+    games: rows.length, wins: rows.reduce((a, r) => a + (r.win ? 1 : 0), 0), timelineGames: withBuys.length,
+    starter: starterSet(withBuys.map((r) => ({ win: r.win, start: ints(r.start).sort((x, y) => x - y) }))),
+    order, items: buildItems(rows, rules, order, wpas),
+    spellPairs: spellPairs(rows), skillOrder: skillOrder(rows), keystones: keystoneStats(rows), runePages: runePages(rows),
   };
 }
