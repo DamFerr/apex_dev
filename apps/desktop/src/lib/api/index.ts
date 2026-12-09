@@ -30,7 +30,7 @@ export const useLadder = (platform: string, queue: LadderQueue, tiers: readonly 
 export const useLadderPlayer = (platform: string, puuid: string, enabled = true) =>
   useQuery({ queryKey: [useScope(), "ladderPlayer", platform, puuid], queryFn: () => api.getLadderPlayer(platform, puuid), enabled: enabled && !!puuid, retry: false, staleTime: 6 * 60 * 60_000 });
 export const useChampions = (role?: Role) => { const f = useFilter(); return useQuery({ queryKey: [useScope(), "champions", role ?? "all", f], queryFn: () => api.getChampions(role, f) }); };
-export const useChampion = (id: string) => { const f = useFilter(); return useQuery({ queryKey: [useScope(), "champion", id, f], queryFn: () => api.getChampion(id, f) }); };
+export const useChampion = (id: string, role?: Role) => { const f = useFilter(); return useQuery({ queryKey: [useScope(), "champion", id, role ?? "all", f], queryFn: () => api.getChampion(id, f, role) }); };
 export const useChampionBuild = (id: string, role?: Role) => { const f = useFilter(); return useQuery({ queryKey: [useScope(), "build", id, role ?? "any", f], queryFn: () => api.getChampionBuild(id, role, f) }); };
 export const useChampionRelations = (id: string, role?: Role) => { const f = useFilter(); return useQuery({ queryKey: [useScope(), "relations", id, role ?? "any", f], queryFn: () => api.getChampionRelations(id, role, f) }); };
 /** Patch comparisons ignore the patch filter, so it is left out of the key: changing it must not refetch. */

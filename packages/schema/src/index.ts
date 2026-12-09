@@ -230,7 +230,7 @@ export interface ApexApi {
   /** `fresh`: skip the backend's 5 minute profile cache, so a rank change right after a game is seen. */
   getRankHistory(riotId: string, opts?: { fresh?: boolean }): Promise<RankHistory>;
   getChampions(role?: Role, filter?: StatsFilter): Promise<ChampionList>;
-  getChampion(id: string, filter?: StatsFilter): Promise<ChampionDetail>;
+  getChampion(id: string, filter?: StatsFilter, role?: Role): Promise<ChampionDetail>;
   /** Most played rune pages, summoner spells and final items for a champion (role optional). */
   getChampionBuild(id: string, role?: Role, filter?: StatsFilter): Promise<ChampionBuild>;
   /** Lane matchups and teammate synergies of a champion in one role (default: the role it plays most). */

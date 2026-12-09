@@ -280,8 +280,9 @@ export async function buildApp(deps: Deps) {
     return { patch: f.label, totalGames: total, champions: list };
   });
 
-  app.get<{ Params: { id: string }; Querystring: { patch?: string; region?: string; rank?: string } }>("/v1/champions/:id", async (req): Promise<ChampionDetail> => {
-    const f = filterOf(req.query), { list, total } = await summaries(f), me = list.find((c) => c.id === req.params.id);
+  app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id", async (req): Promise<ChampionDetail> => {
+    // With `role`, games / wins are that role's only (like the tier list row); without it, all roles together. `roles` always lists every real role. Bans are not tied to a role.
+    const f = filterOf(req.query), { list, total } = await summaries(f, roleOfQuery(req.query.role)), me = list.find((c) => c.id === req.params.id);
     if (!me) throw new HttpError(404, "No collected games for this champion with these filters");
     const data = await dd(), line = (name: string, r: { games: number; wins: number }, id?: number | string): StatLine => ({ name, games: r.games, wins: r.wins, ...(id !== undefined ? { id } : {}) });
     const nameOf = (id: string) => [...data.champs.values()].find((c) => c.id === id)?.name ?? id;

@@ -1,10 +1,10 @@
 import { useMemo, type ReactNode } from "react";
 import { buildTierList, MIN_DELTA_GAMES, patchDelta, winRateBand } from "@apex/stats-core";
-import type { ChampionDetail } from "@apex/schema";
+import type { ChampionDetail, Role } from "@apex/schema";
 import { Delta, winTone } from "../components/Delta";
 import { LowBadge, pct, rate, signed } from "../components/StatRows";
 import { AnimatedNumber } from "../components/ui";
-import { useChampionPatches, useChampions } from "../lib/api";
+import { useChampion, useChampionPatches, useChampions } from "../lib/api";
 
 const BAND = { good: "text-good", bad: "text-bad", neutral: "text-text" } as const;
 
@@ -17,11 +17,12 @@ function Cell({ label, hint, children }: { label: string; hint?: string; childre
 
 /**
  * One row of big numbers at the top of a champion page: tier, win rate, change since the previous patch, pick rate, ban rate, games.
- * Tier and change are for the champion's busiest role (the same role the tier list and the patch history default to); win, pick, ban and games cover all its roles.
+ * Everything except the ban rate follows `role`, the page's role switch (tier, win rate, change, pick rate, games); bans are not tied to a role.
+ * `c` is the all-roles detail, shown only until the role's own numbers arrive.
  * Win rate is the adjusted (shrunk) one, coloured by the shared `winRateBand` scale, and the number is always shown.
  */
-export function StatStrip({ c }: { c: ChampionDetail }) {
-  const role = c.roles[0], s = rate(c.wins, c.games);
+export function StatStrip({ c: all, role }: { c: ChampionDetail; role?: Role }) {
+  const c = useChampion(all.id, role).data ?? all, s = rate(c.wins, c.games);
   const list = useChampions(role).data, patches = useChampionPatches(c.id, role).data;
   const tier = useMemo(() => {
     if (!list) return undefined;

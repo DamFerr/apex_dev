@@ -35,7 +35,7 @@ export function ChampionPage() {
       {c.roles.length > 1 && <div className="absolute bottom-4 right-5 flex flex-wrap items-center justify-end gap-2" role="group" aria-label="Role">
         {c.roles.map((r) => <Chip key={r} active={role === r} onClick={() => setPicked(r)}><span className="inline-flex items-center gap-1.5"><RoleIcon role={r} size={16} decorative />{r}</span></Chip>)}</div>}
     </div>
-    <StatStrip c={c} />
+    <StatStrip c={c} role={role} />
     <BuildBlock key={c.id} id={c.id} role={role} />
     <HistoryPanel id={c.id} role={role} />
     <RelationsPanel id={c.id} role={role} />
