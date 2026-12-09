@@ -125,15 +125,16 @@ function buildOrder(all: Played[], rules: ItemRules, role: Role | null): BuildOr
   const top = mode(tally); if (!top) return null;
   const [coreKey, bootsAtKey] = top[0].split("|"), core = coreKey!.split(",").map(Number);
 
-  // Boots and support quest item: the most common one over the timeline games, a slot only when kept in enough of them.
-  const commonOf = (pick: (g: Played) => number): { id: number; share: number } | null => {
-    const n = new Map<number, number>(); for (const g of games) if (pick(g)) n.set(pick(g), (n.get(pick(g)) ?? 0) + 1);
-    const best = [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]; return best ? { id: best[0], share: best[1] / games.length } : null;
+  // Boots and support quest item: the most common one over the timeline games, a slot only when kept in enough of them (boots: any pair; the support item: that item).
+  // `share`: games with that one item; `anyShare`: games with any item of the kind (boots are split over several pairs, so the slot must not need one pair alone to reach the share).
+  const commonOf = (pick: (g: Played) => number): { id: number; share: number; anyShare: number } | null => {
+    const n = new Map<number, number>(); let any = 0; for (const g of games) if (pick(g)) { any++; n.set(pick(g), (n.get(pick(g)) ?? 0) + 1); }
+    const best = [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]; return best ? { id: best[0], share: best[1] / games.length, anyShare: any / games.length } : null;
   };
   const boots = commonOf((g) => g.boots), quest = commonOf((g) => g.quest);
   const slots: { id: number; kind: SlotKind; rank: number }[] = core.map((id, i) => ({ id, kind: "legendary", rank: i }));
   // Position of an extra slot = the number of core items bought before it: the winning tuple's value for boots when it has them, else the median of the games.
-  if (boots && boots.share >= BOOTS_SLOT_SHARE) {
+  if (boots && boots.anyShare >= BOOTS_SLOT_SHARE) {     // K.8c: any boots count (Udyr: 3 pairs of 40%, 28%, 25% still means boots in most games)
     const at = Number(bootsAtKey) >= 0 ? Number(bootsAtKey) : median(games.filter((g) => g.boots === boots.id).map((g) => g.bootsAt));
     slots.push({ id: boots.id, kind: "boots", rank: at - 0.5 });
   }
