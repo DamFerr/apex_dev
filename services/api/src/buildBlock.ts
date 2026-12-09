@@ -18,8 +18,9 @@ import { buildItems, ints, itemWpasByRules, keptItems, median, type BuildItems }
 import type { ItemRules } from "./itemRules";
 
 export const CORE_SIZE = 3;
-/** Legendary items in the order after the core: at most 6 in total. */
-export const MAX_LATE = 3;
+/** Legendary items in the order after the core. Owner (Dec 9 2026): 0 = the order is the core 3 only (+ boots, support item); every other item is Situational.
+ *  Raise it (max 3) to bring back the 4th to 6th items as plain items (K.8a to K.8c). */
+export const MAX_LATE = 0;
 /** A player has 6 item slots. The support quest item takes one; boots take one too, except in the bot lane, where they sit in the extra 7th slot (2026 role quests). */
 export const ITEM_SLOTS = 6;
 export const BOOTS_OUTSIDE_SLOTS: readonly Role[] = ["ADC", "SUPPORT"];

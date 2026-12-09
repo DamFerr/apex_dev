@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBlock, type BuildOrder } from "./buildBlock";
+import { buildBlock, pickLate, type BuildOrder } from "./buildBlock";
 import { buildItems, itemWpasByRules, keptItems, rankBuilds } from "./buildItems";
 import type { BuildRow } from "./build";
 import { buildItemRules, type ItemData } from "./itemRules";
@@ -35,25 +35,25 @@ describe("buildItems: rest items, situational, boots options", () => {
   ];
   const o = order([[4001, "legendary"], [4002, "legendary"], [4003, "legendary"], [3158, "boots"]]);
   const b = buildItems(rows, rules, o);
-  it("slot count = median kept legendary items minus what the order shows", () => { expect(b.restSlots).toBe(2); });
-  it("rest = the most played items outside the order, exactly that many", () => { expect(b.rest.map((x) => x.id)).toEqual([4004, 4005]); expect(b.rest[0]).toMatchObject({ games: 88, wins: 88 }); });
-  it("situational = every other legendary item the games kept (a one-game stray is left out, 2 games of 101 are kept)", () => { expect(b.situational.map((x) => x.id)).toEqual([4006, 4007, 4008]); });
+  it("no \"Then\" row (owner, Dec 9 2026): no rest slots, no rest items", () => { expect(b.restSlots).toBe(0); expect(b.rest).toEqual([]); });
+  it("the most played items outside the order lead the situational list", () => { expect(b.situational[0]).toMatchObject({ id: 4004, games: 88, wins: 88 }); });
+  it("situational = every other legendary item the games kept, most played first (a one-game stray is left out, 2 games of 101 are kept)", () => { expect(b.situational.map((x) => x.id)).toEqual([4004, 4005, 4006, 4007, 4008]); });
   it("boots options leave out the main boots of the order", () => { expect(b.bootsOptions.map((x) => x.id)).toEqual([3020]); });
   it("without a boots slot every boots is an option, and a rare pair (under 5%) is not", () => {
     expect(buildItems(rows, rules, order([[4001, "legendary"]])).bootsOptions.map((x) => x.id)).toEqual([3158, 3020]);
     expect(buildItems([...many(96, () => row([4001, 3158])), ...many(4, () => row([4001, 3020]))], rules, null).bootsOptions.map((x) => x.id)).toEqual([3158]);
   });
-  it("a support with 4 kept items and a 4-slot order has no rest items; no order shows the typical count of most played items", () => {
-    expect(buildItems(many(10, () => row([4001, 4002, 4003, 4004])), rules, order([[4001, "legendary"], [4002, "legendary"], [4003, "legendary"], [4004, "legendary"]])).rest).toEqual([]);
-    expect(buildItems(many(10, () => row([4001, 4002, 4003])), rules, null).rest.map((x) => x.id)).toEqual([4001, 4002, 4003]);
+  it("items already in the order are not situational; without an order every kept item is", () => {
+    expect(buildItems(many(10, () => row([4001, 4002, 4003, 4004])), rules, order([[4001, "legendary"], [4002, "legendary"], [4003, "legendary"], [4004, "legendary"]])).situational).toEqual([]);
+    expect(buildItems(many(10, () => row([4001, 4002, 4003])), rules, null).situational.map((x) => x.id)).toEqual([4001, 4002, 4003]);
   });
   it("counts the upgrade form as its base (Muramana is Manamune)", () => {
     const x = buildItems([row([3042, 4001]), row([3004, 4001]), row([3042, 4001])], rules, null);
-    expect(x.rest.find((r) => r.id === 3004)).toMatchObject({ games: 3 });
+    expect(x.situational.find((r) => r.id === 3004)).toMatchObject({ games: 3 });
   });
   it("attaches WPA where it is known", () => {
     const w = new Map([[4004, { wpa: 0.02, lo: 0, hi: 0.04, expected: 0.5 }]]);
-    expect(buildItems(rows, rules, o, w).rest[0]!.wpa).toMatchObject({ wpa: 0.02 });
+    expect(buildItems(rows, rules, o, w).situational[0]!.wpa).toMatchObject({ wpa: 0.02 });
   });
   it("is empty and does not fail without games", () => { expect(buildItems([], rules, null)).toEqual({ restSlots: 0, rest: [], situational: [], bootsOptions: [] }); });
 });
@@ -79,33 +79,35 @@ describe("buildBlock carries the K.2b parts", () => {
   it("items, spell pairs, skill order, keystones and rune pages come with the block", () => {
     const rows = many(12, () => row([4001, 4002, 4003, 4004], { buys: JSON.stringify([4001, 4002, 4003, 4004]), duration: 1700 }));
     const b = buildBlock(rows, rules);
-    expect(b.items.rest).toEqual([]); expect(b.order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003, 4004]);   // the 4th item is part of the order now, so no "Then" row
+    expect(b.items.rest).toEqual([]); expect(b.order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003]); expect(b.items.situational.map((x) => x.id)).toEqual([4004]);   // the order is the core 3; the 4th item is situational
     expect(b.spellPairs.length).toBeGreaterThan(0); expect(b.keystones.length).toBeGreaterThan(0); expect(Array.isArray(b.runePages)).toBe(true); expect(b.skillOrder).toBeNull();
   });
 });
 
-describe("the order is the full build of the role (all item slots filled)", () => {
+describe("the order is the core 3 only; every later item is situational (owner, Dec 9 2026)", () => {
   const final = [4001, 4002, 4003, 4004, 4005, 4006], buys = [1036, 4001, 1001, 3020, 1036, 4002, 4003, 4006, 4005, 4004];
-  const games = (n: number, f = final, b = buys) => many(n, () => row([...f, 3020], { buys: JSON.stringify(b) }));
+  const games = (n: number) => many(n, () => row([...final, 3020], { buys: JSON.stringify(buys) }));
   const ids = (b: ReturnType<typeof buildBlock>) => b.order!.slots.map((s) => s.id);
-  it("an ADC gets 6 legendary items + boots (the boots sit in the 7th slot), in purchase order, only the first three with components", () => {
-    const b = buildBlock(games(20), rules, undefined, "ADC"), o = b.order!;
-    expect(ids(b)).toEqual([4001, 3020, 4002, 4003, 4006, 4005, 4004]);        // bought order, not final inventory order
-    expect(o.steps.filter((s) => s.kind === "component").every((s) => [4001, 4002, 4003, 3020].includes(s.forId!))).toBe(true);
-    expect(o.steps.slice(-3)).toEqual([4006, 4005, 4004].map((id) => ({ id, count: 1, kind: "item", slot: "legendary", forId: null })));
-    expect(b.items.rest).toEqual([]);
+  it("every role gets the core 3 + boots (ADC and others alike), with components; no later steps", () => {
+    for (const role of ["ADC", "MID", null] as const) {
+      const b = role ? buildBlock(games(20), rules, undefined, role) : buildBlock(games(20), rules);
+      expect(ids(b)).toEqual([4001, 3020, 4002, 4003]);
+      expect(b.order!.steps.filter((s) => s.kind === "component").every((s) => [4001, 4002, 4003, 3020].includes(s.forId!))).toBe(true);
+      expect(b.order!.steps.filter((s) => s.kind === "item").map((s) => s.id)).toEqual([4001, 3020, 4002, 4003]);
+      expect(b.items.rest).toEqual([]); expect(b.items.restSlots).toBe(0);
+    }
   });
-  it("any other role (or none) has boots in a normal slot: 5 legendary + boots", () => {
-    expect(ids(buildBlock(games(20), rules, undefined, "MID"))).toEqual([4001, 3020, 4002, 4003, 4006, 4005]);   // K.8b: the chain follows the real purchases, so the first two later buys (4006, 4005), not a vote
-    expect(ids(buildBlock(games(20), rules))).toHaveLength(6);
+  it("the 4th to 6th items show under Situational instead", () => {
+    expect(buildBlock(games(20), rules, undefined, "ADC").items.situational.map((x) => x.id)).toEqual([4004, 4005, 4006]);
   });
-  it("the order is full even though most games ended before the last items (the 6th item needs only 2 games)", () => {
-    const short = many(30, () => row([4001, 4002, 4003, 3020], { buys: JSON.stringify([4001, 1001, 3020, 4002, 4003]) }));
-    expect(ids(buildBlock([...short, ...games(2)], rules, undefined, "ADC"))).toHaveLength(7);
-    expect(ids(buildBlock([...short, ...games(1)], rules, undefined, "ADC"))).toHaveLength(4);   // a single game is not a build: only the core and the boots
-  });
-  it("games without a timeline never decide the later order", () => {
+  it("games without a timeline never decide the order, but their items still count as situational", () => {
     const mixed = [...games(12), ...many(30, () => row([4001, 4002, 4003, 4009, 4008, 4007, 3020]))];
-    expect(ids(buildBlock(mixed, rules, undefined, "ADC"))).toEqual([4001, 3020, 4002, 4003, 4006, 4005, 4004]);   // 4007-4009 only in games without a timeline
+    const b = buildBlock(mixed, rules, undefined, "ADC");
+    expect(ids(b)).toEqual([4001, 3020, 4002, 4003]);
+    expect(b.items.situational.slice(0, 3).map((x) => x.id)).toEqual([4007, 4008, 4009]);
+  });
+  it("pickLate (kept for a later switch, MAX_LATE) still chains real purchases and needs 2 games per item", () => {
+    expect(pickLate([[4004, 4005], [4004, 4005], [4004]], 3)).toEqual([4004, 4005]);
+    expect(pickLate([[4004], [4005]], 3)).toEqual([]);
   });
 });

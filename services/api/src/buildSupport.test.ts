@@ -32,10 +32,10 @@ describe("support quest line without purchase events", () => {
     expect(o.games).toBe(3);
   });
   it("puts it last when no game shows when it came", () => { expect(buildBlock([row(BUYS, FINAL)], rules).order!.slots.at(-1)).toEqual({ id: 3876, kind: "support" }); });
-  it("a support without boots (Yuumi) gets the full build: 5 legendary items + the support item", () => {
+  it("a support without boots (Yuumi) gets the core 3 + the support item (later items are situational)", () => {
     const buys = [...BUYS, 3501, 3502], final = [3876, 3190, 3109, 3050, 3501, 3502];
     const o = buildBlock([row(buys, final), row(buys, final), row(buys, final)], rules, undefined, "SUPPORT").order!;
-    expect(o.slots).toHaveLength(6); expect(o.slots.filter((s) => s.kind === "legendary")).toHaveLength(5); expect(o.slots.some((s) => s.kind === "support")).toBe(true);
+    expect(o.slots).toHaveLength(4); expect(o.slots.filter((s) => s.kind === "legendary")).toHaveLength(3); expect(o.slots.some((s) => s.kind === "support")).toBe(true);
     expect(o.slots.some((s) => s.kind === "boots")).toBe(false);
   });
 });

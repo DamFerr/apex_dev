@@ -18,10 +18,10 @@ describe("buildBlocks (K.3)", () => {
     expect(b.types).toHaveLength(1);
     const t = b.types[0]!;
     expect(t).toMatchObject({ games: 40, wins: 30, timelineGames: 30 });
-    expect(t.order!.slots.map((s) => s.name)).toEqual(["Legendary 1", "Legendary 2", "Legendary 3", "Sorcerer's Shoes", "Legendary 4"]);
+    expect(t.order!.slots.map((s) => s.name)).toEqual(["Legendary 1", "Legendary 2", "Legendary 3", "Sorcerer's Shoes"]);   // core 3 + boots only
     expect(t.order!.steps.every((s) => !s.name.startsWith("#"))).toBe(true);
     expect(t.starter!.items.map((i) => i.name).sort()).toEqual(["Doran's Blade", "Health Potion"]);
-    expect(t.items.rest).toEqual([]);   // Legendary 4 is in the order now
+    expect(t.items.rest).toEqual([]); expect(t.items.situational.map((i) => i.name)).toEqual(["Legendary 4"]);   // everything outside the core is situational
   });
   it("lists the type ids in both sort orders", () => { expect(b.order).toEqual({ common: ["ad"], winrate: ["ad"] }); });
   it("no games: no types (the endpoint then leaves `blocks` out)", () => { expect(buildBlocks([], items).types).toEqual([]); });

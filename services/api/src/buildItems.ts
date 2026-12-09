@@ -10,7 +10,8 @@ import { lengthBand, MIN_BOOTS_OPTION_SHARE, type BuildRow } from "./build";
 import type { BuildOrder } from "./buildBlock";
 import type { ItemRules } from "./itemRules";
 
-export const MAX_REST_SLOTS = 6, MAX_BOOTS_OPTIONS = 4;
+/** `MAX_REST_SLOTS` 0 (owner, Dec 9 2026): no "Then" row, every item outside the core order is Situational. */
+export const MAX_REST_SLOTS = 0, MAX_BOOTS_OPTIONS = 4;
 /** Situational items need at least this many games AND this share of the group's games (one stray game is not a choice). */
 export const MIN_SITUATIONAL_GAMES = 2, SITUATIONAL_NOISE_SHARE = 0.01;
 /** Most legendary items counted when comparing games in WPA (5 means 5 or 6), as in `build.ts`. */
