@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
-import type { RunePageStat } from "@apex/schema";
-import { customFromPage, customMissing, customPerkIds, pickPrimary, pickSecondary, pickShard, setPrimaryStyle, setSecondaryStyle, SHARD_NAMES, SHARD_ROWS, type CustomRunes, type PageCore } from "@apex/lcu-core";
+import type { BuildBlockType, RunePageStat } from "@apex/schema";
+import { customFromPage, customMissing, customPerkIds, pickPrimary, pickSecondary, pickShard, setPrimaryStyle, setSecondaryStyle, SHARD_NAMES, SHARD_ROWS, type CustomRunes } from "@apex/lcu-core";
 import { pct, rate, wrClass } from "../components/StatRows";
 import { useRuneLookup, useRunes } from "../lib/ddragon";
 import { GameIcon } from "../components/GameIcon";
 
-type Core = PageCore;
+type Core = BuildBlockType;
 const wr = (wins: number, games: number) => { const s = rate(wins, games); return <span className={`tabular-nums font-medium ${wrClass(s.adj)}`} title={`Raw ${pct(s.raw)} · 95% ${pct(s.lo, 0)}–${pct(s.hi, 0)}`}>{pct(s.adj)}</span>; };
 const Heading = ({ children }: { children: ReactNode }) => <div className="text-[1rem] leading-6 font-semibold font-display">{children}</div>;
 

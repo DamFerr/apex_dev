@@ -257,7 +257,8 @@ Context: the Dec 8-9 build work was reverted (tree = `c8ba331`), so the repo sti
 - [x] **K.6b** DONE Dec 9 2026 (desktop 194 unit, lcu-core 136, typecheck; e2e not run) Setup page runes are CLICKABLE: pick the primary and secondary tree, click runes per row and shards, to make a custom rune page (rules: 1 keystone + 3 in the primary tree, 2 from different rows of the secondary, 3 shards; rune data from Data Dragon `runesReforged`); the custom page is what gets imported (existing import path, one click, compliance as before).
 - [x] **K.5b-1** DONE Dec 9 2026 (typecheck, desktop 194 unit, web build; e2e not run) `BuildPanel.tsx` deleted; `RunesColumn.tsx` and `SkillBlock.tsx` split out (no behaviour change).
 - [x] **K.5b-2** DONE Dec 9 2026 (lcu-core 146, desktop 194 unit, typecheck; e2e not run) Item-set import and overlay follow the new `blocks` order (`buildItemSetFromType`, `overlayBuild`); old formats kept only as a fallback until K.5b-3.
-- [ ] **K.5b-3** Drop old API fields and dead code (`build.ts` / `buildKinds.ts`, old variants fields in schema, `pageBuild.ts`, `sortVariants`, the old fallback in `resolveSetup`).
+- [x] **K.5b-3a** DONE Dec 9 2026 (lcu-core 122, desktop 194 unit, typecheck, web build; e2e not run; no deploy) Client and lcu-core: `pageBuild.ts` and the old item-set / `resolveSetup` fallbacks removed; everything reads `blocks`.
+- [ ] **K.5b-3b** Backend and schema (redeploy): drop the old `ChampionBuild` fields, `BuildVariant`, `computeBuild` / `buildVariants` output and their dead tests (`build.ts`, `buildKinds.ts`, `app.ts`).
 - [ ] **K.7** Owner: deploy, check Ezreal, an ADC with 6 items, a support, a jungler, a mid laner with tier 3 boots; report what is wrong.
 
 ### D. Overlay (Rust involved; unverified until run on the owner's machine)

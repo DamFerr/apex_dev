@@ -4,7 +4,7 @@ import type { CustomRunes } from "@apex/lcu-core";
 import { changedSteps, resolveSetup } from "./pickSetup";
 
 const stat = { primaryStyleId: 8000, subStyleId: 8100, perkIds: [1, 2, 3, 4, 5, 6, 5008, 5008, 5011], games: 80, wins: 40 };
-const build = { games: 80, wins: 40, runePages: [stat, { ...stat, perkIds: [11, 12, 13, 14, 15, 16, 5008, 5008, 5011] }], spellPairs: [{ ids: [14, 4], games: 80, wins: 40 }] } as unknown as ChampionBuild;
+const build = { blocks: { types: [{ id: "t", games: 80, wins: 40, runePages: [stat, { ...stat, perkIds: [11, 12, 13, 14, 15, 16, 5008, 5008, 5011] }], spellPairs: [{ ids: [14, 4], games: 80, wins: 40 }] }], order: { common: ["t"], winrate: ["t"] } } } as unknown as ChampionBuild;
 const custom: CustomRunes = { primaryStyleId: 8200, subStyleId: 8300, primary: [21, 22, 23, 24], secondary: [{ id: 35, row: 2 }, { id: 31, row: 1 }], shards: [5005, 5008, 5011] };
 
 describe("custom rune page in the setup", () => {

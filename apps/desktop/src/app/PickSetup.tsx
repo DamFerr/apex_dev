@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Check, Download } from "lucide-react";
 import type { Role } from "@apex/schema";
-import { spellPairsOf } from "@apex/lcu-core";
 import { ChampLink, ChampIconLink } from "../components/ChampLink";
 import { Button } from "../components/ui";
 import { useChampionBuild } from "../lib/api";
@@ -62,7 +61,7 @@ export function PickSetupPage() {
     </div>
     {/* Build chooser = main column; the read-only draft context (teams, bans, win probability, composition) beside it on wide windows, below on narrow ones (I.7). */}
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem] items-start">
-    <BuildBlock id={id} role={role} pick={{ sel, variantId: r.variantId, runeIndex: core ? indexOrNull(core.runePages, r.rune) : null, spellIndex: core ? indexOrNull(spellPairsOf(core), r.spell) : null, onChange: choose }} />
+    <BuildBlock id={id} role={role} pick={{ sel, variantId: r.variantId, runeIndex: core ? indexOrNull(core.runePages, r.rune) : null, spellIndex: core ? indexOrNull(core.spellPairs, r.spell) : null, onChange: choose }} />
     <DraftContext />
     </div>
     <p className="text-xs text-muted px-1" title="Item sets are written for every build type, so you can switch in game from the shop. A rune page or spell pair you pick yourself is written even with few games.">Item sets are written for every build type · {isTauri ? "each change is imported by itself during champ select" : "importing needs the desktop app"}</p>

@@ -29,13 +29,13 @@ export async function fetchBuild(championKey: number, role: Role | null): Promis
   const tries: [Role | undefined, StatsFilter][] = [[role ?? undefined, f], [role ?? undefined, anyPatch], [undefined, anyPatch]];
   let last: ChampionBuild | null = null;
   for (const [r, filter] of tries) {
-    try { const b = await api.getChampionBuild(id, r, filter); last = b; if ((b.runePages[0]?.games ?? 0) >= MIN_BUILD_GAMES) return b; } catch { /* backend down: fall through to defaults */ }
+    try { const b = await api.getChampionBuild(id, r, filter); last = b; if ((b.blocks?.types[0]?.runePages[0]?.games ?? 0) >= MIN_BUILD_GAMES) return b; } catch { /* backend down: fall through to defaults */ }
   }
   return last;
 }
 /**
- * The importer reads the SAME build the champion page shows (`pageBuild`: the best variant, or the whole champion without variants), so the
- * imported runes, spells and items are what the page says. Variants only change which games the numbers come from.
+ * The importer reads the SAME build the champion page shows (the build block: the chosen build type, by default the most common one), so the
+ * imported runes, spells and items are what the page says.
  */
 export const hasRunes = (b: ChampionBuild | null) => resolveSetup(b, {}, MIN_BUILD_GAMES).rune !== null;
 

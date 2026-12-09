@@ -1,6 +1,6 @@
-import type { ChampionBuild, SpellPairStat } from "@apex/schema";
+import type { BuildBlockType, ChampionBuild, RunePageStat, SpellPairStat } from "@apex/schema";
 import type { ImportStep } from "./importSummary";
-import { customPerkIds, DEFAULT_VARIANT_SORT, pageBuild, spellPairsOf, type CustomRunes, type PageCore } from "@apex/lcu-core";
+import { customPerkIds, type CustomRunes } from "@apex/lcu-core";
 
 /**
  * What you picked on the setup page, as indexes into the lists the page shows (same order as the champion page):
@@ -10,8 +10,8 @@ import { customPerkIds, DEFAULT_VARIANT_SORT, pageBuild, spellPairsOf, type Cust
  */
 export interface PickSetup { variantId?: string; runePage?: number; spellPair?: number; customRunes?: CustomRunes }
 /** What the rune and spell choice is made from. */
-export type SetupCore = Pick<PageCore, "runePages" | "spells" | "spellPairs">;
-export type RuneStat = PageCore["runePages"][number];
+export type SetupCore = Pick<BuildBlockType, "runePages" | "spellPairs">;
+export type RuneStat = RunePageStat;
 export interface ResolvedSetup {
   /** The build type in use (null = the champion has no variants). */
   variantId: string | null; core: SetupCore | null;
@@ -27,16 +27,15 @@ const at = <T,>(list: readonly T[], i: number | undefined): T | undefined => (i 
  * (below that Apex says so and uses its defaults). An explicit choice is always honoured, even a small sample: you saw the games count on the page.
  */
 export function resolveSetup(build: ChampionBuild | null, sel: PickSetup = {}, minGames = 10): ResolvedSetup {
-  if (!build) return { variantId: null, core: null, rune: null, spell: null };
-  // The build block's types when the backend sends them (what the pages show; default: the most common one), else the older variants.
-  const type = build.blocks?.types.find((t) => t.id === sel.variantId) ?? build.blocks?.types[0];
-  const old = type ? null : pageBuild(build, DEFAULT_VARIANT_SORT, sel.variantId);
-  const core: SetupCore = type ? { runePages: type.runePages, spells: null, spellPairs: type.spellPairs } : old!.core, pairs = spellPairsOf(core);
+  // The build block's types, as the pages show them (default: the first = the most common one). No block yet = nothing to choose from: Apex writes its defaults.
+  const type = build?.blocks?.types.find((t) => t.id === sel.variantId) ?? build?.blocks?.types[0];
+  if (!type) return { variantId: null, core: null, rune: null, spell: null };
+  const core: SetupCore = type, pairs = type.spellPairs;
   const top = core.runePages[0], topPair = pairs[0];
   const perks = sel.customRunes ? customPerkIds(sel.customRunes) : null;   // null while the custom page is incomplete: the earlier choice stays in force
   const custom: RuneStat | null = sel.customRunes && perks ? { primaryStyleId: sel.customRunes.primaryStyleId, subStyleId: sel.customRunes.subStyleId, perkIds: perks, games: 0, wins: 0 } : null;
   return {
-    variantId: type?.id ?? old?.variant?.id ?? null, core, ...(custom ? { custom: true as const } : {}),
+    variantId: type.id, core, ...(custom ? { custom: true as const } : {}),
     rune: custom ?? at(core.runePages, sel.runePage) ?? (top && top.games >= minGames ? top : null),
     spell: at(pairs, sel.spellPair) ?? (topPair && topPair.games >= minGames ? topPair : null),
   };

@@ -43,9 +43,9 @@ describe("buildItemSets from the build block", () => {
   it("one untagged set for a champion with a single type", () => {
     expect(buildItemSets({ blocks: blocks(type("ap")) } as unknown as ChampionBuild, 103, "Ahri").map((s) => s.uid)).toEqual(["apex-103"]);
   });
-  it("still builds old-format sets from an old backend without blocks", () => {
-    const old = { itemBlocks: [{ name: "Core items", items: [bi(3157)] }] } as unknown as ChampionBuild;
-    expect(buildItemSets(old, 1, "X").map((s) => s.blocks[0]!.type)).toEqual(["Core items"]);
+  it("builds nothing without a build block (no data yet, or an old backend)", () => {
+    expect(buildItemSets({}, 1, "X")).toEqual([]);
+    expect(buildItemSets({ blocks: { types: [], order: { common: [], winrate: [] } } }, 1, "X")).toEqual([]);
   });
 });
 

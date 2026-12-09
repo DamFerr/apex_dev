@@ -1,10 +1,10 @@
 import { Fragment } from "react";
 import { ChevronRight } from "lucide-react";
-import type { PageCore } from "@apex/lcu-core";
+import type { BuildBlockType } from "@apex/schema";
 import { LowBadge, pct, rate, wrClass } from "../components/StatRows";
 import { GameIcon } from "../components/GameIcon";
 
-type Core = PageCore;
+type Core = BuildBlockType;
 const wr = (wins: number, games: number) => { const s = rate(wins, games); return <span className={`tabular-nums font-medium ${wrClass(s.adj)}`} title={`Raw ${pct(s.raw)} · 95% ${pct(s.lo, 0)}–${pct(s.hi, 0)}`}>{pct(s.adj)}</span>; };
 const Arrow = () => <ChevronRight size={14} className="text-muted/70 shrink-0" aria-hidden />;
 
