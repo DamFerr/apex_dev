@@ -8,6 +8,7 @@ import { Chip, Skeleton } from "../components/ui";
 import { GameIcon } from "../components/GameIcon";
 import { RoleIcon } from "../components/RoleIcon";
 import { BuildPanel } from "./BuildPanel";
+import { BuildBlock } from "./BuildBlock";
 import { StatStrip } from "./StatStrip";
 import { RelationsPanel } from "./RelationsPanel";
 import { HistoryPanel } from "./HistoryPanel";
@@ -38,6 +39,7 @@ export function ChampionPage() {
         {c.roles.map((r) => <Chip key={r} active={role === r} onClick={() => setPicked(r)}><span className="inline-flex items-center gap-1.5"><RoleIcon role={r} size={16} decorative />{r}</span></Chip>)}</div>}
     </div>
     <StatStrip c={c} />
+    <BuildBlock key={c.id} id={c.id} role={role} />
     <BuildPanel id={c.id} roles={c.roles} role={role} />
     <div className="grid grid-cols-2 gap-4">
       <div className="glass rounded-lg p-5"><StatRows title="Items" rows={c.builds} icon={(r) => typeof r.id === "number" ? <GameIcon kind="item" id={r.id} name={r.name} size={26} /> : null} />

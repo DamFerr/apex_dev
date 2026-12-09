@@ -44,7 +44,7 @@ function Shards({ ids }: { ids: number[] }) {
 
 /** `choose`: on the draft setup page the pages are the import's choice (index = the page that is written, null = none chosen and too few games, so Apex defaults are written). */
 interface Choose { index: number | null; onPick: (i: number) => void }
-function RunesColumn({ b, choose }: { b: Core; choose?: Choose }) {
+export function RunesColumn({ b, choose }: { b: Pick<Core, "runePages" | "keystones">; choose?: Choose }) {
   const [shown, setShown] = useState(0), names = useRuneLookup(), at = choose ? (choose.index ?? 0) : shown;
   const page: RunePageStat | undefined = b.runePages[Math.min(at, b.runePages.length - 1)];
   return (<div className="space-y-5 mx-auto w-full max-w-[640px]">
@@ -135,7 +135,7 @@ function ItemsColumn({ b }: { b: Core }) {
 }
 
 /** Max order as icons plus the 18-level grid (one lit cell per level). */
-function SkillBlock({ id, b }: { id: string; b: Core }) {
+export function SkillBlock({ id, b }: { id: string; b: Pick<Core, "skillOrder"> }) {
   const s = b.skillOrder; if (!s) return null;
   const grid = s.grid ?? s.levels, levels = Array.from({ length: grid.length }, (_, i) => i + 1);
   const cols = { gridTemplateColumns: `30px repeat(${grid.length}, minmax(0, 1fr))` };   // fluid: cells grow and shrink with the width, never scroll
