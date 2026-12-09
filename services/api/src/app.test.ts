@@ -249,7 +249,7 @@ describe("filters API", () => {
   it("lists the regions, ranks and patches that have data", async () => {
     const f = (await fget("/v1/filters?patch=all")).json();
     const count = (list: { id: string; matches: number }[], id: string) => list.find((x) => x.id === id)?.matches;
-    expect(f.platforms).toHaveLength(17);                                           // every region is always offered
+    expect(f.platforms).toHaveLength(15);                                           // every region is always offered
     expect([count(f.platforms, "euw1"), count(f.platforms, "na1"), count(f.platforms, "kr")]).toEqual([40, 20, 0]);
     expect(f.patches.map((p: { id: string }) => p.id)).toEqual(["26.22", "26.21"]);
     // ranks are cumulative: Emerald = Emerald and above

@@ -13,7 +13,7 @@ import { HISTORY_GAMES, roleCounts } from "./liveRoleHistory";
 import { toLiveGame, toRecap, toMastery, toMatchDetail, toMatchSummary, toSummoner, perGame, roleOf, type PerGame } from "./mapping";
 import { apexCutoffs } from "./cutoffs";
 import { RIOT_QUEUE, buildLadder, pageLadder, parseTiers } from "./ladder";
-import { HttpError, PLATFORM_IDS, regionOf, type LeagueEntry, type RiotActiveGame, type RiotApi, type RiotMatch } from "./riot";
+import { HttpError, PLATFORM_IDS, livePlatform, regionOf, type LeagueEntry, type RiotActiveGame, type RiotApi, type RiotMatch } from "./riot";
 import { TIERS } from "./collector";
 import { computeBuild, isFinished, itemWpas } from "./build";
 import { buildBlocks } from "./buildView";
@@ -396,7 +396,7 @@ export async function buildApp(deps: Deps) {
    * draw how far a Master or Grandmaster player is from the next tier. Three Riot calls (the Master list is big), cached for an hour per platform.
    */
   app.get<{ Params: { platform: string } }>("/v1/ladder/:platform/cutoffs", async (req): Promise<ApexCutoffs> => {
-    const platform = req.params.platform.toLowerCase();
+    const platform = livePlatform(req.params.platform.toLowerCase());
     if (!PLATFORM_IDS.includes(platform)) throw new HttpError(400, "Unknown platform");
     return cached<ApexCutoffs>(`cutoffs:v2:${platform}`, 60 * MIN, async () => {
       const [master, grandmaster, challenger] = await Promise.all([riot.apexLeague(platform, "MASTER"), riot.apexLeague(platform, "GRANDMASTER"), riot.apexLeague(platform, "CHALLENGER")]);
@@ -409,7 +409,7 @@ export async function buildApp(deps: Deps) {
    * the client asks for those per visible row (next route), so a page never costs 100 Riot calls at once.
    */
   app.get<{ Params: { platform: string }; Querystring: { queue?: string; tier?: string; offset?: string; limit?: string } }>("/v1/ladder/:platform", async (req): Promise<LadderPage> => {
-    const platform = req.params.platform.toLowerCase();
+    const platform = livePlatform(req.params.platform.toLowerCase());
     if (!PLATFORM_IDS.includes(platform)) throw new HttpError(400, "Unknown platform");
     const queue: LadderQueue = req.query.queue === "flex" ? "flex" : "solo";
     const offset = Math.max(0, Math.floor(Number(req.query.offset)) || 0), limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit)) || 50));
@@ -426,7 +426,7 @@ export async function buildApp(deps: Deps) {
    * (all time): Riot has no "most played this season" without reading every player's matches.
    */
   app.get<{ Params: { platform: string; puuid: string } }>("/v1/ladder/:platform/players/:puuid", async (req): Promise<LadderPlayer> => {
-    const platform = req.params.platform.toLowerCase(), { puuid } = req.params;
+    const platform = livePlatform(req.params.platform.toLowerCase()), { puuid } = req.params;
     if (!PLATFORM_IDS.includes(platform)) throw new HttpError(400, "Unknown platform");
     if (!/^[\w-]{1,100}$/.test(puuid)) throw new HttpError(400, "Bad player id");
     const [riotId, champions] = await Promise.all([

@@ -2,9 +2,16 @@ import { parseRateLimit, type RateLimiter } from "./rateLimiter";
 
 export class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
 const REGION: Record<string, string> = { euw1: "europe", eun1: "europe", tr1: "europe", ru: "europe", me1: "europe", na1: "americas", br1: "americas", la1: "americas", la2: "americas",
-  kr: "asia", jp1: "asia", oc1: "sea", ph2: "sea", sg2: "sea", th2: "sea", tw2: "sea", vn2: "sea" };
+  kr: "asia", jp1: "asia", oc1: "sea", sg2: "sea", tw2: "sea", vn2: "sea" };
+/** Thailand and the Philippines were merged into SG2 on 2025-01-08: their hosts (th2., ph2.) no longer exist (ENOTFOUND). They are NOT platforms any more, but old match ids ("TH2_...") and saved settings still carry them. */
+const RETIRED: Record<string, string> = { th2: "sg2", ph2: "sg2" };
 export const PLATFORM_IDS = Object.keys(REGION);
-export const regionOf = (platform: string) => REGION[platform] ?? (() => { throw new HttpError(400, `Unknown platform "${platform}"`); })();
+/** The platform to ask Riot about: a retired id becomes the one it merged into. */
+export const livePlatform = (platform: string) => RETIRED[platform] ?? platform;
+/** Regional host of a platform. Retired ids still answer (their old match ids are read on `sea`). */
+export const regionOf = (platform: string) => REGION[livePlatform(platform)] ?? (() => { throw new HttpError(400, `Unknown platform "${platform}"`); })();
+/** Account-v1 is served on americas, asia and europe only (Riot: "use ASIA instead" of SEA); the accounts are the same on every cluster. */
+const accountHost = (region: string) => (region === "sea" ? "asia" : region);
 
 export interface RiotParticipant { puuid: string; champLevel?: number; riotIdGameName?: string; riotIdTagline?: string; summonerName?: string; championName: string; teamId: number; teamPosition: string; win: boolean;
   kills: number; deaths: number; assists: number; totalMinionsKilled: number; neutralMinionsKilled: number; totalDamageDealtToChampions: number; goldEarned: number; visionScore: number;
@@ -86,8 +93,8 @@ export class HttpRiot implements RiotApi {
       throw new HttpError(502, `Riot returned status ${res.status}`);
     }
   }
-  account = (n: string, t: string, r: string) => this.get<{ puuid: string; gameName: string; tagLine: string }>(r, `/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(n)}/${encodeURIComponent(t)}`);
-  accountByPuuid = (p: string, r: string) => this.get<{ puuid: string; gameName: string; tagLine: string }>(r, `/riot/account/v1/accounts/by-puuid/${encodeURIComponent(p)}`);
+  account = (n: string, t: string, r: string) => this.get<{ puuid: string; gameName: string; tagLine: string }>(accountHost(r), `/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(n)}/${encodeURIComponent(t)}`);
+  accountByPuuid = (p: string, r: string) => this.get<{ puuid: string; gameName: string; tagLine: string }>(accountHost(r), `/riot/account/v1/accounts/by-puuid/${encodeURIComponent(p)}`);
   summoner = (p: string, pf: string) => this.get<{ summonerLevel: number }>(pf, `/lol/summoner/v4/summoners/by-puuid/${p}`);
   league = (p: string, pf: string) => this.get<LeagueEntry[]>(pf, `/lol/league/v4/entries/by-puuid/${p}`).catch((e) => { if (e instanceof HttpError && e.status === 404) return []; throw e; });
   matchIds = (p: string, r: string, s: number, c: number, queue?: number, low = false) => this.get<string[]>(r, `/lol/match/v5/matches/by-puuid/${p}/ids?start=${s}&count=${c}${queue ? `&queue=${queue}` : ""}`, low);
