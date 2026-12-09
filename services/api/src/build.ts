@@ -1,6 +1,5 @@
-import type { BuildItem, BuildItemBlock, ChampionBuild, KeystoneStat, ItemPathStat, ItemWpa, PathItem, Role, RunePageStat, SkillOrderStat, SpellPairStat } from "@apex/schema";
+import type { ChampionBuild, KeystoneStat, ItemWpa, Role, RunePageStat, SkillOrderStat, SpellPairStat } from "@apex/schema";
 import { itemWpa } from "@apex/stats-core";
-import { buildVariants } from "./buildKinds";
 
 /** One collected game of a champion (see Store.buildRows). */
 export interface BuildRow { /** Keystone rune id: stored for every game, also those collected before full rune pages were. */ keystone?: number | null; perks: string | null; items: string; spell1: number | null; spell2: number | null; win: number; skills?: string | null; start?: string | null; buys?: string | null; /** Game length in seconds (needed for WPA). */ duration?: number }
@@ -28,7 +27,7 @@ export const isFinished = (it: ItemMeta | undefined): it is ItemMeta => !!it && 
 export const MIN_BOOTS_COST = 800;
 export const isBoots = (it: ItemMeta | undefined): it is ItemMeta => !!it && !!it.boots && it.total >= MIN_BOOTS_COST;
 /** How many rune pages, boots, core items and situational items are returned. */
-export const LIMITS = { runePages: 3, boots: 3, support: 3, core: 3, situational: 5 } as const;
+export const LIMITS = { runePages: 3 } as const;
 
 interface Tally { games: number; wins: number }
 const bump = (m: Map<string, Tally>, key: string, win: number) => { const t = m.get(key) ?? { games: 0, wins: 0 }; t.games++; t.wins += win; m.set(key, t); };
@@ -82,39 +81,6 @@ export function spellPairs(rows: BuildRow[], limit = 2): SpellPairStat[] {
     return { ids: [ids[0], ids[1]] as [number, number], games: t.games, wins: t.wins };
   });
 }
-/** The most played summoner spell pair, with Flash on the second slot (the usual F key). */
-export const spellPair = (rows: BuildRow[]): SpellPairStat | null => spellPairs(rows, 1)[0] ?? null;
-
-/**
- * Item blocks from the final inventories of the games: Boots, Core items (most built) and Situational items (next most built).
- * "Core" means most often owned at the end, not a build order: order needs timelines, which are not collected yet.
- * Only finished items count: no components, consumables, trinkets or starter items.
- */
-export function itemBlocks(rows: BuildRow[], items: Map<number, ItemMeta>, wpas: Map<number, ItemWpa> = new Map(), order: number[] = []): BuildItemBlock[] {
-  const boots = new Map<string, Tally>(), support = new Map<string, Tally>(), done = new Map<string, Tally>();
-  for (const r of rows) {
-    let ids: number[]; try { ids = JSON.parse(r.items) as number[]; } catch { continue; }
-    for (const id of new Set(ids)) { // a duplicate (two copies) counts once per game
-      const it = items.get(id);
-      if (isBoots(it)) bump(boots, String(id), r.win); else if (isSupportUpgrade(it)) bump(support, String(id), r.win); else if (isFinished(it)) bump(done, String(id), r.win);
-    }
-  }
-  const one = (id: number, t: Tally): BuildItem => ({ id, name: items.get(id)!.name, games: t.games, wins: t.wins, ...(wpas.has(id) ? { wpa: wpas.get(id) } : {}) });
-  const take = (m: Map<string, Tally>, from: number, to: number): BuildItem[] => ranked(m).slice(from, to).map(([id, t]) => one(Number(id), t));
-  const { core, situational } = LIMITS;
-  // Boots: the usual ones only. A kind of boots with under MIN_BOOTS_OPTION_SHARE of the games that ended with boots (a mage's Sorcerer's Shoes on an ADC, a one-off pick)
-  // is noise, not an option; the most common boots always stay, so the block is never empty.
-  const bootTotal = [...boots.values()].reduce((n, t) => n + t.games, 0);
-  const bootOptions = (m: Map<string, Tally>) => ranked(m).filter(([, t], i) => i < 2 || t.games / bootTotal >= MIN_BOOTS_OPTION_SHARE).slice(0, LIMITS.boots);
-  // With a usual build order (corePath) the Core block IS that order, so the same three items are never listed twice (once ordered, once not).
-  // Their stats come from the same all-games tallies as every other item, and they are removed from Situational.
-  const ordered = order.length > 0 && order.every((id) => done.has(String(id)));
-  const coreItems = ordered ? order.map((id) => one(id, done.get(String(id))!)) : take(done, 0, core);
-  const coreIds = new Set(coreItems.map((i) => i.id));
-  const rest = new Map([...done].filter(([id]) => !coreIds.has(Number(id))));
-  return [{ name: "Support item", items: take(support, 0, LIMITS.support) }, { name: "Boots", items: bootOptions(boots).map(([id, t]) => one(Number(id), t)) }, { name: "Core items", items: coreItems, ...(ordered ? { ordered: true } : {}) },
-    { name: "Situational", items: take(rest, 0, situational) }].filter((b) => b.items.length > 0);
-}
 
 /** The most played keystones (stored for every game). Fallback for the Runes column when no game has a full rune page yet. */
 export function keystoneStats(rows: BuildRow[], limit = 3): KeystoneStat[] {
@@ -162,93 +128,8 @@ export function skillOrder(rows: BuildRow[], minGames: number = MIN_PATH_GAMES):
   return { max, levels, games: top[1].levels.length, wins: top[1].wins, grid: skillGrid(levels, max) };
 }
 
-/** Most common starting items (as a set, with counts such as 2 potions). Free items (trinkets) are left out. */
-export function startItems(rows: BuildRow[], items: Map<number, ItemMeta>, minGames: number = MIN_PATH_GAMES): ItemPathStat | null {
-  const groups = new Map<string, Tally>();
-  for (const r of rows) {
-    const ids = json<number[]>(r.start)?.filter((id) => (items.get(id)?.total ?? 0) > 0).sort((a, b) => a - b); if (!ids?.length) continue;
-    bump(groups, ids.join(","), r.win);
-  }
-  const top = ranked(groups)[0]; if (!top || top[1].games < minGames) return null;
-  const count = new Map<number, number>(); for (const id of top[0].split(",").map(Number)) count.set(id, (count.get(id) ?? 0) + 1);
-  return { items: [...count].map(([id, c]): PathItem => ({ id, name: items.get(id)!.name, count: c })), games: top[1].games, wins: top[1].wins };
-}
-
-/**
- * The three core items in their usual build order, from games with a timeline.
- * - Only items the player KEPT count (they are in the final inventory), so sold, swapped or misclicked purchases cannot decide the path.
- * - "Finished" is the shared isFinished rule, the same one the Core items block uses.
- * - The three items are the most kept finished items among these games (so they match the Core items block); they are then ordered by the
- *   average position at which they were bought, over the games that kept all three. Order is not part of the grouping, so a few
- *   players swapping two items do not split the sample.
- * - games/wins are the games that kept all three. Under `minGames` the result is null: "not enough games", never an arbitrary pick.
- */
-export function corePath(rows: BuildRow[], items: Map<number, ItemMeta>, minGames: number = MIN_PATH_GAMES): ItemPathStat | null {
-  const seqs: { seq: number[]; win: number }[] = [], kept = new Map<number, number>();
-  for (const r of rows) {
-    const buys = json<number[]>(r.buys), final = json<number[]>(r.items); if (!buys || !final) continue;
-    const owned = new Set(final), seq: number[] = [];
-    for (const id of buys) if (owned.has(id) && isFinished(items.get(id)) && !isSupportUpgrade(items.get(id)) && !seq.includes(id)) seq.push(id);   // the support item and the boots have their own slots in the build order
-    if (!seq.length) continue;
-    seqs.push({ seq, win: r.win }); for (const id of seq) kept.set(id, (kept.get(id) ?? 0) + 1);
-  }
-  const core = [...kept].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 3).map(([id]) => id);
-  if (core.length < 3) return null;
-  const sample = seqs.filter((s) => core.every((id) => s.seq.includes(id)));
-  if (sample.length < Math.max(1, minGames)) return null;
-  const avg = (id: number) => sample.reduce((t, s) => t + s.seq.indexOf(id), 0) / sample.length;
-  const order = [...core].sort((a, b) => avg(a) - avg(b) || a - b);
-  return { items: order.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: sample.length, wins: sample.reduce((t, s) => t + s.win, 0) };
-}
-
-/**
- * The three core items AND the boots AND (for supports) the support item, in the order they are bought. Uses the same games as `corePath`
- * (those that kept all three core items), so the sample is the same. Boots and the support item are SLOTS of the order, decided by the one rule of the whole app:
- *  - boots: the slot exists when `MIN_BOOTS_SHARE` of the games ended with boots of ANY kind. It is decided from the FINAL INVENTORY (like the support item), not from the purchases:
- *    a timeline can miss the boots (bought in the first 90 s, or an upgrade chain), and then the champion's usual boots wrongly fell into "Boots options" only. It shows the most
- *    common boots and sits at the average place where the timeline shows them bought; where it never does, in 2nd place (the usual one);
- *  - support item (Zaz'Zak's, Celestial Opposition, Dream Maker, Solstice Sleigh, Bloodsong): same rule with `MIN_SUPPORT_SHARE`, decided from the FINAL INVENTORY, because
- *    the quest upgrade is not always recorded as a purchase in the timeline. Its place is the average place where the timeline does show it; where it never does, it
- *    comes first (the quest is usually finished before the first big item). It is never one of the three core items, so it can no longer fall into "Situational".
- * The other boots / support items go to their own blocks of `itemBlocks` ("Boots options", "Support item options"): every item is shown exactly once.
- * Null when there is no core path.
- */
 /** A kind of boots is listed as an option only when it is at least this share of the games that ended with boots (the top two are always listed). */
 export const MIN_BOOTS_OPTION_SHARE = 0.05;
-export const MIN_BOOTS_SHARE = 0.2;   // hand-set: under 20% of the games ending with boots, boots are an exception and stay in "Boots options" only
-export const MIN_SUPPORT_SHARE = 0.4;
-export function buildOrder(rows: BuildRow[], items: Map<number, ItemMeta>, minGames: number = MIN_PATH_GAMES): ItemPathStat | null {
-  const path = corePath(rows, items, minGames); if (!path) return null;
-  const core = path.items.map((i) => i.id), BOOTS = -1, SUPPORT = -2;     // tokens: "whichever boots / support item this game had"
-  const seqs: number[][] = [], bootsKept = new Map<number, number>(), supportKept = new Map<number, number>();
-  for (const r of rows) {
-    const buys = json<number[]>(r.buys), final = json<number[]>(r.items); if (!buys || !final) continue;
-    const owned = new Set(final), seq: number[] = [];
-    const boots = final.find((id) => isBoots(items.get(id))) ?? 0;                      // from the final inventory, not from the timeline (a final inventory holds one boots item)
-    const support = final.find((id) => isSupportUpgrade(items.get(id))) ?? 0;          // from the final inventory, not from the timeline
-    for (const id of buys) {
-      if (!owned.has(id)) continue;
-      const it = items.get(id);
-      if (isSupportUpgrade(it)) { if (!seq.includes(SUPPORT)) seq.push(SUPPORT); }
-      else if (isFinished(it)) { if (!seq.includes(id)) seq.push(id); }
-      else if (isBoots(it) && !seq.includes(BOOTS)) seq.push(BOOTS);                  // where the timeline shows the boots bought
-    }
-    if (!core.every((id) => seq.includes(id))) continue;
-    seqs.push(seq); if (boots) bootsKept.set(boots, (bootsKept.get(boots) ?? 0) + 1); if (support) supportKept.set(support, (supportKept.get(support) ?? 0) + 1);
-  }
-  const total = Math.max(1, seqs.length), sum = (m: Map<number, number>) => [...m.values()].reduce((t, n) => t + n, 0);
-  const top = (m: Map<number, number>) => [...m].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 0;
-  const hasBoots = sum(bootsKept) / total >= MIN_BOOTS_SHARE, hasSupport = sum(supportKept) / total >= MIN_SUPPORT_SHARE;
-  if (!hasBoots && !hasSupport) return path;
-  const slots = [...core, ...(hasBoots ? [BOOTS] : []), ...(hasSupport ? [SUPPORT] : [])], pos = new Map<number, number>();
-  for (const s of slots) {
-    const at = seqs.filter((q) => q.includes(s)).map((q) => q.filter((x) => slots.includes(x)).indexOf(s));
-    pos.set(s, at.length ? at.reduce((t, x) => t + x, 0) / at.length : s === BOOTS ? 0.5 : -1);   // never seen in a timeline: boots 2nd (between the first and second core item) (the usual place), the support item first
-  }
-  const tie = (t: number) => (t === SUPPORT ? -1 : t === BOOTS ? Infinity : t);        // equal places: support item first, boots last, core by id
-  const order = [...slots].sort((a, b) => pos.get(a)! - pos.get(b)! || tie(a) - tie(b)).map((s) => (s === BOOTS ? top(bootsKept) : s === SUPPORT ? top(supportKept) : s));
-  return { items: order.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: path.games, wins: path.wins };
-}
 
 /** Game length bands in minutes: under 20, 20-25, 25-30, 30-35, 35 and longer. */
 export const lengthBand = (sec: number) => Math.min(4, Math.max(0, Math.floor(sec / 300) - 3));
@@ -294,12 +175,7 @@ export function repairBoots(r: BuildRow, items: Map<number, ItemMeta>): BuildRow
   return last ? { ...r, items: JSON.stringify([...final, last]) } : r;
 }
 
-export function computeBuild(champion: string, role: Role | null, allRows: BuildRow[], items: Map<number, ItemMeta>, withVariants = true): ChampionBuild {
-  const rows = allRows.map((r) => repairBoots(r, items));
-  const path = corePath(rows, items), order = buildOrder(rows, items);
-  const variants = withVariants ? buildVariants(champion, role, rows, items) : [];
-  return { champion, role, games: rows.length, wins: rows.reduce((t, r) => t + r.win, 0), runePages: runePages(rows), keystones: keystoneStats(rows), spells: spellPair(rows), spellPairs: spellPairs(rows),
-    itemBlocks: itemBlocks(rows, items, itemWpas(rows, items), path?.items.map((i) => i.id) ?? []),
-    timelineGames: rows.filter((r) => r.skills || r.buys).length, skillOrder: skillOrder(rows), startItems: startItems(rows, items), corePath: path, buildOrder: order, minPathGames: MIN_PATH_GAMES,
-    ...(variants.length ? { variants } : {}) };
+/** The totals of one champion and role. Everything shown about the build (runes, spells, skills, items, start, order) comes from `buildBlocks` (buildView.ts). */
+export function computeBuild(champion: string, role: Role | null, rows: BuildRow[]): ChampionBuild {
+  return { champion, role, games: rows.length, wins: rows.reduce((t, r) => t + r.win, 0) };
 }

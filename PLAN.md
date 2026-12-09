@@ -258,7 +258,7 @@ Context: the Dec 8-9 build work was reverted (tree = `c8ba331`), so the repo sti
 - [x] **K.5b-1** DONE Dec 9 2026 (typecheck, desktop 194 unit, web build; e2e not run) `BuildPanel.tsx` deleted; `RunesColumn.tsx` and `SkillBlock.tsx` split out (no behaviour change).
 - [x] **K.5b-2** DONE Dec 9 2026 (lcu-core 146, desktop 194 unit, typecheck; e2e not run) Item-set import and overlay follow the new `blocks` order (`buildItemSetFromType`, `overlayBuild`); old formats kept only as a fallback until K.5b-3.
 - [x] **K.5b-3a** DONE Dec 9 2026 (lcu-core 122, desktop 194 unit, typecheck, web build; e2e not run; no deploy) Client and lcu-core: `pageBuild.ts` and the old item-set / `resolveSetup` fallbacks removed; everything reads `blocks`.
-- [ ] **K.5b-3b** Backend and schema (redeploy): drop the old `ChampionBuild` fields, `BuildVariant`, `computeBuild` / `buildVariants` output and their dead tests (`build.ts`, `buildKinds.ts`, `app.ts`).
+- [x] **K.5b-3b** Backend and schema (redeploy): drop the old `ChampionBuild` fields, `BuildVariant`, `computeBuild` / `buildVariants` output and their dead tests (`build.ts`, `buildKinds.ts`, `app.ts`).
 - [ ] **K.7** Owner: deploy, check Ezreal, an ADC with 6 items, a support, a jungler, a mid laner with tier 3 boots; report what is wrong.
 
 ### D. Overlay (Rust involved; unverified until run on the owner's machine)

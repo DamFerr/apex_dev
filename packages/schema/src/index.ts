@@ -79,39 +79,21 @@ export interface ChampionDetail extends ChampionSummary {
 
 /** A rune page as played in collected games: 4 primary + 2 secondary runes, then 3 stat shards (offense, flex, defense). */
 export interface RunePageStat { primaryStyleId: number; subStyleId: number; perkIds: number[]; games: number; wins: number }
-export interface BuildItem { id: number; name: string; games: number; wins: number; wpa?: ItemWpa }
-/** A titled group of items, e.g. "Boots" or "Core items". */
-/** `ordered`: the items are in their usual build order (the Core block when a build path is known). */
-export interface BuildItemBlock { name: string; items: BuildItem[]; ordered?: boolean }
 /** A keystone rune with its games, for champions without any full rune page. */
 export interface KeystoneStat { id: number; games: number; wins: number }
 export interface SpellPairStat { ids: [number, number]; games: number; wins: number }
 /** Skill priority ("max order", e.g. Q, E, W: the order the three basic skills reach rank 5) plus the most common first 9 skill points among games with that priority. */
 export interface SkillOrderStat { max: string[]; levels: string[]; games: number; wins: number;
   /** All 18 levels (one of Q, W, E, R each): levels 1-9 are the most common real sequence, 10-18 continue the max order (R at 11 and 16). Absent on old backends. */ grid?: string[] }
-export interface PathItem { id: number; name: string; count: number }
-/** A sequence of items as bought: starting items (any order), or the three core items in their usual build order. */
-export interface ItemPathStat { items: PathItem[]; games: number; wins: number }
 /**
- * What strong collected games used for one champion (optionally in one role). Items are the FINAL inventories at game end:
- * build order and starting items come from the timeline sample. Empty lists = not enough data.
+ * What strong collected games used for one champion (optionally in one role). `games`/`wins` are all collected games of the champion and role;
+ * everything shown on the champion page (runes, spells, skills, items, start, order) lives in `blocks`, one entry per build type.
  */
 export interface ChampionBuild {
   champion: string; role: Role | null; games: number;
   /** Wins among `games` (all collected games of this champion and role). Optional: absent on old backends. */
   wins?: number;
-  runePages: RunePageStat[]; /** Most played keystones; shown when `runePages` is empty. */ keystones: KeystoneStat[]; spells: SpellPairStat | null; itemBlocks: BuildItemBlock[];
-  /** Games of this champion that have timeline data (only a share of collected games do). The three fields below come from those. */
-  timelineGames: number; skillOrder: SkillOrderStat | null; startItems: ItemPathStat | null; corePath: ItemPathStat | null;
-  /** Fewest games that must have kept the same three core items before corePath is shown (it is null below that). */
-  minPathGames: number;
-  /** The core items AND the usual boots in the order they are bought (boots only when most of those games had them). Null when corePath is null. Absent on old backends. */
-  buildOrder?: ItemPathStat | null;
-  /** The two most played summoner spell pairs (`spells` is the first). Absent on old backends. */
-  spellPairs?: SpellPairStat[];
-  /** Separate builds by what players finished with (AP, AD, Tank), each a complete build of its own games. Only present with two or more of them that have enough games. */
-  variants?: BuildVariant[];
-  /** K.3: the new build block (see `BuildBlocks`). Absent on old backends; the old fields above stay until the champion page uses it (K.5). */
+  /** The build block (see `BuildBlocks`). Absent when the champion and role have no build type with enough games. */
   blocks?: BuildBlocks;
 }
 /** One item of the new build block: stats from the games of the build type, WPA from all games of the champion and role. */
@@ -136,9 +118,6 @@ export interface BuildBlocks { types: BuildBlockType[]; order: { common: string[
 export const PURE_ARCHETYPES = ["AD", "AP", "Bruiser", "Crit", "Heal & Shield", "Hybrid", "Lethality", "On-Hit", "Tank", "Utility", "Well Rounded"] as const;
 export const MIXED_ARCHETYPES = ["AP / Bruiser", "Bruiser / Lethality", "Bruiser / Tank", "Crit / Lethality", "Crit / On-Hit", "Heal & Shield / Tank", "On-Hit / AD", "On-Hit / AP", "On-Hit / Crit", "Tank / Utility"] as const;
 export type BuildArchetype = (typeof PURE_ARCHETYPES)[number] | (typeof MIXED_ARCHETYPES)[number];
-/** One build variant: the games of one archetype with their own runes, spells, items and skill order. */
-/** `id` is a URL/file-safe slug of the kind ("heal-and-shield-tank"), `label` the name shown to people. */
-export interface BuildVariant { id: string; label: BuildArchetype; games: number; wins: number; build: Omit<ChampionBuild, "variants"> }
 
 export interface MasteryEntry { champion: string; name: string; level: number; points: number }
 

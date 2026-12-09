@@ -1,6 +1,6 @@
 import { MIXED_ARCHETYPES, PURE_ARCHETYPES } from "@apex/schema";
-import type { BuildArchetype, BuildItem, BuildVariant, ChampionBuild, ItemPathStat, PathItem, Role } from "@apex/schema";
-import { computeBuild, isBoots, isFinished, isSupportUpgrade, itemBlocks, itemWpas, LIMITS, repairBoots, type BuildRow, type ItemMeta } from "./build";
+import type { BuildArchetype } from "@apex/schema";
+import { isBoots, isFinished, isSupportUpgrade, repairBoots, type BuildRow, type ItemMeta } from "./build";
 
 /**
  * Build types, rebuilt (owner spec, Nov 2026). Every game becomes a signature [starter, tier 2 boots, core item 1, 2, 3] from its timeline,
@@ -182,7 +182,7 @@ export function extractGame(row: BuildRow, items: Map<number, ItemMeta>): GameBu
 
 // ---------------------------------------------------------------- roll-up (spec sections 2 and 5)
 /** Games from which the 1% noise rule for signatures applies; below it every signature is kept (new patches, rare champions). */
-export const ABUNDANT_GAMES = 200, NOISE_SHARE = 0.01, MAX_VARIANTS = 4, SITUATIONAL_OFF_ARCHETYPE_SHARE = 0.05;
+export const ABUNDANT_GAMES = 200, NOISE_SHARE = 0.01, MAX_VARIANTS = 4;
 /**
  * Which games may form builds. A game with fewer than 3 finished items (early surrender, remake, a very short game) has no core, so it is NOT a build:
  * once a champion has MIN_COMPLETE_GAMES games with a full core, only those count. Only below that (new patch, rare pick) are partial games used, so a name still exists.
@@ -194,62 +194,9 @@ export const MIN_COMPLETE_GAMES = 30, MIN_BUILD_GAMES = 50, MIN_BUILD_SHARE = 0.
 /** Name of a build as a URL/file-safe id: "Heal & Shield / Tank" -> "heal-and-shield-tank". */
 export const archetypeId = (a: BuildArchetype): string => a.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** The traits a build name stands for (null = any trait, Well Rounded). Used by the situational noise filter. */
-export function labelTraits(label: BuildArchetype): Set<Trait> | null {
-  if (label === "Well Rounded") return null;
-  if (label === "Hybrid") return new Set<Trait>(["AD", "AP"]);
-  return new Set(label.split(" / ").filter((p): p is Trait => (TRAITS as readonly string[]).includes(p)));
-}
-
 const sigKey = (g: Signature) => `${g.starter.join(",")}|${g.boots}|${g.core.join(",")}`;
-interface Tally { games: number; wins: number }
-const tally = (m: Map<string, Tally>, key: string, win: number) => { const t = m.get(key) ?? { games: 0, wins: 0 }; t.games++; t.wins += win; m.set(key, t); };
-const topKey = (m: Map<string, Tally>) => [...m].sort((a, b) => b[1].games - a[1].games || (a[0] < b[0] ? -1 : 1))[0];
-const ids = (k: string) => (k ? k.split(",").map(Number) : []);
-
-/**
- * Situational items (4th to 6th) of ONE build: counted only in that build's games, never the displayed core, and off-archetype items
- * (a Crit item in an AP build) only when more than 5% of that build's games have them. Ranked by games, then win rate.
- */
-export function situationalItems(games: GameBuild[], label: BuildArchetype, coreIds: Set<number>, items: Map<number, ItemMeta>, wpas = new Map<number, BuildItem["wpa"]>()): BuildItem[] {
-  const t = new Map<number, Tally>();
-  for (const g of games) for (const id of new Set(g.late)) if (!coreIds.has(id) && items.has(id)) { const e = t.get(id) ?? { games: 0, wins: 0 }; e.games++; e.wins += g.win; t.set(id, e); }
-  const allowed = labelTraits(label), onArchetype = (id: number) => !allowed || itemKinds(items.get(id)!).kinds.some((k) => allowed.has(k));
-  return [...t].filter(([id, e]) => onArchetype(id) || e.games / games.length > SITUATIONAL_OFF_ARCHETYPE_SHARE)
-    .sort((a, b) => b[1].games - a[1].games || b[1].wins / b[1].games - a[1].wins / a[1].games || a[0] - b[0]).slice(0, LIMITS.situational)
-    .map(([id, e]): BuildItem => ({ id, name: items.get(id)!.name, games: e.games, wins: e.wins, ...(wpas.get(id) ? { wpa: wpas.get(id) } : {}) }));
-}
 
 export interface Group { label: BuildArchetype; games: GameBuild[] }
-
-/** One build: everything computeBuild gives for the group's own games, with the start, core and order of its most played signature parts and its own situational pool. */
-function variantBuild(champion: string, role: Role | null, g: Group, items: Map<number, ItemMeta>): Omit<ChampionBuild, "variants"> {
-  const rows = g.games.map((x) => x.row), base = computeBuild(champion, role, rows, items, false);
-  const wins = (list: GameBuild[]) => list.reduce((n, x) => n + x.win, 0);
-  const star = new Map<string, Tally>(), boot = new Map<string, Tally>(), core = new Map<string, Tally>();
-  for (const x of g.games) { if (x.timeline) tally(star, x.startFull.join(","), x.win); if (x.boots) tally(boot, String(x.boots), x.win); tally(core, x.core.join(","), x.win); }
-  const coreKey = topKey(core)![0], coreIdList = ids(coreKey), sameCore = g.games.filter((x) => x.core.join(",") === coreKey);
-  const corePath: ItemPathStat = { items: coreIdList.map((id) => ({ id, name: items.get(id)!.name, count: 1 })), games: sameCore.length, wins: wins(sameCore) };
-  // Build order: the core in its usual order with the most played boots where they are usually bought (the support quest item keeps the slot computeBuild gave it).
-  const bootsId = Number(topKey(boot)?.[0] ?? 0), withBoots = sameCore.filter((x) => x.boots === bootsId && x.timeline);
-  const at = new Map<string, Tally>(); for (const x of withBoots) tally(at, String(Math.min(x.bootsAt, coreIdList.length)), x.win);
-  const order: PathItem[] = coreIdList.map((id) => ({ id, name: items.get(id)!.name, count: 1 }));
-  if (bootsId && items.has(bootsId)) order.splice(Number(topKey(at)?.[0] ?? coreIdList.length), 0, { id: bootsId, name: items.get(bootsId)!.name, count: 1 });
-  const sup = base.buildOrder?.items.findIndex((i) => isSupportUpgrade(items.get(i.id))) ?? -1;
-  if (sup >= 0) order.splice(Math.min(sup, order.length), 0, base.buildOrder!.items[sup]!);
-  const buildOrder: ItemPathStat = { items: order, games: sameCore.length, wins: wins(sameCore) };
-  // Start: the most played starter set among games with a timeline. No such game: computeBuild's own start (null when it has none).
-  const starKey = topKey(star)?.[0], startGames = g.games.filter((x) => x.timeline && x.startFull.join(",") === starKey);
-  const counts = new Map<number, number>(); for (const id of ids(starKey ?? "")) counts.set(id, (counts.get(id) ?? 0) + 1);
-  const startItems: ItemPathStat | null = starKey ? { items: [...counts].map(([id, c]): PathItem => ({ id, name: items.get(id)!.name, count: c })), games: startGames.length, wins: wins(startGames) } : base.startItems;
-  // Items: computeBuild's blocks for the group's games, with the Core block following the chosen order and the Situational block rebuilt from slots 4 to 6 of this build only.
-  const blocks = itemBlocks(rows, items, itemWpas(rows, items), coreIdList), shownCore = new Set((blocks.find((b) => b.name === "Core items")?.items ?? []).map((i) => i.id));
-  const wpaOf = new Map<number, BuildItem["wpa"]>(blocks.flatMap((b) => b.items).filter((i) => i.wpa).map((i) => [i.id, i.wpa] as const));
-  const situational = situationalItems(g.games, g.label, shownCore.size ? shownCore : new Set(coreIdList), items, wpaOf);
-  const rank = (n: string) => ["Support item", "Boots", "Core items", "Situational"].indexOf(n);
-  const itemBlocksOut = [...blocks.filter((b) => b.name !== "Situational"), ...(situational.length ? [{ name: "Situational", items: situational }] : [])].sort((a, b) => rank(a.name) - rank(b.name));
-  return { ...base, itemBlocks: itemBlocksOut, startItems, corePath, buildOrder };
-}
 
 /**
  * The builds of a champion (one role, your filters): signatures -> names -> roll-up by name, most played first, at least ONE whenever any game has a finished item.
@@ -273,8 +220,4 @@ export function buildGroups(rows: BuildRow[], items: Map<number, ItemMeta>): Gro
   const need = fullMode ? Math.max(MIN_BUILD_GAMES, Math.ceil(used.length * MIN_BUILD_SHARE)) : Math.max(MIN_LOW_DATA_GAMES, Math.ceil(used.length * MIN_LOW_DATA_SHARE));
   const top = [...groups.values()].sort((a, b) => b.games.length - a.games.length || (a.label < b.label ? -1 : 1)).filter((g, i) => i === 0 || g.games.length >= need).slice(0, MAX_VARIANTS);
   return top;
-}
-/** K.3: the same groups, one complete variant build each (the old shape the champion page still uses until K.5). */
-export function buildVariants(champion: string, role: Role | null, rows: BuildRow[], items: Map<number, ItemMeta>): BuildVariant[] {
-  return buildGroups(rows, items).map((g) => ({ id: archetypeId(g.label), label: g.label, games: g.games.length, wins: g.games.reduce((n, x) => n + x.win, 0), build: variantBuild(champion, role, g, items) }));
 }

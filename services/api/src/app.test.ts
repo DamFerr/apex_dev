@@ -173,24 +173,24 @@ describe("champion statistics API", () => {
     expect(d.builds.find((b: { name: string }) => b.name === "Zhonya's Hourglass").id).toBe(3157);          // ids let the UI draw icons
     expect(typeof d.runes[0].id).toBe("number"); expect(typeof d.matchups[0].id).toBe("string");
   });
-  it("returns rune pages, spells and items of collected games for a champion, optionally per role", async () => {
+  it("returns the games of a champion and role and its build block, optionally per role", async () => {
     const b = (await get("/v1/champions/Ahri/build?role=TOP")).json();
     expect(b).toMatchObject({ champion: "Ahri", role: "TOP", games: 40 });
-    expect(b.runePages[0]).toMatchObject({ primaryStyleId: 8000, subStyleId: 8200, games: 40 });
-    expect(b.blocks.types[0]).toMatchObject({ games: 40 }); expect(b.blocks.order.common).toEqual(b.blocks.types.map((t: { id: string }) => t.id));      // K.3: the new build block rides along
-    expect(b.runePages[0].perkIds).toHaveLength(9);
-    expect(b.spells.ids).toEqual([14, 4]);
-    expect(b.itemBlocks.map((x: { name: string }) => x.name)).toEqual(["Boots", "Core items"]);
+    for (const old of ["runePages", "keystones", "spells", "spellPairs", "itemBlocks", "startItems", "corePath", "buildOrder", "minPathGames", "timelineGames", "skillOrder", "variants"]) expect(b).not.toHaveProperty(old);   // K.5b-3b: all of it lives in blocks
+    const t = b.blocks.types[0];
+    expect(t).toMatchObject({ games: 40 }); expect(b.blocks.order.common).toEqual(b.blocks.types.map((x: { id: string }) => x.id));
+    expect(t.runePages[0]).toMatchObject({ primaryStyleId: 8000, subStyleId: 8200, games: 40 }); expect(t.runePages[0].perkIds).toHaveLength(9);
+    expect(t.spellPairs[0].ids).toEqual([14, 4]);
     expect((await get("/v1/champions/Ahri/build?role=MID")).json().games).toBe(0);      // Ahri is only TOP in the fixture
     const none = (await get("/v1/champions/Teemo/build")).json();                      // no games is an empty build, not an error
-    expect(none).toMatchObject({ games: 0, runePages: [], spells: null, itemBlocks: [] });
+    expect(none).toEqual({ champion: "Teemo", role: null, games: 0, wins: 0 });
   });
-  it("adds skill order, starting items and the core path from games with timelines", async () => {
-    const b = (await get("/v1/champions/Ahri/build?role=TOP")).json();
-    expect(b.timelineGames).toBe(40);
-    expect(b.skillOrder).toMatchObject({ max: ["Q", "E", "W"], games: 40 }); expect(b.skillOrder.levels.join("")).toBe("QWEQQRQEQ");
-    expect(b.startItems.items).toEqual([{ id: 1055, name: "Doran's Blade", count: 1 }, { id: 2003, name: "Health Potion", count: 2 }]);
-    expect(b.corePath.items.map((i: { id: number }) => i.id)).toEqual([3157, 3089, 3100]);
+  it("adds skill order, starting items and the build order from games with timelines", async () => {
+    const t = (await get("/v1/champions/Ahri/build?role=TOP")).json().blocks.types[0];
+    expect(t.timelineGames).toBe(40);
+    expect(t.skillOrder).toMatchObject({ max: ["Q", "E", "W"], games: 40 }); expect(t.skillOrder.levels.join("")).toBe("QWEQQRQEQ");
+    expect(t.starter.items).toEqual([{ id: 1055, name: "Doran's Blade", count: 1 }, { id: 2003, name: "Health Potion", count: 2 }, { id: 3340, name: "Stealth Ward", count: 1 }]);   // the whole start set, ward included
+    expect(t.order.slots.map((i: { id: number }) => i.id)).toEqual(expect.arrayContaining([3157, 3089, 3100]));
     expect((await get("/v1/champions/Ahri")).json()).not.toHaveProperty("skillOrder");      // the skill order lives in /build only (one place on the champion page)
   });
   it("adds Win Probability Added (WPA) to item rows on the champion route and in the build blocks", async () => {
@@ -198,8 +198,8 @@ describe("champion statistics API", () => {
     const champ = (await get("/v1/champions/Ahri")).json();
     expect(champ.builds.length).toBeGreaterThan(0);
     for (const row of champ.builds) { expect(row.wpa).toMatchObject(wpaShape); expect(row.wpa.lo).toBeLessThanOrEqual(row.wpa.wpa); expect(row.wpa.hi).toBeGreaterThanOrEqual(row.wpa.wpa); }
-    const blocks = (await get("/v1/champions/Ahri/build?role=TOP")).json().itemBlocks;
-    for (const it of blocks.flatMap((b: { items: unknown[] }) => b.items)) expect(it).toHaveProperty("wpa", expect.objectContaining(wpaShape));
+    const t = (await get("/v1/champions/Ahri/build?role=TOP")).json().blocks.types[0];
+    for (const it of [...t.items.rest, ...t.items.bootsOptions]) expect(it).toHaveProperty("wpa", expect.objectContaining(wpaShape));
   });
   it("returns lane matchups and teammate synergies with the other champions' own games", async () => {
     const r = (await get("/v1/champions/Ahri/relations")).json();   // no role given: Ahri's busiest role, TOP in the fixture

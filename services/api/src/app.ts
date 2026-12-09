@@ -376,7 +376,7 @@ export async function buildApp(deps: Deps) {
   app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/build", async (req): Promise<ChampionBuild> => {
     const f = filterOf(req.query), role = roleOfQuery(req.query.role), data = await dd();
     const rows = store.buildRows(req.params.id, f, role), blocks = buildBlocks(rows, data.items);
-    return { ...computeBuild(req.params.id, role ?? null, rows, data.items), ...(blocks.types.length ? { blocks } : {}) };
+    return { ...computeBuild(req.params.id, role ?? null, rows), ...(blocks.types.length ? { blocks } : {}) };
   });
 
   /** Every region and rank is always offered (counts may be zero while the collector fills in). Ranks are cumulative: Emerald = Emerald and above. */
