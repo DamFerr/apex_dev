@@ -1,0 +1,90 @@
+import { useState, type ReactNode } from "react";
+import type { RunePageStat } from "@apex/schema";
+import { customFromPage, customMissing, customPerkIds, pickPrimary, pickSecondary, pickShard, setPrimaryStyle, setSecondaryStyle, SHARD_NAMES, SHARD_ROWS, type CustomRunes, type PageCore } from "@apex/lcu-core";
+import { pct, rate, wrClass } from "../components/StatRows";
+import { useRuneLookup, useRunes } from "../lib/ddragon";
+import { GameIcon } from "../components/GameIcon";
+
+type Core = PageCore;
+const wr = (wins: number, games: number) => { const s = rate(wins, games); return <span className={`tabular-nums font-medium ${wrClass(s.adj)}`} title={`Raw ${pct(s.raw)} · 95% ${pct(s.lo, 0)}–${pct(s.hi, 0)}`}>{pct(s.adj)}</span>; };
+const Heading = ({ children }: { children: ReactNode }) => <div className="text-[1rem] leading-6 font-semibold font-display">{children}</div>;
+
+/** One rune (or shard) among the others of its row: the chosen one is lit, the rest are dimmed, like in the game's rune editor. */
+function Pick({ on, children, onClick, label }: { on: boolean; children: ReactNode; onClick?: () => void; label?: string }) {
+  // inline-flex + shrink-0: the ring hugs the icon exactly (a plain span as a flex item got line-height space below the icon and the ring turned into a tall oval)
+  const cls = `inline-flex shrink-0 rounded-full transition-[opacity,filter] ${on ? "ring-2 ring-gold/70 shadow-glow" : onClick ? "opacity-40 grayscale hover:opacity-100 hover:grayscale-0" : "opacity-30 grayscale"}`;
+  // With `onClick` (setup page, K.6b) the rune is a button: click it to put it in your own rune page.
+  return onClick ? <button type="button" onClick={onClick} aria-pressed={on} aria-label={label} title={label} data-selected={on} className={`focus-ring ${cls}`}>{children}</button> : <span data-selected={on} className={cls}>{children}</span>;
+}
+
+/** A rune tree with every rune of it, the chosen ones lit. Falls back to just the chosen runes when Data Dragon is unavailable. */
+function RuneTree({ styleId, chosen, primary, label, compact = false, onStyle, onRune, lockedStyleId }: { styleId: number; chosen: number[]; primary: boolean; label: string; compact?: boolean; onStyle?: (id: number) => void; onRune?: (id: number, row: number) => void; lockedStyleId?: number }) {
+  const styles = useRunes().data, names = useRuneLookup(), st = styles?.find((s) => s.id === styleId), on = new Set(chosen);
+  const rows = st ? (primary ? st.slots : st.slots.slice(1)).map((sl) => sl.runes.map((r) => r.id)) : [chosen];
+  return (<div role="group" aria-label={label} className={compact ? "space-y-2" : "space-y-4"}>
+    <div className="flex items-center justify-center gap-2 text-xs text-muted">
+      {(styles ?? []).map((s) => onStyle
+        ? <button key={s.id} type="button" onClick={() => onStyle(s.id)} disabled={s.id === lockedStyleId} aria-pressed={s.id === styleId} aria-label={`${s.name} tree`} title={s.name} className={`focus-ring rounded-full ${s.id === styleId ? "" : "opacity-30 grayscale hover:opacity-100 hover:grayscale-0 disabled:opacity-10 disabled:hover:grayscale disabled:hover:opacity-10"}`}><GameIcon kind="rune" id={s.id} size={22} /></button>
+        : <span key={s.id} className={s.id === styleId ? "" : "opacity-30 grayscale"}><GameIcon kind="rune" id={s.id} size={22} /></span>)}
+      {!styles && <GameIcon kind="rune" id={styleId} size={22} />}<span className="text-text text-sm font-medium">{names.get(styleId)?.name}</span></div>
+    {rows.map((ids, ri) => <div key={ri} className={`flex items-center justify-center ${compact ? "gap-3 h-10" : "gap-4 h-14"}`}>{ids.map((id) => <Pick key={id} on={on.has(id)} onClick={onRune && (() => onRune(id, ri))} label={names.get(id)?.name}><GameIcon kind="rune" id={id} size={primary && ri === 0 ? (compact ? 40 : 54) : compact ? 30 : 42} /></Pick>)}</div>)}
+  </div>);
+}
+
+function Shards({ ids, compact = false, onShard }: { ids: (number | null)[]; compact?: boolean; onShard?: (row: number, id: number) => void }) {
+  return (<div role="group" aria-label="Stat shards" className={compact ? "space-y-1.5" : "space-y-3"}>
+    {[0, 1, 2].map((row) => { const opts = ids[row] == null || SHARD_ROWS[row].includes(ids[row]!) ? SHARD_ROWS[row] : [...SHARD_ROWS[row], ids[row]!];
+      return <div key={row} className="flex items-center justify-center gap-4">{opts.map((id) => <Pick key={id} on={id === ids[row]} onClick={onShard && (() => onShard(row, id))} label={SHARD_NAMES[id]}><GameIcon kind="shard" id={id} size={compact ? 22 : 32} /></Pick>)}</div>; })}
+  </div>);
+}
+
+/** `choose`: on the draft setup page the pages are the import's choice (index = the page that is written, null = none chosen and too few games, so Apex defaults are written). */
+/** `custom` / `onCustom` (K.6b): the rune page you make by hand. When given, the runes on the page are clickable; `onCustom(null)` goes back to the collected pages. */
+interface Choose { index: number | null; onPick: (i: number) => void; custom?: CustomRunes; onCustom?: (c: CustomRunes | null) => void }
+export function RunesColumn({ b, choose, compact = false }: { b: Pick<Core, "runePages" | "keystones">; choose?: Choose; compact?: boolean }) {
+  const [shown, setShown] = useState(0), names = useRuneLookup(), at = choose ? (choose.index ?? 0) : shown, styles = useRunes().data;
+  const page: RunePageStat | undefined = b.runePages[Math.min(at, b.runePages.length - 1)];
+  // Editing: the trees show your custom page, or else the lit collected page as the starting point; a click makes it your custom page. Needs the rune trees from Data Dragon.
+  const custom = choose?.custom, onCustom = choose?.onCustom, base = onCustom && styles && page ? customFromPage(page, styles) : null;
+  const view = onCustom && styles ? (custom ?? base) : null, missing = view ? customMissing(view) : 0, live = !!(custom && customPerkIds(custom));
+  const sel = choose ? (custom ? null : choose.index) : shown;   // a custom page is lit instead of any collected page
+  return (<div className={`mx-auto w-full ${compact ? "space-y-3 max-w-[520px]" : "space-y-5 max-w-[640px]"}`}>
+    <Heading>Runes</Heading>
+    {(b.runePages.length > 1 || (choose && b.runePages.length > 0)) && <div className="flex flex-wrap justify-center gap-2">{b.runePages.map((p, i) =>
+      <button key={i} onClick={() => (choose ? choose.onPick(i) : setShown(i))} aria-pressed={sel === i} aria-label={choose ? `Rune page ${i + 1}, ${p.games} games` : undefined} className={`focus-ring rounded-lg border px-3 py-2 flex items-center gap-2.5 text-sm transition-colors ${sel === i ? "border-accent/60 bg-accent/15" : "border-line/10 hover:bg-raised/60"}`} title={`${names.get(p.perkIds[0])?.name ?? "Page"}: ${p.games} games`}>
+        <GameIcon kind="rune" id={p.perkIds[0]} size={32} /><span className="text-left leading-tight"><span className="block">{wr(p.wins, p.games)}</span><span className="block text-muted">{p.games.toLocaleString()} games</span></span></button>)}</div>}
+    {page && choose && choose.index === null && !custom && <div className="text-xs text-center text-muted" title="Pick a page to write it anyway.">Too few games for a default: Apex writes its own rune page unless you pick one.</div>}
+    {custom && <div className="flex items-center justify-center gap-2 text-xs"><span className={live ? "text-good font-medium" : "text-muted"} title="Click runes and shards to change this page. It is written to the League client once it is complete.">{live ? "Your custom page" : `Custom page: ${missing} pick${missing === 1 ? "" : "s"} missing, not written yet`}</span>
+      <button type="button" onClick={() => onCustom?.(null)} className="focus-ring rounded-md border border-line/10 px-2 py-1 text-muted hover:text-text hover:bg-raised/60">Back to collected pages</button></div>}
+    {view && styles && <>
+      <div className={`grid grid-cols-2 ${compact ? "gap-x-4" : "gap-x-8 gap-y-6 rounded-lg bg-raised/30 border border-line/5 p-6"}`}>
+        <RuneTree styleId={view.primaryStyleId} chosen={view.primary.filter((x): x is number => x !== null)} primary label="Primary runes" compact={compact}
+          onStyle={(id) => onCustom!(setPrimaryStyle(view, styles, id))} onRune={(id, row) => onCustom!(pickPrimary(view, styles, row, id))} />
+        <div className={compact ? "space-y-3" : "space-y-6"}>
+          <RuneTree styleId={view.subStyleId} chosen={view.secondary.map((x) => x.id)} primary={false} label="Secondary runes" compact={compact} lockedStyleId={view.primaryStyleId}
+            onStyle={(id) => onCustom!(setSecondaryStyle(view, styles, id))} onRune={(id) => onCustom!(pickSecondary(view, styles, id))} />
+          <Shards ids={view.shards} compact={compact} onShard={(row, id) => onCustom!(pickShard(view, row, id))} />
+        </div>
+      </div>
+    </>}
+    {page && !view && <>
+      <div className={`grid grid-cols-2 ${compact ? "gap-x-4" : "gap-x-8 gap-y-6 rounded-lg bg-raised/30 border border-line/5 p-6"}`}>
+        <RuneTree styleId={page.primaryStyleId} chosen={page.perkIds.slice(0, 4)} primary label="Primary runes" compact={compact} />
+        <div className={compact ? "space-y-3" : "space-y-6"}>
+          <RuneTree styleId={page.subStyleId} chosen={page.perkIds.slice(4, 6)} primary={false} label="Secondary runes" compact={compact} />
+          <Shards ids={page.perkIds.slice(6)} compact={compact} />
+        </div>
+      </div>
+    </>}
+    {!page && (b.keystones.length > 0
+      ? <div className="space-y-2">
+          <div className="flex flex-wrap gap-4">{b.keystones.map((k) => <div key={k.id} className="flex items-center gap-2" title={`${names.get(k.id)?.name ?? "Keystone"}: ${k.games} games`}>
+            <GameIcon kind="rune" id={k.id} size={40} /><div className="text-xs leading-tight"><div>{wr(k.wins, k.games)}</div><div className="text-muted">{k.games.toLocaleString()} games</div></div></div>)}</div>
+          <div className="text-xs text-muted" title={KEYSTONE_TIP}>Keystones only<span className="sr-only">. {KEYSTONE_TIP}</span></div>
+        </div>
+      : <div className="text-xs text-muted">No rune data for these filters yet.</div>)}
+  </div>);
+}
+
+/** Why only keystones show: detail for the tooltip and screen readers. */
+const KEYSTONE_TIP = "Full rune pages (all runes and shards) are stored for newly collected games only. They appear as the collector gathers more.";
