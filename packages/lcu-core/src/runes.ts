@@ -62,3 +62,68 @@ export function planApexRunePages(pages: ClientRunePage[]): { keep: number | nul
   const keep = mine.find((p) => p.current) ?? mine[0];
   return { keep: keep?.id ?? null, remove: mine.filter((p) => p !== keep).map((p) => p.id) };
 }
+
+/**
+ * A rune page you are making by hand on the setup page (K.6b). `secondary` is kept in pick order (oldest first) with the row each rune sits in,
+ * because the game's rule is "2 runes from DIFFERENT rows": a third pick drops the oldest one, a pick in an already used row replaces that row.
+ * Empty slots are `null`: a page is only written once it is complete (`customPerkIds` returns null until then).
+ */
+export interface CustomRunes {
+  primaryStyleId: number; subStyleId: number;
+  /** One rune per row of the primary tree: keystone, then 3 rows. */
+  primary: (number | null)[];
+  secondary: { id: number; row: number }[];
+  /** One shard per row (offense, flex, defense). */
+  shards: (number | null)[];
+}
+
+/** Starts a custom page from a collected page (so the first click changes one rune of a full page). null when the page does not fit the rune trees (stale data). */
+export function customFromPage(page: { primaryStyleId: number; subStyleId: number; perkIds: number[] }, styles: RuneStyle[]): CustomRunes | null {
+  const sub = styles.find((s) => s.id === page.subStyleId), ids = page.perkIds;
+  if (!sub || ids.length !== 9 || page.primaryStyleId === page.subStyleId) return null;
+  const secondary: CustomRunes["secondary"] = [];
+  for (const id of ids.slice(4, 6)) { const row = sub.slots.findIndex((s, i) => i >= 1 && s.runes.some((r) => r.id === id)); if (row < 0) return null; secondary.push({ id, row }); }
+  return { primaryStyleId: page.primaryStyleId, subStyleId: page.subStyleId, primary: ids.slice(0, 4), secondary, shards: ids.slice(6, 9) };
+}
+
+/** Another primary tree: its 4 runes are empty again. Choosing the secondary tree as primary swaps the two trees (secondary emptied). */
+export function setPrimaryStyle(c: CustomRunes, styles: RuneStyle[], styleId: number): CustomRunes {
+  if (styleId === c.primaryStyleId || !styles.some((s) => s.id === styleId)) return c;
+  const swap = styleId === c.subStyleId;
+  return { ...c, primaryStyleId: styleId, subStyleId: swap ? c.primaryStyleId : c.subStyleId, primary: [null, null, null, null], secondary: swap ? [] : c.secondary };
+}
+
+/** Another secondary tree (never the primary one): its 2 runes are empty again. */
+export function setSecondaryStyle(c: CustomRunes, styles: RuneStyle[], styleId: number): CustomRunes {
+  if (styleId === c.subStyleId || styleId === c.primaryStyleId || !styles.some((s) => s.id === styleId)) return c;
+  return { ...c, subStyleId: styleId, secondary: [] };
+}
+
+/** Sets the rune of one row (0 = keystone) of the primary tree. Ignores a rune that is not in that row of the tree. */
+export function pickPrimary(c: CustomRunes, styles: RuneStyle[], row: number, id: number): CustomRunes {
+  if (!styles.find((s) => s.id === c.primaryStyleId)?.slots[row]?.runes.some((r) => r.id === id) || row < 0 || row > 3) return c;
+  return { ...c, primary: c.primary.map((x, i) => (i === row ? id : x)) };
+}
+
+/** Picks a rune of the secondary tree (rows 1 to 3 of it). Same row as an earlier pick: replaces it. Third row: the oldest pick goes. */
+export function pickSecondary(c: CustomRunes, styles: RuneStyle[], id: number): CustomRunes {
+  const row = styles.find((s) => s.id === c.subStyleId)?.slots.findIndex((s, i) => i >= 1 && s.runes.some((r) => r.id === id)) ?? -1;
+  if (row < 0) return c;
+  return { ...c, secondary: [...c.secondary.filter((x) => x.row !== row), { id, row }].slice(-2) };
+}
+
+/** Sets the shard of one row (0 offense, 1 flex, 2 defense) to one of the options of that row. */
+export function pickShard(c: CustomRunes, row: number, id: number): CustomRunes {
+  if (!SHARD_ROWS[row]?.includes(id)) return c;
+  return { ...c, shards: c.shards.map((x, i) => (i === row ? id : x)) };
+}
+
+/** How many picks are still missing (0 = complete). */
+export const customMissing = (c: CustomRunes): number => c.primary.filter((x) => x === null).length + Math.max(0, 2 - c.secondary.length) + c.shards.filter((x) => x === null).length;
+
+/** The 9 perk ids in the client's order (4 primary, 2 secondary by row, 3 shards), or null while the page is incomplete or breaks the rules. */
+export function customPerkIds(c: CustomRunes): number[] | null {
+  if (c.primaryStyleId === c.subStyleId || c.primary.length !== 4 || c.shards.length !== 3 || customMissing(c) > 0 || c.secondary.length !== 2 || c.secondary[0]!.row === c.secondary[1]!.row) return null;
+  const ids = [...(c.primary as number[]), ...[...c.secondary].sort((a, b) => a.row - b.row).map((x) => x.id), ...(c.shards as number[])];
+  return new Set(ids.slice(0, 6)).size === 6 ? ids : null;
+}

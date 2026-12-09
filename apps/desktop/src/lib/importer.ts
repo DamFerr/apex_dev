@@ -48,13 +48,13 @@ export const importRunes = (championKey: number, build: ChampionBuild | null, se
   if (!champIndex.size) await fetchDdChampions();
   const champ = champIndex.get(championKey);
   if (!champ) throw new Error("Unknown champion");
-  const top = resolveSetup(build, sel, MIN_BUILD_GAMES).rune;   // your pick from the setup page, else the top page when it has enough games
+  const r = resolveSetup(build, sel, MIN_BUILD_GAMES), top = r.rune;   // your pick (collected or custom page) from the setup page, else the top page when it has enough games
   const page = top ? runePageFromStat(top, champ.name) : buildRunePage(await fetchRunes(), champ.tags, champ.name);
   const { keep, remove } = planApexRunePages(await lcu<ClientRunePage[]>("GET", "/lol-perks/v1/pages"));
   if (keep !== null) await lcu("PUT", `/lol-perks/v1/pages/${keep}`, { ...page, id: keep });
   else await lcu("POST", "/lol-perks/v1/pages", page); // fails with a clear message if every rune page slot is used
   for (const id of remove) await lcu("DELETE", `/lol-perks/v1/pages/${id}`).catch(() => undefined);   // an extra Apex page that cannot be deleted is not worth failing the import
-  return { name: page.name, source: top ? `${top.games} collected games` : "class-based defaults" };
+  return { name: page.name, source: r.custom ? "your custom page" : top ? `${top.games} collected games` : "class-based defaults" };
 });
 
 /** Sets your two summoner spells during champ select. Only possible while a champion select session exists. */

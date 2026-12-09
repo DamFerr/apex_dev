@@ -111,7 +111,7 @@ export function BuildBlock({ id, role, pick }: { id: string; role?: Role; pick?:
         </button></li>)}</ul>
       </div>
       <Fragment key={t.id}>
-        <div className={`${CARD} min-w-0`}><RunesColumn b={t} compact choose={pick && { index: pick.runeIndex, onPick: (i) => pick.onChange({ ...pick.sel, runePage: i }) }} /></div>
+        <div className={`${CARD} min-w-0`}><RunesColumn b={t} compact choose={pick && { index: pick.runeIndex, onPick: (i) => pick.onChange({ ...pick.sel, runePage: i, customRunes: undefined }), custom: pick.sel.customRunes, onCustom: (c) => pick.onChange({ ...pick.sel, customRunes: c ?? undefined }) }} /></div>
         <div className={`${CARD} min-w-0 col-span-2 ${wide ? "min-[1400px]:col-span-1 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:row-span-2" : ""}`}><ItemsColumn t={t} /></div>
         <div className={`${CARD} min-w-0 ${wide ? "min-[1400px]:row-start-2" : ""}`}><Spells t={t} pick={pick} /></div>
         <div className={`${CARD} min-w-0 ${wide ? "min-[1400px]:row-start-2" : ""}`}>{t.skillOrder ? <SkillBlock id={id} b={t} /> : <p className="text-sm text-muted">No skill order yet.</p>}</div>
