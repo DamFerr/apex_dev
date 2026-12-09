@@ -1,0 +1,136 @@
+/**
+ * K.2a: build engine part 1, pure. Input: the rows of ONE build type (one group of games of a champion and role) and the item rules (`itemRules.ts`).
+ * Output: games / wins of the group, the starter set, and the build ORDER (first three legendary items + boots + support quest item, written as
+ * the real purchase steps with the direct components of every item).
+ *
+ * Rules (PLAN.md section 8, K):
+ *  - ORDER and STARTER come only from games WITH a timeline (`buys`): the inventory slot order of the other games is not purchase order.
+ *  - Games, wins and the win rate of the group stay the games of the group (owner decision).
+ *  - The order is a MODE (the most common ordered tuple), never an average of different builds.
+ *  - Only items the player KEPT count (in the final inventory), so sold or misclicked purchases cannot decide the order. Upgrade forms count as their base.
+ *  - Components are the DIRECT components only (one level); they are placed by their MEDIAN purchase position and never after the item they build.
+ *    They are always shown, also when no game bought them as such. Rest items, boots options and situational items are K.2b.
+ */
+import type { BuildRow } from "./build";
+import type { ItemRules } from "./itemRules";
+
+export const CORE_SIZE = 3;
+/** The boots slot / support quest item slot exists when the most common one is kept in at least this share of the timeline games. */
+export const BOOTS_SLOT_SHARE = 0.5, SUPPORT_SLOT_SHARE = 0.5;
+
+export interface StarterSet { items: { id: number; count: number }[]; games: number; wins: number }
+export type SlotKind = "legendary" | "boots" | "support";
+export interface OrderSlot { id: number; kind: SlotKind }
+/** One purchase of the order. `forId` is the slot item a component is bought for (null for the item itself). */
+export interface PurchaseStep { id: number; count: number; kind: "component" | "item"; slot: SlotKind | null; forId: number | null }
+export interface BuildOrder {
+  slots: OrderSlot[]; steps: PurchaseStep[];
+  /** Games (and wins) that played exactly the winning tuple (same ordered core, boots position, support item). */
+  games: number; wins: number;
+}
+export interface BuildBlock {
+  games: number; wins: number;
+  /** Games with a timeline: what starter and order are based on (the page shows it). */
+  timelineGames: number;
+  starter: StarterSet | null; order: BuildOrder | null;
+}
+
+interface Played { win: number; core: number[]; boots: number; bootsAt: number; quest: number; questAt: number; seq: number[]; start: number[] }
+
+const ints = (s: string | null | undefined): number[] => { try { const v = JSON.parse(s ?? "null"); return Array.isArray(v) ? v.filter((x) => Number.isInteger(x)) : []; } catch { return []; } };
+/** Lower median (deterministic for even counts). */
+const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]!; };
+/** The key with the most games, then the most wins, then the smallest key (stable, so equal data gives equal output). */
+function mode(tally: Map<string, { games: number; wins: number }>): [string, { games: number; wins: number }] | null {
+  let best: [string, { games: number; wins: number }] | null = null;
+  for (const e of tally) if (!best || e[1].games > best[1].games || (e[1].games === best[1].games && (e[1].wins > best[1].wins || (e[1].wins === best[1].wins && e[0] < best[0])))) best = e;
+  return best;
+}
+const bump = (m: Map<string, { games: number; wins: number }>, k: string, win: number) => { const t = m.get(k) ?? m.set(k, { games: 0, wins: 0 }).get(k)!; t.games++; t.wins += win; };
+
+/** One timeline game: the first three kept legendary items in purchase order, the kept boots and support quest item and where they came (how many core items were bought before). */
+function play(row: BuildRow, rules: ItemRules): Played | null {
+  const buys = ints(row.buys); if (!buys.length) return null;
+  const kept = new Set(ints(row.items).map(rules.canonical)), seq = buys.map(rules.canonical);
+  const core: number[] = [];
+  for (const id of seq) if (core.length < CORE_SIZE && rules.isLegendary(id) && kept.has(id) && !core.includes(id)) core.push(id);
+  if (!core.length) return null;
+  const coreAt = core.map((id) => seq.indexOf(id));
+  const first = (pred: (id: number) => boolean) => { const i = seq.findIndex((id) => pred(id) && kept.has(id)); return i < 0 ? { id: 0, at: -1 } : { id: seq[i]!, at: coreAt.filter((c) => c < i).length }; };
+  const b = first(rules.isBoots), q = first(rules.isQuestItem);
+  return { win: row.win, core, boots: b.id, bootsAt: b.at, quest: q.id, questAt: q.at, seq, start: ints(row.start).sort((a, b2) => a - b2) };
+}
+
+/** The most common EXACT start set (potions, wards, pets and support items included, as bought). */
+function starterSet(games: { win: number; start: number[] }[]): StarterSet | null {
+  const tally = new Map<string, { games: number; wins: number }>();
+  for (const g of games) if (g.start.length) bump(tally, g.start.join(","), g.win);
+  const top = mode(tally); if (!top) return null;
+  const count = new Map<number, number>(); for (const id of top[0].split(",").map(Number)) count.set(id, (count.get(id) ?? 0) + 1);
+  return { items: [...count].map(([id, c]) => ({ id, count: c })), games: top[1].games, wins: top[1].wins };
+}
+
+function buildOrder(all: Played[], rules: ItemRules): BuildOrder | null {
+  // Full builds decide the order; shorter games (stomps, remakes) only count when no game has three kept legendary items.
+  const full = all.filter((g) => g.core.length === CORE_SIZE), games = full.length ? full : all;
+  const tally = new Map<string, { games: number; wins: number }>();
+  for (const g of games) bump(tally, `${g.core.join(",")}|${g.bootsAt}|${g.quest}`, g.win);
+  const top = mode(tally); if (!top) return null;
+  const [coreKey, bootsAtKey] = top[0].split("|"), core = coreKey!.split(",").map(Number);
+
+  // Boots and support quest item: the most common one over the timeline games, a slot only when kept in enough of them.
+  const commonOf = (pick: (g: Played) => number): { id: number; share: number } | null => {
+    const n = new Map<number, number>(); for (const g of games) if (pick(g)) n.set(pick(g), (n.get(pick(g)) ?? 0) + 1);
+    const best = [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]; return best ? { id: best[0], share: best[1] / games.length } : null;
+  };
+  const boots = commonOf((g) => g.boots), quest = commonOf((g) => g.quest);
+  const slots: { id: number; kind: SlotKind; rank: number }[] = core.map((id, i) => ({ id, kind: "legendary", rank: i }));
+  // Position of an extra slot = the number of core items bought before it: the winning tuple's value for boots when it has them, else the median of the games.
+  if (boots && boots.share >= BOOTS_SLOT_SHARE) {
+    const at = Number(bootsAtKey) >= 0 ? Number(bootsAtKey) : median(games.filter((g) => g.boots === boots.id).map((g) => g.bootsAt));
+    slots.push({ id: boots.id, kind: "boots", rank: at - 0.5 });
+  }
+  if (quest && quest.share >= SUPPORT_SLOT_SHARE) slots.push({ id: quest.id, kind: "support", rank: median(games.filter((g) => g.quest === quest.id).map((g) => g.questAt)) - 0.5 });
+
+  // Components and purchase positions. The position of a purchase = its index among the purchases that matter (slot items and their direct components).
+  const comps = new Map<number, { id: number; count: number }[]>(slots.map((s) => [s.id, rules.components(s.id)]));
+  const relevant = new Set<number>(); for (const [id, cs] of comps) { relevant.add(id); cs.forEach((c) => relevant.add(c.id)); }
+  const itemPos = new Map<number, number[]>(), compPos = new Map<string, number[]>();     // compPos key: `${parent}:${component}`
+  for (const g of games) {
+    const seq = g.seq.filter((id) => relevant.has(id)), used = new Set<number>();
+    const at = slots.map((s) => ({ s, i: seq.indexOf(s.id) })).filter((x) => x.i >= 0).sort((a, b) => a.i - b.i);
+    for (const { s, i } of at) {
+      (itemPos.get(s.id) ?? itemPos.set(s.id, []).get(s.id)!).push(i);
+      for (const c of comps.get(s.id)!) {
+        // The LATEST unused purchase before the parent belongs to it (the early Long Sword of a Phage is not the one of the next item).
+        let j = i - 1; while (j >= 0 && (seq[j] !== c.id || used.has(j))) j--;
+        if (j >= 0) { used.add(j); (compPos.get(`${s.id}:${c.id}`) ?? compPos.set(`${s.id}:${c.id}`, []).get(`${s.id}:${c.id}`)!).push(j); }
+      }
+    }
+  }
+
+  // Order of the slots is fixed by the winning tuple (rank); their keys only have to rise in that order.
+  slots.sort((a, b) => a.rank - b.rank || (median(itemPos.get(a.id) ?? [0]) - median(itemPos.get(b.id) ?? [0])) || a.id - b.id);
+  const entries: { key: number; seq: number; step: PurchaseStep }[] = []; let prev = -1, n = 0;
+  for (const s of slots) {
+    const key = Math.max(itemPos.has(s.id) ? median(itemPos.get(s.id)!) : prev + 1, prev + 1e-3); prev = key;
+    for (const c of comps.get(s.id)!) {
+      const p = compPos.get(`${s.id}:${c.id}`), base = p ? median(p) : key - 0.5;
+      entries.push({ key: Math.min(base, key - 1e-3), seq: n++, step: { id: c.id, count: c.count, kind: "component", slot: s.kind, forId: s.id } });
+    }
+    entries.push({ key, seq: n++, step: { id: s.id, count: 1, kind: "item", slot: s.kind, forId: null } });
+  }
+  entries.sort((a, b) => a.key - b.key || a.seq - b.seq);
+  return { slots: slots.map(({ id, kind }) => ({ id, kind })), steps: entries.map((e) => e.step), games: top[1].games, wins: top[1].wins };
+}
+
+/** The build block of one build type from its rows. Starter and order are null without timeline games (never guessed from the inventory). */
+export function buildBlock(rows: BuildRow[], rules: ItemRules): BuildBlock {
+  const timeline = rows.map((r) => play(r, rules)).filter((g): g is Played => !!g);
+  const withBuys = rows.filter((r) => ints(r.buys).length).length;
+  return {
+    games: rows.length, wins: rows.reduce((a, r) => a + (r.win ? 1 : 0), 0), timelineGames: withBuys,
+    starter: starterSet(rows.filter((r) => ints(r.buys).length).map((r) => ({ win: r.win, start: ints(r.start).sort((x, y) => x - y) }))),
+    order: buildOrder(timeline, rules),
+  };
+}
