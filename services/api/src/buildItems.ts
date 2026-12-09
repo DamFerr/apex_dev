@@ -46,7 +46,7 @@ export function keptItems(row: BuildRow, rules: ItemRules): Set<number> {
   return kept;
 }
 
-type Tally = { games: number; wins: number };
+export type Tally = { games: number; wins: number };
 const bump = <K>(m: Map<K, Tally>, k: K, win: number) => { const t = m.get(k) ?? m.set(k, { games: 0, wins: 0 }).get(k)!; t.games++; t.wins += win; };
 const ranked = (m: Map<number, Tally>): [number, Tally][] => [...m].sort((a, b) => b[1].games - a[1].games || b[1].wins - a[1].wins || a[0] - b[0]);
 
@@ -68,6 +68,13 @@ export function itemWpasByRules(rows: BuildRow[], rules: ItemRules): Map<number,
     const strata = [...totals].map(([k, all]) => { const o = m.get(k) ?? { games: 0, wins: 0 }; return { owners: o, others: { games: all.games - o.games, wins: all.wins - o.wins } }; });
     const w = itemWpa(strata); out.set(id, { wpa: w.wpa, lo: w.lo, hi: w.hi, expected: w.expected });
   }
+  return out;
+}
+
+/** Games and wins of the group's games that kept each of `ids` (the same "kept" rule as the item lists, so a number here matches the lists). */
+export function keptTallies(rows: BuildRow[], rules: ItemRules, ids: Iterable<number>): Map<number, Tally> {
+  const want = new Set(ids), out = new Map<number, Tally>();
+  for (const r of rows) for (const id of keptItems(r, rules)) if (want.has(id)) bump(out, id, r.win);
   return out;
 }
 

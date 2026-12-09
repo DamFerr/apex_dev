@@ -101,7 +101,8 @@ export interface BlockItem { id: number; name: string; games: number; wins: numb
 export type BlockSlotKind = "legendary" | "boots" | "support";
 /** One purchase of the build order: a direct component (`kind` "component", bought for `forId`) or the item itself. */
 /** `shownId`: what the page DRAWS when it differs from `id` (mid laners: the tier 3 boots; `id` stays the tier 2 boots, the one the item set buys). */
-export interface BlockStep { id: number; name: string; count: number; kind: "component" | "item"; slot: BlockSlotKind | null; forId: number | null; shownId?: number }
+/** `stat`: only on finished items (`kind` "item"): the games of this build type that kept the item, and its WPA (legendary items and boots only, over all games of the champion and role). */
+export interface BlockStep { id: number; name: string; count: number; kind: "component" | "item"; slot: BlockSlotKind | null; forId: number | null; shownId?: number; stat?: { games: number; wins: number; wpa?: ItemWpa } }
 /** One build type of the new build block. Games and wins are all games of the type; `timelineGames` are those that starter and order are based on. */
 export interface BuildBlockType {
   id: string; label: BuildArchetype; games: number; wins: number; timelineGames: number;

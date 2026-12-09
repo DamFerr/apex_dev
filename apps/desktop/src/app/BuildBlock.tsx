@@ -52,10 +52,14 @@ function ItemsColumn({ t }: { t: BuildBlockType }) {
     {starter && <Section title="Starter" hint="The most common exact start set, from games with a match timeline" stat={starter}>
       <div className="flex flex-wrap gap-2">{starter.items.map((i) => <GameIcon key={i.id} kind="item" id={i.id} name={i.name} count={i.count} size={34} />)}</div>
     </Section>}
-    {order && <Section title="Build order" hint="Components (small) and finished items in the order they are usually bought" stat={order}>
-      <ol className="flex flex-wrap items-center gap-x-0.5 gap-y-2">{order.steps.map((s, i) => <li key={i} data-kind={s.kind} className="inline-flex items-center gap-0.5">
-        <span className={`inline-flex rounded-md ${s.kind === "item" ? "ring-1 ring-gold/70" : ""}`}><GameIcon kind="item" id={s.shownId ?? s.id} name={s.name} count={s.count} size={s.kind === "item" ? 36 : 26} /></span>
-        {i < order.steps.length - 1 && <ChevronRight size={12} className="text-muted/70 shrink-0" aria-hidden />}</li>)}</ol>
+    {order && <Section title="Build order" hint="Components (small) and finished items in the order they are usually bought. Under each finished item: win rate, WPA, games of this build" stat={order}>
+      <ol className="flex flex-wrap items-start gap-x-0.5 gap-y-3">{order.steps.map((s, i) => <li key={i} data-kind={s.kind} className="inline-flex items-start gap-0.5">
+        {s.kind === "item"
+          ? <div className="flex flex-col items-center gap-1 w-[58px] text-[11px] leading-none" title={s.stat ? `${s.name}: ${s.stat.games} games of this build` : s.name}>
+            <span className="inline-flex rounded-md ring-1 ring-gold/70"><GameIcon kind="item" id={s.shownId ?? s.id} name={s.name} count={s.count} size={36} /></span>
+            {s.stat && <><WinRate wins={s.stat.wins} games={s.stat.games} />{s.stat.wpa && <Wpa w={s.stat.wpa} />}<span className="text-muted">{s.stat.games.toLocaleString()}</span><LowBadge games={s.stat.games} /></>}</div>
+          : <span className="inline-flex mt-[5px]"><GameIcon kind="item" id={s.shownId ?? s.id} name={s.name} count={s.count} size={26} /></span>}
+        {i < order.steps.length - 1 && <ChevronRight size={12} className={`text-muted/70 shrink-0 ${s.kind === "item" ? "mt-3" : "mt-2.5"}`} aria-hidden />}</li>)}</ol>
     </Section>}
     {!order && <p className="text-xs text-muted">{t.timelineGames ? "Not enough finished items in timeline games for a build order." : "No timeline games yet: no start or build order."}</p>}
     {items.rest.length > 0 && <Section title="Then" hint={`Most played of the other items; games of this build usually fill ${items.restSlots} more slot${items.restSlots === 1 ? "" : "s"}`}><ItemGrid items={items.rest} /></Section>}
