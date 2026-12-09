@@ -1,0 +1,33 @@
+﻿Raw facts, Data Dragon 16.24.1: id name | total base purchasable | Rift | from | into | tags
+3003 Archangel's Staff | 2900 450 true | Rift | from: Tear of the Goddess#3070 + Lost Chapter#3802 + Fiendish Codex#3108 | into: - | SpellDamage,Mana,AbilityHaste
+223003 Archangel's Staff | 2500 2500 true | not Rift | from: - | into: - | SpellDamage,Mana,AbilityHaste
+323003 Archangel's Staff | 2900 450 true | Rift | from: Tear of the Goddess#323070 + Lost Chapter#3802 + Fiendish Codex#3108 | into: - | SpellDamage,Mana,AbilityHaste
+773003 Archangel's Staff | 2700 1140 true | not Rift | from: Tear of the Goddess#773070 + Blasting Wand#771026 | into: Seraph's Embrace#773040 | SpellDamage,Mana,ManaRegen
+2530 Diadem of Songs | 2250 2250 false | Rift | from: - | into: - | Health,Mana,ManaRegen,AbilityHaste
+222530 Diadem of Songs | 2500 2500 false | not Rift | from: - | into: - | Health,Mana,ManaRegen,AbilityHaste
+322530 Diadem of Songs | 2250 2250 false | Rift | from: - | into: - | Health,Mana,ManaRegen,AbilityHaste
+3121 Fimbulwinter | 2400 2400 false | Rift | from: - | into: - | Health,Mana,AbilityHaste
+223121 Fimbulwinter | 2500 2500 false | not Rift | from: - | into: - | Health,Mana,AbilityHaste
+323121 Fimbulwinter | 2400 2400 false | Rift | from: - | into: - | Health,Mana,AbilityHaste
+3193 Gargoyle Stoneplate | 3150 1350 false | not Rift | from: Cloth Armor#1029 + Aegis of the Legion#3105 + Null-Magic Mantle#1033 | into: - | SpellBlock,Armor,Active,CooldownReduction,AbilityHaste
+223193 Gargoyle Stoneplate | 2500 2500 false | not Rift | from: - | into: - | SpellBlock,Armor,Active,CooldownReduction,AbilityHaste
+443193 Gargoyle Stoneplate | 2750 2750 true | not Rift | from: - | into: - | SpellBlock,Armor,Active,CooldownReduction,AbilityHaste
+663193 Gargoyle Stoneplate | 2500 2500 true | Rift | from: - | into: - | SpellBlock,Armor,Active,CooldownReduction,AbilityHaste
+3004 Manamune | 2900 1100 true | Rift | from: Tear of the Goddess#3070 + Caulfield's Warhammer#3133 + Long Sword#1036 | into: - | Damage,Mana,CooldownReduction,OnHit,AbilityHaste
+223004 Manamune | 2500 2500 true | not Rift | from: - | into: - | Damage,Mana,CooldownReduction,OnHit,AbilityHaste
+323004 Manamune | 2900 1100 true | Rift | from: Tear of the Goddess#323070 + Caulfield's Warhammer#3133 + Long Sword#1036 | into: - | Damage,Mana,CooldownReduction,OnHit,AbilityHaste
+773004 Manamune | 2100 1000 true | not Rift | from: Tear of the Goddess#773070 + Long Sword#771036 | into: - | Damage,Mana,ManaRegen,OnHit
+3042 Muramana | 2900 2900 false | Rift | from: - | into: - | Damage,Mana,CooldownReduction,OnHit,ArmorPenetration
+223042 Muramana | 2500 2500 false | not Rift | from: - | into: - | Damage,Mana,CooldownReduction,OnHit,ArmorPenetration
+323042 Muramana | 2900 2900 false | Rift | from: - | into: - | Damage,Mana,CooldownReduction,OnHit,ArmorPenetration
+773042 Muramana | 2100 2100 false | not Rift | from: - | into: - | OnHit
+3040 Seraph's Embrace | 2900 2900 false | Rift | from: - | into: - | SpellDamage,Mana,AbilityHaste
+223040 Seraph's Embrace | 2500 2500 false | not Rift | from: - | into: - | SpellDamage,Mana,AbilityHaste
+323040 Seraph's Embrace | 2900 2900 false | Rift | from: - | into: - | SpellDamage,Mana,AbilityHaste
+773040 Seraph's Embrace | 2700 2700 false | not Rift | from: - | into: - | 
+2526 Whispering Circlet | 2250 850 true | Rift | from: Forbidden Idol#3114 + Ruby Crystal#1028 + Tear of the Goddess#3070 | into: Diadem of Songs#2530 | Health,Mana,ManaRegen
+222526 Whispering Circlet | 2500 2500 true | not Rift | from: - | into: - | Health,Mana,ManaRegen
+322526 Whispering Circlet | 2250 850 true | Rift | from: Forbidden Idol#3114 + Ruby Crystal#1028 + Tear of the Goddess#323070 | into: Diadem of Songs#322530 | Health,Mana,ManaRegen
+3119 Winter's Approach | 2400 300 true | Rift | from: Tear of the Goddess#3070 + Giant's Belt#1011 + Kindlegem#3067 | into: - | Health,Mana,AbilityHaste
+223119 Winter's Approach | 2500 2500 true | not Rift | from: - | into: - | Health,Mana,AbilityHaste
+323119 Winter's Approach | 2400 300 true | Rift | from: Tear of the Goddess#323070 + Giant's Belt#1011 + Kindlegem#3067 | into: - | Health,Mana,AbilityHaste

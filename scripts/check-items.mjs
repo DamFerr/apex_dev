@@ -2,6 +2,7 @@
 // Usage (repo root, PowerShell):   node scripts/check-items.mjs > items-report.txt        then paste items-report.txt in the chat
 //   node scripts/check-items.mjs --item "Muramana"     prints the raw Data Dragon entry of one item (name match, case-insensitive)
 //   node scripts/check-items.mjs --file item.json      reads a saved item.json instead of downloading it
+//   node --experimental-strip-types scripts/check-items.mjs --facts    prints the raw from / into / gold fields of the items the rules got wrong (K.1c)
 //   node --experimental-strip-types scripts/check-items.mjs --rules    runs the REAL K.1 rules (services/api/src/itemRules.ts) on the live list and prints what they find
 // Names below appear ONLY as a comparison ("does the rule find the one I know?"); the rules themselves never use a name.
 import { readFileSync } from "node:fs";
@@ -26,6 +27,17 @@ if (arg("--item")) {
   const q = arg("--item").toLowerCase(), hits = all.filter((i) => i.name.toLowerCase().includes(q));
   for (const i of hits) console.log(JSON.stringify({ ...i, description: (i.description ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 300) }, null, 1));
   if (!hits.length) console.log("no item with that name");
+  process.exit(0);
+}
+
+// K.1c: compact raw facts of the items the rules got wrong, to see which Data Dragon fields link an upgrade form (Muramana) to its base.
+//   node --experimental-strip-types scripts/check-items.mjs --facts | Out-File -Encoding utf8 facts-report.txt      (or --facts "Name1,Name2")
+if (process.argv.includes("--facts")) {
+  const given = arg("--facts"), qs = (given && !given.startsWith("--") ? given : "Muramana,Manamune,Seraph,Archangel,Fimbulwinter,Winter's Approach,Diadem,Whispering,Gargoyle").split(",").map((q) => q.trim().toLowerCase());
+  const names = (xs) => (xs ?? []).map((x) => `${nm(x)}#${x}`).join(" + ") || "-";
+  console.log(`Raw facts, Data Dragon ${version}: id name | total base purchasable | Rift | from | into | tags`);
+  for (const i of all.filter((x) => qs.some((q) => x.name.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name) || Number(a.id) - Number(b.id)))
+    console.log(`${i.id} ${i.name} | ${total(i)} ${base(i)} ${buyable(i)} | ${sr(i) ? "Rift" : "not Rift"} | from: ${names(i.from)} | into: ${names(i.into)} | ${(i.tags ?? []).join(",")}`);
   process.exit(0);
 }
 
