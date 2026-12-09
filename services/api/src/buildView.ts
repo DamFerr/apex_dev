@@ -2,7 +2,7 @@
  * K.3: the new build block of a champion and role, as the API sends it. Groups the games into build types (`buildTypes.ts`), runs the
  * K.2 engine on every type and puts item names on it. Pure apart from a per-item-list cache of the rules.
  */
-import type { BlockItem, BuildBlocks, BuildBlockType } from "@apex/schema";
+import type { BlockItem, BuildBlocks, BuildBlockType, Role } from "@apex/schema";
 import type { BuildRow, ItemMeta } from "./build";
 import { buildBlock } from "./buildBlock";
 import { archetypeId } from "./buildKinds";
@@ -16,12 +16,12 @@ export function rulesFor(items: Map<number, ItemData>): ItemRules {
   return cache.get(items) ?? (cache.set(items, buildItemRules(items)), cache.get(items)!);
 }
 
-export function buildBlocks(rows: BuildRow[], items: Map<number, ItemMeta & ItemData>): BuildBlocks {
+export function buildBlocks(rows: BuildRow[], items: Map<number, ItemMeta & ItemData>, role: Role | null = null): BuildBlocks {
   const rules = rulesFor(items), name = (id: number) => items.get(id)?.name ?? `#${id}`;
   const wpas = itemWpasByRules(rows, rules);       // once over all games of the champion and role: a small type alone is too noisy
   const item = (s: ItemStat): BlockItem => ({ ...s, name: name(s.id) });
   const types: BuildBlockType[] = buildTypes(rows, items, rules).map((g) => {
-    const b = buildBlock(g.rows, rules, wpas);
+    const b = buildBlock(g.rows, rules, wpas, role);
     return {
       id: archetypeId(g.label), label: g.label, games: b.games, wins: b.wins, timelineGames: b.timelineGames,
       starter: b.starter && { ...b.starter, items: b.starter.items.map((i) => ({ ...i, name: name(i.id) })) },

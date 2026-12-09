@@ -84,26 +84,28 @@ describe("buildBlock carries the K.2b parts", () => {
   });
 });
 
-describe("later legendary items in the order (4th to 6th, plain items)", () => {
-  const final = [4001, 4002, 4003, 4004, 4005, 4006];
-  it("an ADC with six items gets all six in purchase order; only the first three carry components; nothing is left for a Then row", () => {
-    const rows = many(20, () => row([...final, 3020], { buys: JSON.stringify([1036, 4001, 1001, 3020, 1036, 4002, 4003, 4006, 4005, 4004]) }));
-    const o = buildBlock(rows, rules).order!;
-    expect(o.slots.map((s) => s.id)).toEqual([4001, 3020, 4002, 4003, 4006, 4005, 4004]);        // bought order, not final inventory order
+describe("the order is the full build of the role (all item slots filled)", () => {
+  const final = [4001, 4002, 4003, 4004, 4005, 4006], buys = [1036, 4001, 1001, 3020, 1036, 4002, 4003, 4006, 4005, 4004];
+  const games = (n: number, f = final, b = buys) => many(n, () => row([...f, 3020], { buys: JSON.stringify(b) }));
+  const ids = (b: ReturnType<typeof buildBlock>) => b.order!.slots.map((s) => s.id);
+  it("an ADC gets 6 legendary items + boots (the boots sit in the 7th slot), in purchase order, only the first three with components", () => {
+    const b = buildBlock(games(20), rules, undefined, "ADC"), o = b.order!;
+    expect(ids(b)).toEqual([4001, 3020, 4002, 4003, 4006, 4005, 4004]);        // bought order, not final inventory order
     expect(o.steps.filter((s) => s.kind === "component").every((s) => [4001, 4002, 4003, 3020].includes(s.forId!))).toBe(true);
     expect(o.steps.slice(-3)).toEqual([4006, 4005, 4004].map((id) => ({ id, count: 1, kind: "item", slot: "legendary", forId: null })));
-    expect(buildBlock(rows, rules).items.rest).toEqual([]);
+    expect(b.items.rest).toEqual([]);
   });
-  it("games without a timeline never decide the later order, and a build with three items gets no later items", () => {
-    const three = many(20, () => row([4001, 4002, 4003], { buys: JSON.stringify([4001, 4002, 4003]) }));
-    expect(buildBlock(three, rules).order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003]);
-    const mixed = [...many(12, () => row(final, { buys: JSON.stringify([4001, 4002, 4003, 4004, 4005, 4006]) })), ...many(30, () => row([4001, 4002, 4003, 4009, 4008, 4007]))];
-    expect(buildBlock(mixed, rules).order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003, 4004, 4005, 4006]);   // 4007-4009 only in games without a timeline
+  it("any other role (or none) has boots in a normal slot: 5 legendary + boots", () => {
+    expect(ids(buildBlock(games(20), rules, undefined, "MID"))).toEqual([4001, 3020, 4002, 4003, 4005, 4004]);   // equally played: the lower ids win the two places, then bought order
+    expect(ids(buildBlock(games(20), rules))).toHaveLength(6);
   });
-  it("a later slot is shown when 10% of the timeline games reached it, not by the median of items (most games end before the 6th item)", () => {
-    const base = (n: number) => many(n, () => row([4001, 4002, 4003, 4004], { buys: JSON.stringify([4001, 4002, 4003, 4004]) }));
-    const deep = (n: number) => many(n, () => row(final, { buys: JSON.stringify([4001, 4002, 4003, 4004, 4005, 4006]) }));
-    expect(buildBlock([...base(18), ...deep(2)], rules).order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003, 4004, 4005, 4006]);   // 10%: the 5th and 6th slot show
-    expect(buildBlock([...base(19), ...deep(1)], rules).order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003, 4004]);               // 5%: they do not
+  it("the order is full even though most games ended before the last items (the 6th item needs only 2 games)", () => {
+    const short = many(30, () => row([4001, 4002, 4003, 3020], { buys: JSON.stringify([4001, 1001, 3020, 4002, 4003]) }));
+    expect(ids(buildBlock([...short, ...games(2)], rules, undefined, "ADC"))).toHaveLength(7);
+    expect(ids(buildBlock([...short, ...games(1)], rules, undefined, "ADC"))).toHaveLength(4);   // a single game is not a build: only the core and the boots
+  });
+  it("games without a timeline never decide the later order", () => {
+    const mixed = [...games(12), ...many(30, () => row([4001, 4002, 4003, 4009, 4008, 4007, 3020]))];
+    expect(ids(buildBlock(mixed, rules, undefined, "ADC"))).toEqual([4001, 3020, 4002, 4003, 4006, 4005, 4004]);   // 4007-4009 only in games without a timeline
   });
 });

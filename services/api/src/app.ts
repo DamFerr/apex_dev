@@ -375,7 +375,7 @@ export async function buildApp(deps: Deps) {
   /** Rune pages, summoner spells and final items of collected games for one champion. role is optional; an empty result means no collected games with these filters. */
   app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/build", async (req): Promise<ChampionBuild> => {
     const f = filterOf(req.query), role = roleOfQuery(req.query.role), data = await dd();
-    const rows = store.buildRows(req.params.id, f, role), blocks = buildBlocks(rows, data.items);
+    const rows = store.buildRows(req.params.id, f, role), blocks = buildBlocks(rows, data.items, role ?? null);
     return { ...computeBuild(req.params.id, role ?? null, rows), ...(blocks.types.length ? { blocks } : {}) };
   });
 
