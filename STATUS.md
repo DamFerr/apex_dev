@@ -13,13 +13,13 @@
 - Rules kept: never `text-base` (use `text-[1rem]`); overlay shows no runes/spells; autoImport/clickActions ON by default. Compliance: `docs/COMPLIANCE.md`. Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks, longer-window pool endpoint.
 
 ## Next Step
-**K.6** (spec: `PLAN.md` section 8, "K"): Draft pick setup page uses `BuildBlock`, with clickable runes for a custom page; what is lit is what the import writes (types, runes, spells). Likely over 4 files: split if so.
-Done Dec 9: K.0 to K.4 and K.5a (champion page shows only `BuildBlock`; api 444/444, e2e 82/82; wide layout NOT seen with real data). Support item and type grouping fixes verified on the VPS (Ezreal: Bruiser 7259 and On-Hit / AD 785 timeline games).
-Then K.5b (delete `BuildPanel`, imports follow the new order, drop old fields), K.7.
+**K.6b** (spec: `PLAN.md` section 8, "K"): clickable runes on the setup page to make a custom rune page; the import writes it. `PickSetup` needs a custom page field and `changedSteps` must count it.
+Done Dec 9: K.0 to K.4, K.5a, K.6a (setup page uses `BuildBlock`, import reads `blocks`; panel layout and "+N rare"). Desktop 186 unit tests, e2e pass. NOT verified: new layout with real data, real champ select import.
+Then K.5b (delete `BuildPanel`; item sets and overlay still use the OLD variants, so they can differ from the page), K.7.
 Known: type naming still uses the OLD finished-item rule (Muramana, not Manamune). `buildGroups` drops rare timeline signatures, which may be why timeline totals fell after the grouping fix (not checked).
 
 ## Files to Read Next
-1. K.6: `apps/desktop/src/app/{PickSetup,BuildBlock,BuildPanel}.tsx`, `apps/desktop/src/lib/pickSetup.ts`, `packages/lcu-core/src/pageBuild.ts` (`grep -n` first), `apps/desktop/e2e/draft.spec.ts`. 2. Backup / open mode: `scripts/backup-db.sh`, `docs/DEPLOY.md`.
+1. K.6b: `apps/desktop/src/app/{BuildBlock,BuildPanel,PickSetup}.tsx`, `apps/desktop/src/lib/{pickSetup,importer}.ts`, `packages/lcu-core/src/runes.ts` (`grep -n` first). 2. Backup / open mode: `scripts/backup-db.sh`, `docs/DEPLOY.md`.
 
 ## Do Not Touch
 - Lockfiles, `node_modules`, `dist`, `target`, `apps/desktop/src-tauri/gen/`, `apps/desktop/src-tauri/icons/`, `test-results`, `playwright-report`, `*.db`.

@@ -8,10 +8,12 @@ import { DEFAULT_VARIANT_SORT, pageBuild, spellPairsOf, type PageCore } from "@a
  * Anything missing or out of range falls back to the default, so a stale choice (another champion, new patch) can never break an import.
  */
 export interface PickSetup { variantId?: string; runePage?: number; spellPair?: number }
+/** What the rune and spell choice is made from. */
+export type SetupCore = Pick<PageCore, "runePages" | "spells" | "spellPairs">;
 export type RuneStat = PageCore["runePages"][number];
 export interface ResolvedSetup {
   /** The build type in use (null = the champion has no variants). */
-  variantId: string | null; core: PageCore | null;
+  variantId: string | null; core: SetupCore | null;
   /** null = write class-based defaults (rune page) or role defaults (spells): no choice made and not enough collected games. */
   rune: RuneStat | null; spell: SpellPairStat | null;
 }
@@ -23,10 +25,13 @@ const at = <T,>(list: readonly T[], i: number | undefined): T | undefined => (i 
  */
 export function resolveSetup(build: ChampionBuild | null, sel: PickSetup = {}, minGames = 10): ResolvedSetup {
   if (!build) return { variantId: null, core: null, rune: null, spell: null };
-  const { core, variant } = pageBuild(build, DEFAULT_VARIANT_SORT, sel.variantId), pairs = spellPairsOf(core);
+  // The build block's types when the backend sends them (what the pages show; default: the most common one), else the older variants.
+  const type = build.blocks?.types.find((t) => t.id === sel.variantId) ?? build.blocks?.types[0];
+  const old = type ? null : pageBuild(build, DEFAULT_VARIANT_SORT, sel.variantId);
+  const core: SetupCore = type ? { runePages: type.runePages, spells: null, spellPairs: type.spellPairs } : old!.core, pairs = spellPairsOf(core);
   const top = core.runePages[0], topPair = pairs[0];
   return {
-    variantId: variant?.id ?? null, core,
+    variantId: type?.id ?? old?.variant?.id ?? null, core,
     rune: at(core.runePages, sel.runePage) ?? (top && top.games >= minGames ? top : null),
     spell: at(pairs, sel.spellPair) ?? (topPair && topPair.games >= minGames ? topPair : null),
   };

@@ -12,7 +12,7 @@ import { runImport, useDraft } from "../lib/lcu";
 import type { ImportStep } from "../lib/importSummary";
 import { changedSteps, resolveSetup, type PickSetup } from "../lib/pickSetup";
 import { isTauri } from "../lib/tauri";
-import { BuildPanel } from "./BuildPanel";
+import { BuildBlock } from "./BuildBlock";
 import { DraftContext } from "./DraftContext";
 
 const ROLES: readonly string[] = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
@@ -21,7 +21,7 @@ const keyOf = (id: string) => { for (const c of champIndex.values()) if (c.id ==
 const indexOrNull = <T,>(list: readonly T[], item: T | null): number | null => { const i = item ? list.indexOf(item) : -1; return i < 0 ? null : i; };
 
 /**
- * Setup page for the champion you locked: the same build view as the champion page (`BuildPanel`: build types, full rune pages, spells, items, skill order),
+ * Setup page for the champion you locked: the same build view as the champion page (`BuildBlock`: build types, full rune pages, spells, items, skill order),
  * where the build type, rune page and summoner spells are YOUR choice. What is lit is exactly what Import writes (`resolveSetup`).
  * Every click writes it to the League client during champ select at once (only what you changed), so you never need the button; it stays as "Import again".
  * Only your own rune page, spells and item set are written, and only after your own click (docs/COMPLIANCE.md row 3).
@@ -62,7 +62,7 @@ export function PickSetupPage() {
     </div>
     {/* Build chooser = main column; the read-only draft context (teams, bans, win probability, composition) beside it on wide windows, below on narrow ones (I.7). */}
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem] items-start">
-    <BuildPanel id={id} roles={role ? [role] : []} pick={{ sel, variantId: r.variantId, runeIndex: core ? indexOrNull(core.runePages, r.rune) : null, spellIndex: core ? indexOrNull(spellPairsOf(core), r.spell) : null, onChange: choose }} />
+    <BuildBlock id={id} role={role} pick={{ sel, variantId: r.variantId, runeIndex: core ? indexOrNull(core.runePages, r.rune) : null, spellIndex: core ? indexOrNull(spellPairsOf(core), r.spell) : null, onChange: choose }} />
     <DraftContext />
     </div>
     <p className="text-xs text-muted px-1" title="Item sets are written for every build type, so you can switch in game from the shop. A rune page or spell pair you pick yourself is written even with few games.">Item sets are written for every build type · {isTauri ? "each change is imported by itself during champ select" : "importing needs the desktop app"}</p>

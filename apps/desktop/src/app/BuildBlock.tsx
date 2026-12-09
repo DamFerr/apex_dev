@@ -8,8 +8,13 @@ import { Chip, Skeleton } from "../components/ui";
 import { pct, rate, LowBadge, Wpa, wrClass } from "../components/StatRows";
 import { useChampionBuild } from "../lib/api";
 import { useUi } from "../lib/store";
+import type { PickSetup } from "../lib/pickSetup";
+import { sampleBadge } from "@apex/stats-core";
 
 type Sort = "common" | "winrate";
+/** Draft setup page: the lit build type, rune page and spell pair are what the import writes; a click reports the new choice. */
+export interface BlockPick { sel: PickSetup; variantId: string | null; runeIndex: number | null; spellIndex: number | null; onChange: (next: PickSetup) => void }
+const CARD = "rounded-lg border border-line/10 bg-raised/20 p-3";
 
 function WinRate({ wins, games }: { wins: number; games: number }) {
   const s = rate(wins, games);
@@ -27,13 +32,17 @@ function Section({ title, hint, stat, children }: { title: string; hint: string;
   </section>);
 }
 
-/** Items without a build path: each with win rate, WPA and games. */
+/** Items without a build path: each with win rate, WPA and games. Items under the "low data" line wait behind a button (unless there are no others). */
 function ItemGrid({ items }: { items: BlockItem[] }) {
-  return (<div className="flex flex-wrap items-start gap-x-2 gap-y-3">{items.map((it) =>
+  const [all, setAll] = useState(false), solid = items.filter((i) => sampleBadge(i.games) !== "low");
+  const rare = solid.length ? items.length - solid.length : 0, shown = all || !rare ? items : solid;
+  return (<div className="flex flex-wrap items-start gap-x-2 gap-y-3">{shown.map((it) =>
     <div key={it.id} className="flex flex-col items-center gap-1 w-[58px] text-[11px] leading-none" title={`${it.name}: ${it.games} games`}>
       <GameIcon kind="item" id={it.id} name={it.name} size={34} />
       <WinRate wins={it.wins} games={it.games} />{it.wpa && <Wpa w={it.wpa} />}<span className="text-muted">{it.games.toLocaleString()}</span><LowBadge games={it.games} />
-    </div>)}</div>);
+    </div>)}
+    {rare > 0 && <button onClick={() => setAll(!all)} aria-expanded={all} className="focus-ring self-center rounded-md border border-line/10 px-2 py-1.5 text-[11px] text-muted hover:text-text hover:bg-raised/60" title="Items with too few games to say much">{all ? "Hide rare" : `+${rare} rare`}</button>}
+  </div>);
 }
 
 function ItemsColumn({ t }: { t: BuildBlockType }) {
@@ -55,15 +64,20 @@ function ItemsColumn({ t }: { t: BuildBlockType }) {
   </div>);
 }
 
-function Spells({ t }: { t: BuildBlockType }) {
+function Spells({ t, pick }: { t: BuildBlockType; pick?: BlockPick }) {
   const flashSlot = useUi((s) => s.flashSlot);
   if (!t.spellPairs.length) return null;
-  return (<div className="space-y-2 shrink-0">
-    <h3 className="text-[1rem] leading-6 font-semibold font-display">Summoner spells</h3>
-    {t.spellPairs.slice(0, 2).map((p) => { const ids = placeFlash([p.ids[0]!, p.ids[1]!], flashSlot);
-      return <div key={p.ids.join()} role="group" aria-label={`Summoner spells ${ids.map((i) => SPELL_NAMES[i] ?? i).join(" + ")}`} className="flex items-center gap-3 rounded-lg border border-line/5 bg-raised/40 px-3 py-2">
-        <span className="inline-flex gap-1.5">{ids.map((i) => <GameIcon key={i} kind="spell" id={i} size={30} />)}</span>
-        <WinRate wins={p.wins} games={p.games} /><span className="text-xs text-muted">{p.games.toLocaleString()} games<LowBadge games={p.games} /></span></div>; })}
+  const row = "flex items-center gap-2 rounded-lg border px-2 py-2 w-full text-left ";
+  return (<div className="space-y-2">
+    <h3 className="text-[1rem] leading-6 font-semibold font-display">Spells</h3>
+    {t.spellPairs.slice(0, 2).map((p, i) => {
+      const ids = placeFlash([p.ids[0]!, p.ids[1]!], flashSlot);
+      const inner = <><span className="inline-flex gap-1">{ids.map((s) => <GameIcon key={s} kind="spell" id={s} size={28} />)}</span>
+        <span className="ml-auto text-right leading-tight text-sm"><WinRate wins={p.wins} games={p.games} /><span className="block text-[11px] text-muted">{p.games.toLocaleString()} games<LowBadge games={p.games} /></span></span></>;
+      return pick
+        ? <button key={p.ids.join()} onClick={() => pick.onChange({ ...pick.sel, spellPair: i })} aria-pressed={pick.spellIndex === i} aria-label={`Spell pair ${i + 1}, ${p.games} games`} className={`focus-ring transition-colors ${row}${pick.spellIndex === i ? "border-accent/60 bg-accent/15" : "border-line/10 hover:bg-raised/60"}`}>{inner}</button>
+        : <div key={p.ids.join()} role="group" aria-label={`Summoner spells ${ids.map((s) => SPELL_NAMES[s] ?? s).join(" + ")}`} className={`${row}border-line/5 bg-raised/40`}>{inner}</div>;
+    })}
   </div>);
 }
 
@@ -75,19 +89,21 @@ function TypeIcons({ t }: { t: BuildBlockType }) {
 }
 
 /** The build block (K): build types on the left, runes in the middle, items on the right, spells and skill order underneath. `role` is the page's role switch. */
-export function BuildBlock({ id, role }: { id: string; role?: Role }) {
+export function BuildBlock({ id, role, pick }: { id: string; role?: Role; pick?: BlockPick }) {
   const { data, isLoading, isError } = useChampionBuild(id, role), [sort, setSort] = useState<Sort>("common"), [picked, setPicked] = useState("");
   const blocks = data?.blocks;
   if (!blocks?.types.length) return (<section className="glass rounded-lg p-4" aria-label="Build block">
     {isLoading ? <Skeleton className="h-64" /> : <p className="text-sm text-muted">{isError ? "The build could not be loaded from the backend." : "No build data for these filters yet."}</p>}
   </section>);
   const sorted = blocks.order[sort].flatMap((tid) => blocks.types.find((t) => t.id === tid) ?? []);
-  const t = sorted.find((x) => x.id === picked) ?? sorted[0] ?? blocks.types[0]!;
-  return (<section className="glass rounded-lg p-4" aria-label="Build block">
-    <div className="grid gap-x-6 gap-y-5 items-start grid-cols-[190px_minmax(0,1fr)] min-[1400px]:grid-cols-[190px_minmax(0,640px)_minmax(380px,1fr)]">
-      <div className="space-y-2" role="group" aria-label="Build types">
+  const t = (pick ? blocks.types.find((x) => x.id === pick.variantId) : sorted.find((x) => x.id === picked) ?? sorted[0]) ?? blocks.types[0]!;
+  // Three columns need the full page width: the setup page has the draft panel beside the block, so it keeps two.
+  const wide = !pick;
+  return (<section className="glass rounded-lg p-3" aria-label="Build block">
+    <div className={`grid gap-3 grid-cols-[210px_minmax(0,1fr)] ${wide ? "min-[1400px]:grid-cols-[210px_minmax(0,1fr)_440px]" : ""}`}>
+      <div className={`${CARD} space-y-2`} role="group" aria-label="Build types">
         <div className="flex gap-1.5">{([["common", "Common"], ["winrate", "Win rate"]] as const).map(([k, l]) => <Chip key={k} active={sort === k} onClick={() => { setSort(k); setPicked(""); }}>{l}</Chip>)}</div>
-        <ul className="space-y-1.5">{sorted.map((x) => <li key={x.id}><button onClick={() => setPicked(x.id)} aria-pressed={x.id === t.id}
+        <ul className="space-y-1.5">{sorted.map((x) => <li key={x.id}><button onClick={() => (pick ? pick.onChange({ variantId: x.id }) : setPicked(x.id))} aria-pressed={x.id === t.id} aria-label={`${x.label} build, ${x.games} games`}
           className={`focus-ring w-full text-left rounded-lg border p-2.5 space-y-1.5 transition-colors ${x.id === t.id ? "border-accent/60 bg-accent/15" : "border-line/10 hover:bg-raised/60"}`}>
           <span className="flex items-baseline justify-between gap-2 text-sm"><span className="font-display font-semibold">{x.label}</span><WinRate wins={x.wins} games={x.games} /></span>
           <span className="block text-[11px] text-muted" title={`${x.timelineGames.toLocaleString()} of them have a timeline: starter and build order come from those`}>{x.games.toLocaleString()} games<LowBadge games={x.games} /></span>
@@ -95,12 +111,10 @@ export function BuildBlock({ id, role }: { id: string; role?: Role }) {
         </button></li>)}</ul>
       </div>
       <Fragment key={t.id}>
-        <div className="min-w-0"><RunesColumn b={t} /></div>
-        <div className="min-w-0 col-start-2 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:row-span-2"><ItemsColumn t={t} /></div>
-        <div className="col-span-2 flex flex-wrap items-start gap-6 min-[1400px]:row-start-2">
-          <Spells t={t} />
-          {t.skillOrder && <div className="flex-1 min-w-[420px]"><SkillBlock id={id} b={t} /></div>}
-        </div>
+        <div className={`${CARD} min-w-0`}><RunesColumn b={t} compact choose={pick && { index: pick.runeIndex, onPick: (i) => pick.onChange({ ...pick.sel, runePage: i }) }} /></div>
+        <div className={`${CARD} min-w-0 col-span-2 ${wide ? "min-[1400px]:col-span-1 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:row-span-2" : ""}`}><ItemsColumn t={t} /></div>
+        <div className={`${CARD} min-w-0 ${wide ? "min-[1400px]:row-start-2" : ""}`}><Spells t={t} pick={pick} /></div>
+        <div className={`${CARD} min-w-0 ${wide ? "min-[1400px]:row-start-2" : ""}`}>{t.skillOrder ? <SkillBlock id={id} b={t} /> : <p className="text-sm text-muted">No skill order yet.</p>}</div>
       </Fragment>
     </div>
   </section>);

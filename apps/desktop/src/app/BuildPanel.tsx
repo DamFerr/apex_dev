@@ -24,41 +24,41 @@ function Pick({ on, children }: { on: boolean; children: ReactNode }) {
 }
 
 /** A rune tree with every rune of it, the chosen ones lit. Falls back to just the chosen runes when Data Dragon is unavailable. */
-function RuneTree({ styleId, chosen, primary, label }: { styleId: number; chosen: number[]; primary: boolean; label: string }) {
+function RuneTree({ styleId, chosen, primary, label, compact = false }: { styleId: number; chosen: number[]; primary: boolean; label: string; compact?: boolean }) {
   const styles = useRunes().data, names = useRuneLookup(), st = styles?.find((s) => s.id === styleId), on = new Set(chosen);
   const rows = st ? (primary ? st.slots : st.slots.slice(1)).map((sl) => sl.runes.map((r) => r.id)) : [chosen];
-  return (<div role="group" aria-label={label} className="space-y-4">
+  return (<div role="group" aria-label={label} className={compact ? "space-y-2" : "space-y-4"}>
     <div className="flex items-center justify-center gap-2 text-xs text-muted">
       {(styles ?? []).map((s) => <span key={s.id} className={s.id === styleId ? "" : "opacity-30 grayscale"}><GameIcon kind="rune" id={s.id} size={22} /></span>)}
       {!styles && <GameIcon kind="rune" id={styleId} size={22} />}<span className="text-text text-sm font-medium">{names.get(styleId)?.name}</span></div>
-    {rows.map((ids, ri) => <div key={ri} className="flex items-center justify-center gap-4 h-14">{ids.map((id) => <Pick key={id} on={on.has(id)}><GameIcon kind="rune" id={id} size={primary && ri === 0 ? 54 : 42} /></Pick>)}</div>)}
+    {rows.map((ids, ri) => <div key={ri} className={`flex items-center justify-center ${compact ? "gap-3 h-10" : "gap-4 h-14"}`}>{ids.map((id) => <Pick key={id} on={on.has(id)}><GameIcon kind="rune" id={id} size={primary && ri === 0 ? (compact ? 40 : 54) : compact ? 30 : 42} /></Pick>)}</div>)}
   </div>);
 }
 
-function Shards({ ids }: { ids: number[] }) {
-  return (<div role="group" aria-label="Stat shards" className="space-y-3">
+function Shards({ ids, compact = false }: { ids: number[]; compact?: boolean }) {
+  return (<div role="group" aria-label="Stat shards" className={compact ? "space-y-1.5" : "space-y-3"}>
     {[0, 1, 2].map((row) => { const opts = SHARD_ROWS[row].includes(ids[row]) ? SHARD_ROWS[row] : [...SHARD_ROWS[row], ids[row]];
-      return <div key={row} className="flex items-center justify-center gap-4">{opts.map((id) => <Pick key={id} on={id === ids[row]}><GameIcon kind="shard" id={id} size={32} /></Pick>)}</div>; })}
+      return <div key={row} className="flex items-center justify-center gap-4">{opts.map((id) => <Pick key={id} on={id === ids[row]}><GameIcon kind="shard" id={id} size={compact ? 22 : 32} /></Pick>)}</div>; })}
   </div>);
 }
 
 /** `choose`: on the draft setup page the pages are the import's choice (index = the page that is written, null = none chosen and too few games, so Apex defaults are written). */
 interface Choose { index: number | null; onPick: (i: number) => void }
-export function RunesColumn({ b, choose }: { b: Pick<Core, "runePages" | "keystones">; choose?: Choose }) {
+export function RunesColumn({ b, choose, compact = false }: { b: Pick<Core, "runePages" | "keystones">; choose?: Choose; compact?: boolean }) {
   const [shown, setShown] = useState(0), names = useRuneLookup(), at = choose ? (choose.index ?? 0) : shown;
   const page: RunePageStat | undefined = b.runePages[Math.min(at, b.runePages.length - 1)];
-  return (<div className="space-y-5 mx-auto w-full max-w-[640px]">
+  return (<div className={`mx-auto w-full ${compact ? "space-y-3 max-w-[520px]" : "space-y-5 max-w-[640px]"}`}>
     <Heading>Runes</Heading>
     {(b.runePages.length > 1 || (choose && b.runePages.length > 0)) && <div className="flex flex-wrap justify-center gap-2">{b.runePages.map((p, i) =>
       <button key={i} onClick={() => (choose ? choose.onPick(i) : setShown(i))} aria-pressed={choose ? choose.index === i : i === shown} aria-label={choose ? `Rune page ${i + 1}, ${p.games} games` : undefined} className={`focus-ring rounded-lg border px-3 py-2 flex items-center gap-2.5 text-sm transition-colors ${(choose ? choose.index === i : i === shown) ? "border-accent/60 bg-accent/15" : "border-line/10 hover:bg-raised/60"}`} title={`${names.get(p.perkIds[0])?.name ?? "Page"}: ${p.games} games`}>
         <GameIcon kind="rune" id={p.perkIds[0]} size={32} /><span className="text-left leading-tight"><span className="block">{wr(p.wins, p.games)}</span><span className="block text-muted">{p.games.toLocaleString()} games</span></span></button>)}</div>}
     {page && choose && choose.index === null && <div className="text-xs text-center text-muted" title="Pick a page to write it anyway.">Too few games for a default: Apex writes its own rune page unless you pick one.</div>}
     {page && <>
-      <div className="grid grid-cols-2 gap-x-8 gap-y-6 rounded-lg bg-raised/30 border border-line/5 p-6">
-        <RuneTree styleId={page.primaryStyleId} chosen={page.perkIds.slice(0, 4)} primary label="Primary runes" />
-        <div className="space-y-6">
-          <RuneTree styleId={page.subStyleId} chosen={page.perkIds.slice(4, 6)} primary={false} label="Secondary runes" />
-          <Shards ids={page.perkIds.slice(6)} />
+      <div className={`grid grid-cols-2 ${compact ? "gap-x-4" : "gap-x-8 gap-y-6 rounded-lg bg-raised/30 border border-line/5 p-6"}`}>
+        <RuneTree styleId={page.primaryStyleId} chosen={page.perkIds.slice(0, 4)} primary label="Primary runes" compact={compact} />
+        <div className={compact ? "space-y-3" : "space-y-6"}>
+          <RuneTree styleId={page.subStyleId} chosen={page.perkIds.slice(4, 6)} primary={false} label="Secondary runes" compact={compact} />
+          <Shards ids={page.perkIds.slice(6)} compact={compact} />
         </div>
       </div>
     </>}

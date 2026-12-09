@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ChampionBuild, Role, StatsFilter } from "@apex/schema";
-import { buildItemSets, buildRunePage, isApexItemSet, mergeItemSets, pageBuild, placeFlash, planApexRunePages, recommendSpells, runePageFromStat, SPELL_NAMES, type ClientRunePage } from "@apex/lcu-core";
+import { buildItemSets, buildRunePage, isApexItemSet, mergeItemSets, placeFlash, planApexRunePages, recommendSpells, runePageFromStat, SPELL_NAMES, type ClientRunePage } from "@apex/lcu-core";
 import { api } from "./api";
 import { champIndex, fetchDdChampions, fetchRunes } from "./ddragon";
 import { resolveSetup, type PickSetup } from "./pickSetup";
@@ -37,7 +37,7 @@ export async function fetchBuild(championKey: number, role: Role | null): Promis
  * The importer reads the SAME build the champion page shows (`pageBuild`: the best variant, or the whole champion without variants), so the
  * imported runes, spells and items are what the page says. Variants only change which games the numbers come from.
  */
-export const hasRunes = (b: ChampionBuild | null) => (b ? (pageBuild(b).core.runePages[0]?.games ?? 0) >= MIN_BUILD_GAMES : false);
+export const hasRunes = (b: ChampionBuild | null) => resolveSetup(b, {}, MIN_BUILD_GAMES).rune !== null;
 
 /**
  * Writes a rune page to the real League client: the most played page of collected games, or class-based defaults when there is not enough data.
