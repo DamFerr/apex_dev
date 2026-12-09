@@ -16,6 +16,7 @@ import { RIOT_QUEUE, buildLadder, pageLadder, parseTiers } from "./ladder";
 import { HttpError, PLATFORM_IDS, regionOf, type LeagueEntry, type RiotActiveGame, type RiotApi, type RiotMatch } from "./riot";
 import { TIERS } from "./collector";
 import { computeBuild, isFinished, itemWpas } from "./build";
+import { buildBlocks } from "./buildView";
 import { canonicalChampionId } from "./champions";
 import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./players";
 import type { Filter } from "./store";
@@ -374,7 +375,8 @@ export async function buildApp(deps: Deps) {
   /** Rune pages, summoner spells and final items of collected games for one champion. role is optional; an empty result means no collected games with these filters. */
   app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/build", async (req): Promise<ChampionBuild> => {
     const f = filterOf(req.query), role = roleOfQuery(req.query.role), data = await dd();
-    return computeBuild(req.params.id, role ?? null, store.buildRows(req.params.id, f, role), data.items);
+    const rows = store.buildRows(req.params.id, f, role), blocks = buildBlocks(rows, data.items);
+    return { ...computeBuild(req.params.id, role ?? null, rows, data.items), ...(blocks.types.length ? { blocks } : {}) };
   });
 
   /** Every region and rank is always offered (counts may be zero while the collector fills in). Ranks are cumulative: Emerald = Emerald and above. */

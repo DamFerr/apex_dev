@@ -177,6 +177,7 @@ describe("champion statistics API", () => {
     const b = (await get("/v1/champions/Ahri/build?role=TOP")).json();
     expect(b).toMatchObject({ champion: "Ahri", role: "TOP", games: 40 });
     expect(b.runePages[0]).toMatchObject({ primaryStyleId: 8000, subStyleId: 8200, games: 40 });
+    expect(b.blocks.types[0]).toMatchObject({ games: 40 }); expect(b.blocks.order.common).toEqual(b.blocks.types.map((t: { id: string }) => t.id));      // K.3: the new build block rides along
     expect(b.runePages[0].perkIds).toHaveLength(9);
     expect(b.spells.ids).toEqual([14, 4]);
     expect(b.itemBlocks.map((x: { name: string }) => x.name)).toEqual(["Boots", "Core items"]);

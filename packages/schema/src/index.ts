@@ -111,7 +111,27 @@ export interface ChampionBuild {
   spellPairs?: SpellPairStat[];
   /** Separate builds by what players finished with (AP, AD, Tank), each a complete build of its own games. Only present with two or more of them that have enough games. */
   variants?: BuildVariant[];
+  /** K.3: the new build block (see `BuildBlocks`). Absent on old backends; the old fields above stay until the champion page uses it (K.5). */
+  blocks?: BuildBlocks;
 }
+/** One item of the new build block: stats from the games of the build type, WPA from all games of the champion and role. */
+export interface BlockItem { id: number; name: string; games: number; wins: number; wpa?: ItemWpa }
+export type BlockSlotKind = "legendary" | "boots" | "support";
+/** One purchase of the build order: a direct component (`kind` "component", bought for `forId`) or the item itself. */
+export interface BlockStep { id: number; name: string; count: number; kind: "component" | "item"; slot: BlockSlotKind | null; forId: number | null }
+/** One build type of the new build block. Games and wins are all games of the type; `timelineGames` are those that starter and order are based on. */
+export interface BuildBlockType {
+  id: string; label: BuildArchetype; games: number; wins: number; timelineGames: number;
+  /** The most common exact start set of the timeline games (potions, wards, pets included). */
+  starter: { items: { id: number; name: string; count: number }[]; games: number; wins: number } | null;
+  /** First three kept legendary items + boots + support quest item as real purchase steps (direct components only). `games`: games that played exactly this order. Null without timeline games. */
+  order: { slots: { id: number; name: string; kind: BlockSlotKind }[]; steps: BlockStep[]; games: number; wins: number } | null;
+  /** `restSlots` = how many items the type usually keeps beyond the order; `rest` = the most played of them (no path); the rest of the legendary items are `situational`. */
+  items: { restSlots: number; rest: BlockItem[]; bootsOptions: BlockItem[]; situational: BlockItem[] };
+  spellPairs: SpellPairStat[]; skillOrder: SkillOrderStat | null; keystones: KeystoneStat[]; runePages: RunePageStat[];
+}
+/** The build block of a champion and role. `types` are in the Common order (most games first); `order` lists the type ids in both sort orders (Win rate = lower Wilson bound). */
+export interface BuildBlocks { types: BuildBlockType[]; order: { common: string[]; winrate: string[] } }
 /** The eleven kinds of build, then the nine allowed mixes of two kinds. Decided from the finished items (see services/api build.ts `archetype`). */
 export const PURE_ARCHETYPES = ["AD", "AP", "Bruiser", "Crit", "Heal & Shield", "Hybrid", "Lethality", "On-Hit", "Tank", "Utility", "Well Rounded"] as const;
 export const MIXED_ARCHETYPES = ["AP / Bruiser", "Bruiser / Lethality", "Bruiser / Tank", "Crit / Lethality", "Crit / On-Hit", "Heal & Shield / Tank", "On-Hit / AD", "On-Hit / AP", "On-Hit / Crit", "Tank / Utility"] as const;

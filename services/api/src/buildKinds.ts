@@ -220,7 +220,7 @@ export function situationalItems(games: GameBuild[], label: BuildArchetype, core
     .map(([id, e]): BuildItem => ({ id, name: items.get(id)!.name, games: e.games, wins: e.wins, ...(wpas.get(id) ? { wpa: wpas.get(id) } : {}) }));
 }
 
-interface Group { label: BuildArchetype; games: GameBuild[] }
+export interface Group { label: BuildArchetype; games: GameBuild[] }
 
 /** One build: everything computeBuild gives for the group's own games, with the start, core and order of its most played signature parts and its own situational pool. */
 function variantBuild(champion: string, role: Role | null, g: Group, items: Map<number, ItemMeta>): Omit<ChampionBuild, "variants"> {
@@ -258,7 +258,7 @@ function variantBuild(champion: string, role: Role | null, g: Group, items: Map<
  *   signatures are sparse); with fewer games every signature is kept and still named.
  * - A build needs MIN_BUILD_GAMES games and MIN_BUILD_SHARE of the games (low-data mode: MIN_LOW_DATA_GAMES and MIN_LOW_DATA_SHARE); the most played build always stays. At most MAX_VARIANTS.
  */
-export function buildVariants(champion: string, role: Role | null, rows: BuildRow[], items: Map<number, ItemMeta>): BuildVariant[] {
+export function buildGroups(rows: BuildRow[], items: Map<number, ItemMeta>): Group[] {
   const extracted = rows.map((r) => extractGame(r, items)).filter((g): g is GameBuild => !!g);
   if (!extracted.length) return [];
   const full = extracted.filter((g) => g.core.length >= 3), fullMode = full.length >= MIN_COMPLETE_GAMES, all = fullMode ? full : extracted;
@@ -272,5 +272,9 @@ export function buildVariants(champion: string, role: Role | null, rows: BuildRo
   }
   const need = fullMode ? Math.max(MIN_BUILD_GAMES, Math.ceil(used.length * MIN_BUILD_SHARE)) : Math.max(MIN_LOW_DATA_GAMES, Math.ceil(used.length * MIN_LOW_DATA_SHARE));
   const top = [...groups.values()].sort((a, b) => b.games.length - a.games.length || (a.label < b.label ? -1 : 1)).filter((g, i) => i === 0 || g.games.length >= need).slice(0, MAX_VARIANTS);
-  return top.map((g) => ({ id: archetypeId(g.label), label: g.label, games: g.games.length, wins: g.games.reduce((n, x) => n + x.win, 0), build: variantBuild(champion, role, g, items) }));
+  return top;
+}
+/** K.3: the same groups, one complete variant build each (the old shape the champion page still uses until K.5). */
+export function buildVariants(champion: string, role: Role | null, rows: BuildRow[], items: Map<number, ItemMeta>): BuildVariant[] {
+  return buildGroups(rows, items).map((g) => ({ id: archetypeId(g.label), label: g.label, games: g.games.length, wins: g.games.reduce((n, x) => n + x.win, 0), build: variantBuild(champion, role, g, items) }));
 }
