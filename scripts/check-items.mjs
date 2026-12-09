@@ -31,14 +31,16 @@ if (arg("--item")) {
 
 if (process.argv.includes("--rules")) {
   const { buildItemRules } = await import("../services/api/src/itemRules.ts");
-  const map = new Map(all.filter(sr).map((i) => [Number(i.id), { name: i.name, total: total(i), base: base(i), from: (i.from ?? []).map(Number), into: (i.into ?? []).map(Number), tags: i.tags ?? [], purchasable: buyable(i) }]));
+  const map = new Map(all.map((i) => [Number(i.id), { name: i.name, total: total(i), base: base(i), from: (i.from ?? []).map(Number), into: (i.into ?? []).map(Number), tags: i.tags ?? [], purchasable: buyable(i) }]));
   const R = buildItemRules(map), name = (id) => map.get(id)?.name ?? `#${id}`, uniq = (xs) => [...new Set(xs)];
   const ids = [...map.keys()];
-  console.log(`K.1 rules on Data Dragon ${version} (${map.size} Rift items)`);
-  list("legendary (one entry per name)", ids.filter((id) => R.isLegendary(id)).map(name).filter((n, i, a) => a.indexOf(n) === i), (n) => n);
-  list("upgrade forms folded into their base", ids.filter((id) => R.canonical(id) !== id), (id) => `${name(id)} -> ${name(R.canonical(id))}`);
-  list("quest items", ids.filter((id) => R.isQuestItem(id)), name);
-  list("boots (tier 2, tier 3 folded)", uniq(ids.filter((id) => R.isBoots(id)).map((id) => R.canonical(id))), name);
+  console.log(`K.1 rules on Data Dragon ${version} (${map.size} items, all maps, like the backend loader)`);
+  const onMap = new Set(all.filter(sr).map((i) => Number(i.id)));   // only the PRINTED lists are limited to Summoner's Rift; the rules see everything
+  list("legendary (one entry per name)", ids.filter((id) => onMap.has(id) && R.isLegendary(id)).map(name).filter((n, i, a) => a.indexOf(n) === i), (n) => n);
+  list("upgrade forms folded into their base (any map; the id after the name)", ids.filter((id) => R.canonical(id) !== id), (id) => `${name(id)} #${id}${onMap.has(id) ? "" : " (not Rift)"} -> ${name(R.canonical(id))}`);
+  list("quest items", ids.filter((id) => R.isQuestItem(id)), (id) => `${name(id)} #${id}${onMap.has(id) ? "" : " (not Rift)"}`);
+  list("boots (tier 2, tier 3 folded)", uniq(ids.filter((id) => onMap.has(id) && R.isBoots(id)).map((id) => R.canonical(id))), name);
+  for (const q of ["Muramana", "Seraph", "Fimbulwinter", "Diadem", "Whispering", "Gargoyle"]) list(`where is "${q}"?`, ids.filter((id) => name(id).includes(q)), (id) => `${name(id)} #${id} ${onMap.has(id) ? "Rift" : "not Rift"} legendary:${R.isLegendary(id)} folds to ${name(R.canonical(id))}`);
   const sample = ["Trinity Force", "Manamune", "Lich Bane", "Overlord's Bloodmail", "Ionian Boots of Lucidity", "Dream Maker", "Endless Hunger"];
   console.log("\n== direct components of samples");
   for (const n of sample) { const id = ids.find((x) => name(x) === n && R.isLegendary(x)) ?? ids.find((x) => name(x) === n); console.log(`${n}: ${id === undefined ? "not found" : R.components(id).map((c) => name(c.id) + (c.count > 1 ? ` x${c.count}` : "")).join(" + ") || "(none)"}`); }

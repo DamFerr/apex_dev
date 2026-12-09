@@ -57,8 +57,10 @@ export function buildItemRules(items: Map<number, ItemData>): ItemRules {
 
   const formOf = new Map<number, number>(), quest = new Set<number>();
   for (const [base, forms] of builtAlone) {
-    if (finishedBase(base) && forms.length === 1) formOf.set(forms[0]!, base);     // one upgrade of a finished item: the same slot of the build
-    else if (!finishedBase(base) && forms.length >= 2 && forms.every((f) => (get(f)!.base ?? 1) === 0)) forms.forEach((f) => quest.add(f));   // several FREE forms of one unfinished base: a choice (support quest items)
+    // Copies of one item (the same name under several ids, as in the real list: two Diadem of Songs) are ONE form, so forms are counted by NAME.
+    const names = new Set(forms.map((f) => get(f)!.name));
+    if (finishedBase(base) && names.size === 1) forms.forEach((f) => formOf.set(f, base));     // one upgrade of a finished item: the same slot of the build
+    else if (!finishedBase(base) && names.size >= 2 && forms.every((f) => (get(f)!.base ?? 1) === 0)) forms.forEach((f) => quest.add(f));   // several FREE forms of one unfinished base: a choice (support quest items)
   }
   const canonical = (id: number): number => { let cur = id; for (let i = 0; i < 8 && formOf.has(cur); i++) cur = formOf.get(cur)!; return cur; };
 

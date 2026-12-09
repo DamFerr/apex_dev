@@ -1,0 +1,22 @@
+﻿K.1 rules on Data Dragon 16.24.1 (315 Rift items)
+
+== legendary (one entry per name) (113)
+Shurelya's Battlesong; Overlord's Bloodmail; Unending Despair; Blackfire Torch; Kaenic Rookern; Dusk and Dawn; Fiendhunter Bolts; Endless Hunger; Bastionbreaker; Actualizer; Hexoptics C44; Bandlepipes; Protoplasm Harness; Trailblazer; Archangel's Staff; Manamune; Chemtech Putrifier; Guardian Angel; Infinity Edge; Yun Tal Wildarrows; Mortal Reminder; Lord Dominik's Regards; Mejai's Soulstealer; Phantom Dancer; Zeke's Convergence; Sterak's Gage; Spirit Visage; Sunfire Aegis; Black Cleaver; Bloodthirster; Experimental Hexplate; Ravenous Hydra; Thornmail; Trinity Force; Warmog's Armor; Heartsteel; Runaan's Hurricane; Statikk Shiv; Rabadon's Deathcap; Wit's End; Rapid Firecannon; Stormrazor; Lich Bane; Banshee's Veil; Redemption; Knight's Vow; Frozen Heart; Nashor's Tooth; Rylai's Crystal Scepter; Malignance; Winter's Approach; Guinsoo's Rageblade; Void Staff; Cryptbloom; Mercurial Scimitar; Youmuu's Ghostblade; Randuin's Omen; Hextech Gunblade; Hextech Rocketbelt; Blade of The Ruined King; Maw of Malmortius; Zhonya's Hourglass; Spear of Shojin; Morellonomicon; Umbral Glaive; Hullbreaker; Locket of the Iron Solari; Mikael's Blessing; Terminus; Ardent Censer; Essence Reaver; Dead Man's Plate; Titanic Hydra; Edge of Night; Imperial Mandate; Force of Nature; Horizon Focus; Cosmic Drive; Riftmaker; Night Harvester; Demonic Embrace; Shadowflame; Stormsurge; Death's Dance; Chempunk Chainsword; Sundered Sky; Staff of Flowing Water; Moonstone Renewer; Echoes of Helia; Dawncore; Stridebreaker; Liandry's Torment; Luden's Echo; Rod of Ages; Iceborn Gauntlet; Hollow Radiance; Jak'Sho, The Protean; Kraken Slayer; Immortal Shieldbow; Navori Flickerblade; The Collector; Eclipse; Prowler's Claw; Serylda's Grudge; Serpent's Fang; Axiom Arc; Hubris; Profane Hydra; Voltaic Cyclosword; Opportunity; Anathema's Chains; Bloodletter's Curse; Abyssal Mask
+
+== upgrade forms folded into their base (9)
+Synchronized Souls -> Symbiotic Soles; Immortal Path -> Gluttonous Greaves; Swiftmarch -> Boots of Swiftness; Crimson Lucidity -> Ionian Boots of Lucidity; Gunmetal Greaves -> Berserker's Greaves; Chainlaced Crushers -> Mercury's Treads; Armored Advance -> Plated Steelcaps; Spellslinger's Shoes -> Sorcerer's Shoes; Forever Forward -> Symbiotic Soles
+
+== quest items (5)
+Celestial Opposition; Dream Maker; Zaz'Zak's Realmspike; Solstice Sleigh; Bloodsong
+
+== boots (tier 2, tier 3 folded) (9)
+Berserker's Greaves; Gluttonous Greaves; Boots of Swiftness; Symbiotic Soles; Sorcerer's Shoes; Plated Steelcaps; Mercury's Treads; Mobility Boots; Ionian Boots of Lucidity
+
+== direct components of samples
+Trinity Force: Sheen + Phage + Hearthbound Axe
+Manamune: Tear of the Goddess + Caulfield's Warhammer + Long Sword
+Lich Bane: Sheen + Aether Wisp + Blasting Wand
+Overlord's Bloodmail: Tunneler x2
+Ionian Boots of Lucidity: Boots + Glowing Mote
+Dream Maker: (none)
+Endless Hunger: Caulfield's Warhammer + Pickaxe + Long Sword

@@ -30,6 +30,16 @@ describe("upgrade forms are shown and counted as their base form", () => {
     expect(r.canonical(3159)).toBe(3158); expect(r.canonical(3021)).toBe(3020); expect(r.canonical(3011)).toBe(3009);
   });
   it("an item built from ONE unfinished component is a normal item (Sheen is not an upgrade of the Tome)", () => { expect(r.canonical(3057)).toBe(3057); expect(r.canonical(3044)).toBe(3044); });
+  it("copies of one form under several ids (the real list has two Diadem of Songs) are one form", () => {
+    const dup = new Map(items); dup.set(223103, I("Diadem of Songs", 2500, { from: [3102], base: 300, purchasable: false }));
+    const d = buildItemRules(dup);
+    expect(d.canonical(3103)).toBe(3102); expect(d.canonical(223103)).toBe(3102); expect(d.isLegendary(3102)).toBe(true); expect(d.isLegendary(223103)).toBe(false);
+  });
+  it("two DIFFERENT upgrades of one finished item are a choice, not a fold (nothing is folded)", () => {
+    const two = new Map(items); two.set(3999, I("Other Form", 2900, { from: [3004], base: 0, purchasable: false }));
+    const t = buildItemRules(two);
+    expect(t.canonical(3042)).toBe(3042); expect(t.canonical(3999)).toBe(3999);
+  });
   it("unknown ids come back unchanged", () => expect(r.canonical(999999)).toBe(999999));
 });
 
