@@ -79,7 +79,25 @@ describe("buildBlock carries the K.2b parts", () => {
   it("items, spell pairs, skill order, keystones and rune pages come with the block", () => {
     const rows = many(12, () => row([4001, 4002, 4003, 4004], { buys: JSON.stringify([4001, 4002, 4003, 4004]), duration: 1700 }));
     const b = buildBlock(rows, rules);
-    expect(b.items.rest.map((x) => x.id)).toEqual([4004]); expect(b.order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003]);
+    expect(b.items.rest).toEqual([]); expect(b.order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003, 4004]);   // the 4th item is part of the order now, so no "Then" row
     expect(b.spellPairs.length).toBeGreaterThan(0); expect(b.keystones.length).toBeGreaterThan(0); expect(Array.isArray(b.runePages)).toBe(true); expect(b.skillOrder).toBeNull();
+  });
+});
+
+describe("later legendary items in the order (4th to 6th, plain items)", () => {
+  const final = [4001, 4002, 4003, 4004, 4005, 4006];
+  it("an ADC with six items gets all six in purchase order; only the first three carry components; nothing is left for a Then row", () => {
+    const rows = many(20, () => row([...final, 3020], { buys: JSON.stringify([1036, 4001, 1001, 3020, 1036, 4002, 4003, 4006, 4005, 4004]) }));
+    const o = buildBlock(rows, rules).order!;
+    expect(o.slots.map((s) => s.id)).toEqual([4001, 3020, 4002, 4003, 4006, 4005, 4004]);        // bought order, not final inventory order
+    expect(o.steps.filter((s) => s.kind === "component").every((s) => [4001, 4002, 4003, 3020].includes(s.forId!))).toBe(true);
+    expect(o.steps.slice(-3)).toEqual([4006, 4005, 4004].map((id) => ({ id, count: 1, kind: "item", slot: "legendary", forId: null })));
+    expect(buildBlock(rows, rules).items.rest).toEqual([]);
+  });
+  it("games without a timeline never decide the later order, and a build with three items gets no later items", () => {
+    const three = many(20, () => row([4001, 4002, 4003], { buys: JSON.stringify([4001, 4002, 4003]) }));
+    expect(buildBlock(three, rules).order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003]);
+    const mixed = [...many(12, () => row(final, { buys: JSON.stringify([4001, 4002, 4003, 4004, 4005, 4006]) })), ...many(30, () => row([4001, 4002, 4003, 4009, 4008, 4007]))];
+    expect(buildBlock(mixed, rules).order!.slots.map((s) => s.id)).toEqual([4001, 4002, 4003, 4004, 4005, 4006]);   // 4007-4009 only in games without a timeline
   });
 });
