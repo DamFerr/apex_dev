@@ -23,6 +23,10 @@ export interface ItemRules {
   /** Boots a player ends the game with (tier 2 and up; the base Boots and the free rune boots are not). Tier 3 upgrade forms are folded into tier 2 by `canonical`. */
   isBoots(id: number): boolean;
   isQuestItem(id: number): boolean;
+  /** Any stage of the support quest line: the bought item, its free stages and the quest items. */
+  isQuestLine(id: number): boolean;
+  /** The one bought item the support quest line starts from (World Atlas); null when the list has none. */
+  questStarter: number | null;
   isConsumable(id: number): boolean;
   isTrinket(id: number): boolean;
   /** The components directly under an item (one level, with counts: Overlord's Bloodmail needs two Tunnelers). None for a free upgrade and for items nobody buys by recipe. */
@@ -93,5 +97,10 @@ export function buildItemRules(items: Map<number, ItemData>): ItemRules {
     return [...count].map(([cid, n]) => ({ id: cid, count: n }));
   };
 
-  return { canonical, isLegendary, isBoots, isQuestItem: (id) => quest.has(id), isConsumable, isTrinket, components };
+  // The live list gives the support line's first item NO `from` / `into` link, so it is found by fields: the gold income tag and the value of the quest items.
+  const questValues = new Set([...quest].map((id) => get(id)!.total));
+  const isQuestLine = (id: number): boolean => quest.has(id) || (!!get(id)?.tags?.includes("GoldPer") && questValues.has(get(id)!.total));
+  const questStarter = [...items].filter(([id, it]) => !quest.has(id) && isQuestLine(id) && it.purchasable !== false && !it.from?.length && (it.base ?? 0) > 0).map(([id]) => id).sort((a, b) => a - b)[0] ?? null;
+
+  return { canonical, isLegendary, isBoots, isQuestItem: (id) => quest.has(id), isQuestLine, questStarter, isConsumable, isTrinket, components };
 }

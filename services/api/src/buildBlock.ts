@@ -60,8 +60,21 @@ function play(row: BuildRow, rules: ItemRules): Played | null {
   if (!core.length) return null;
   const coreAt = core.map((id) => seq.indexOf(id));
   const first = (pred: (id: number) => boolean) => { const i = seq.findIndex((id) => pred(id) && kept.has(id)); return i < 0 ? { id: 0, at: -1 } : { id: seq[i]!, at: coreAt.filter((c) => c < i).length }; };
-  const b = first(rules.isBoots), q = first(rules.isQuestItem);
+  const b = first(rules.isBoots);
+  // Riot's timeline mostly has NO purchase event for the quest upgrade, so the item comes from the final inventory; its place only when the timeline shows it (-1: unknown).
+  const quest = [...kept].find(rules.isQuestItem) ?? 0, qi = quest ? seq.indexOf(quest) : -1;
+  const q = { id: quest, at: qi < 0 ? -1 : coreAt.filter((c) => c < qi).length };
   return { win: row.win, core, boots: b.id, bootsAt: b.at, quest: q.id, questAt: q.at, seq, start: ints(row.start).sort((a, b2) => a - b2) };
+}
+
+/**
+ * The start set of one game. Riot's timeline has no purchase event for the support starting item (0 of 3000 stored Thresh games had it), so it is added
+ * when the player ended with any stage of the quest line.
+ */
+function startOf(row: BuildRow, rules: ItemRules): number[] {
+  const start = ints(row.start);
+  if (rules.questStarter !== null && !start.some(rules.isQuestLine) && ints(row.items).some(rules.isQuestLine)) start.push(rules.questStarter);
+  return start.sort((a, b) => a - b);
 }
 
 /** The most common EXACT start set (potions, wards, pets and support items included, as bought). */
@@ -93,7 +106,10 @@ function buildOrder(all: Played[], rules: ItemRules): BuildOrder | null {
     const at = Number(bootsAtKey) >= 0 ? Number(bootsAtKey) : median(games.filter((g) => g.boots === boots.id).map((g) => g.bootsAt));
     slots.push({ id: boots.id, kind: "boots", rank: at - 0.5 });
   }
-  if (quest && quest.share >= SUPPORT_SLOT_SHARE) slots.push({ id: quest.id, kind: "support", rank: median(games.filter((g) => g.quest === quest.id).map((g) => g.questAt)) - 0.5 });
+  if (quest && quest.share >= SUPPORT_SLOT_SHARE) {
+    const seen = games.filter((g) => g.quest === quest.id && g.questAt >= 0).map((g) => g.questAt);     // only games that show when
+    slots.push({ id: quest.id, kind: "support", rank: (seen.length ? median(seen) : CORE_SIZE) - 0.5 });
+  }
 
   // Components and purchase positions. The position of a purchase = its index among the purchases that matter (slot items and their direct components).
   const comps = new Map<number, { id: number; count: number }[]>(slots.map((s) => [s.id, rules.components(s.id)]));
@@ -136,7 +152,7 @@ export function buildBlock(rows: BuildRow[], rules: ItemRules, wpas: Map<number,
   const order = buildOrder(timeline, rules);
   return {
     games: rows.length, wins: rows.reduce((a, r) => a + (r.win ? 1 : 0), 0), timelineGames: withBuys.length,
-    starter: starterSet(withBuys.map((r) => ({ win: r.win, start: ints(r.start).sort((x, y) => x - y) }))),
+    starter: starterSet(withBuys.map((r) => ({ win: r.win, start: startOf(r, rules) }))),
     order, items: buildItems(rows, rules, order, wpas),
     spellPairs: spellPairs(rows), skillOrder: skillOrder(rows), keystones: keystoneStats(rows), runePages: runePages(rows),
   };

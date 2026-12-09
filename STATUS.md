@@ -14,12 +14,12 @@
 
 ## Next Step
 **K (full spec: `PLAN.md` section 8, "K"). K.0 to K.4 DONE (Dec 9 2026).** K.3 verified on the VPS (blocks returned). K.4: `apps/desktop/src/app/BuildBlock.tsx` on the champion page above the old `BuildPanel` (desktop typecheck ok, 184 unit tests, e2e `buildblock` + `champions` pass; not seen with real data). Spells follow the Flash-key setting in the new block (K spec); old panel unchanged.
-**OPEN BUG (before K.5):** Thresh SUPPORT block has no World Atlas in `starter` and no support slot in `order`. Suspected: stored timelines lack purchase events for the support item line (not proven). Owner runs the diagnostic from the K.4 reply (`games / startLine / buysLine / buysQuest / keptQuest`); fix in `buildBlock.ts` from its output.
+**Support item fix (Dec 9, api 442/442, tsc clean; NOT checked after deploy):** Riot timelines mostly lack purchase events for the support line (Thresh 3000 games: Atlas in start 0, quest item in buys 424, kept 2907). Starter adds `rules.questStarter` when the game ended with the quest line; the support slot comes from the final inventory, its place from the games that show it. Owner deploys and checks Thresh.
 Known: the build-type signature still uses the OLD finished-item rule (a Muramana game groups by Muramana, not Manamune).
-Next: fix the support-item bug, then **K.5** (remove old Items / Runes blocks and `BuildPanel`; move `RunesColumn` / `SkillBlock` into the new component first, it imports them).
+Next: owner confirms Thresh, then **K.5** (remove old Items / Runes blocks and `BuildPanel`; move `RunesColumn` / `SkillBlock` into the new component first, it imports them).
 
 ## Files to Read Next
-1. Bug: `services/api/src/{buildBlock,timeline,buildItems}.ts` (`grep -n` first). 2. K.5: `apps/desktop/src/app/{BuildBlock,BuildPanel,ChampionPage}.tsx`, `apps/desktop/e2e/champions.spec.ts`, `packages/lcu-core/src/items.ts`. 3. K.6: `grep -n "BuildPanel" apps/desktop/src`, `packages/lcu-core/src/pageBuild.ts`. 4. Backup / open mode: `scripts/backup-db.sh`, `docs/DEPLOY.md`.
+1. Only if Thresh is still wrong: `services/api/src/{buildBlock,itemRules}.ts`. 2. K.5: `apps/desktop/src/app/{BuildBlock,BuildPanel,ChampionPage}.tsx`, `apps/desktop/e2e/champions.spec.ts`, `packages/lcu-core/src/items.ts`. 3. K.6: `grep -n "BuildPanel" apps/desktop/src`, `packages/lcu-core/src/pageBuild.ts`. 4. Backup / open mode: `scripts/backup-db.sh`, `docs/DEPLOY.md`.
 
 ## Do Not Touch
 - Lockfiles, `node_modules`, `dist`, `target`, `apps/desktop/src-tauri/gen/`, `apps/desktop/src-tauri/icons/`, `test-results`, `playwright-report`, `*.db`.
