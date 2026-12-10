@@ -41,7 +41,7 @@ function ItemGrid({ items }: { items: BlockItem[] }) {
   return (<div className="flex flex-wrap items-start gap-x-2 gap-y-3">{shown.map((it) =>
     <div key={it.id} className="flex flex-col items-center gap-1 w-[58px] text-[11px] leading-none" title={`${it.name}: ${it.games} games`}>
       <GameIcon kind="item" id={it.id} name={it.name} size={34} />
-      <WinRate wins={it.wins} games={it.games} />{it.wpa && <Wpa w={it.wpa} />}<span className="text-muted">{it.games.toLocaleString()}</span><LowBadge games={it.games} />
+      <WinRate wins={it.wins} games={it.games} />{it.wpa && <Wpa w={it.wpa} />}<span className="text-muted">{it.games.toLocaleString()}</span><LowBadge games={it.games} compact />
     </div>)}
     {rare > 0 && <button onClick={() => setAll(!all)} aria-expanded={all} className="focus-ring self-center rounded-md border border-line/10 px-2 py-1.5 text-[11px] text-muted hover:text-text hover:bg-raised/60" title="Items with too few games to say much">{all ? "Hide rare" : `+${rare} rare`}</button>}
   </div>);
@@ -58,7 +58,7 @@ function ItemsColumn({ t }: { t: BuildBlockType }) {
         {s.kind === "item"
           ? <div className="flex flex-col items-center gap-1 w-[58px] text-[11px] leading-none" title={s.stat ? `${s.name}: ${s.stat.games} games of this build` : s.name}>
             <span className="inline-flex rounded-md ring-1 ring-gold/70"><GameIcon kind="item" id={s.shownId ?? s.id} name={s.name} count={s.count} size={36} /></span>
-            {s.stat && <><WinRate wins={s.stat.wins} games={s.stat.games} />{s.stat.wpa && <Wpa w={s.stat.wpa} />}<span className="text-muted">{s.stat.games.toLocaleString()}</span><LowBadge games={s.stat.games} /></>}</div>
+            {s.stat && <><WinRate wins={s.stat.wins} games={s.stat.games} />{s.stat.wpa && <Wpa w={s.stat.wpa} />}<span className="text-muted">{s.stat.games.toLocaleString()}</span><LowBadge games={s.stat.games} compact /></>}</div>
           : <span className="inline-flex mt-[5px]"><GameIcon kind="item" id={s.shownId ?? s.id} name={s.name} count={s.count} size={26} /></span>}
         {i < order.steps.length - 1 && <ChevronRight size={12} className={`text-muted/70 shrink-0 ${s.kind === "item" ? "mt-3" : "mt-2.5"}`} aria-hidden />}</li>)}</ol>
     </Section>}

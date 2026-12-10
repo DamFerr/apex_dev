@@ -11,9 +11,12 @@ export function rate(wins: number, games: number) {
   return { adj: shrink(wins, games, 0.5, 50), raw: games ? wins / games : 0, lo, hi, badge: sampleBadge(games) };
 }
 /** The LOW DATA chip itself, for callers that decide "low" by their own rule (see `LowBadge` for the usual games rule). */
-export const LowChip = () => <span className="ml-2 whitespace-nowrap rounded-full bg-gold/15 text-gold text-[10px] font-semibold tracking-wide px-2 py-0.5">LOW DATA</span>;
-export function LowBadge({ games }: { games: number }) {
-  return sampleBadge(games) === "low" ? <LowChip /> : null;
+/** `compact` is for narrow cells (the item grids, 58 px): "LOW" with no side margin; the full wording stays in the tooltip and for screen readers. */
+export const LowChip = ({ compact = false }: { compact?: boolean }) => compact
+  ? <span title="Low data: few games, treat with caution" className="whitespace-nowrap rounded-full bg-gold/15 text-gold text-[9px] font-semibold tracking-wide px-1.5 py-0.5">LOW<span className="sr-only"> DATA</span></span>
+  : <span className="ml-2 whitespace-nowrap rounded-full bg-gold/15 text-gold text-[10px] font-semibold tracking-wide px-2 py-0.5">LOW DATA</span>;
+export function LowBadge({ games, compact = false }: { games: number; compact?: boolean }) {
+  return sampleBadge(games) === "low" ? <LowChip compact={compact} /> : null;
 }
 
 /**
