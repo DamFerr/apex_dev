@@ -10,9 +10,9 @@ const wr = (wins: number, games: number) => { const s = rate(wins, games); retur
 const Heading = ({ children }: { children: ReactNode }) => <div className="text-[1rem] leading-6 font-semibold font-display">{children}</div>;
 
 /** One rune (or shard) among the others of its row: the chosen one is lit, the rest are dimmed, like in the game's rune editor. */
-function Pick({ on, children, onClick, label }: { on: boolean; children: ReactNode; onClick?: () => void; label?: string }) {
+function Pick({ on, children, onClick, label, keystone = false }: { on: boolean; children: ReactNode; onClick?: () => void; label?: string; keystone?: boolean }) {
   // inline-flex + shrink-0: the ring hugs the icon exactly (a plain span as a flex item got line-height space below the icon and the ring turned into a tall oval)
-  const cls = `inline-flex shrink-0 rounded-full transition-[opacity,filter] ${on ? "ring-2 ring-gold/70 shadow-glow" : onClick ? "opacity-40 grayscale hover:opacity-100 hover:grayscale-0" : "opacity-30 grayscale"}`;
+  const cls = `inline-flex shrink-0 rounded-full transition-[opacity,filter] ${on ? (keystone ? "ring-2 ring-gold shadow-[0_0_18px_-2px_rgb(var(--gold)/.7)]" : "ring-2 ring-gold/60 shadow-[0_0_10px_-3px_rgb(var(--gold)/.5)]") : onClick ? "opacity-[.35] grayscale hover:opacity-100 hover:grayscale-0" : "opacity-25 grayscale"}`;
   // With `onClick` (setup page, K.6b) the rune is a button: click it to put it in your own rune page.
   return onClick ? <button type="button" onClick={onClick} aria-pressed={on} aria-label={label} title={label} data-selected={on} className={`focus-ring ${cls}`}>{children}</button> : <span data-selected={on} className={cls}>{children}</span>;
 }
@@ -27,7 +27,7 @@ function RuneTree({ styleId, chosen, primary, label, compact = false, wide = fal
         ? <button key={s.id} type="button" onClick={() => onStyle(s.id)} disabled={s.id === lockedStyleId} aria-pressed={s.id === styleId} aria-label={`${s.name} tree`} title={s.name} className={`focus-ring rounded-full ${s.id === styleId ? "" : "opacity-30 grayscale hover:opacity-100 hover:grayscale-0 disabled:opacity-10 disabled:hover:grayscale disabled:hover:opacity-10"}`}><GameIcon kind="rune" id={s.id} size={22} /></button>
         : <span key={s.id} className={s.id === styleId ? "" : "opacity-30 grayscale"}><GameIcon kind="rune" id={s.id} size={22} /></span>)}
       {!styles && <GameIcon kind="rune" id={styleId} size={22} />}<span className="text-text text-sm font-medium">{names.get(styleId)?.name}</span></div>
-    {rows.map((ids, ri) => <div key={ri} className={`flex items-center ${wide ? "justify-around h-12" : `justify-center ${compact ? "gap-3 h-10" : "gap-4 h-14"}`}`}>{ids.map((id) => <Pick key={id} on={on.has(id)} onClick={onRune && (() => onRune(id, ri))} label={names.get(id)?.name}><GameIcon kind="rune" id={id} size={primary && ri === 0 ? (wide ? 44 : compact ? 40 : 54) : wide ? 36 : compact ? 30 : 42} /></Pick>)}</div>)}
+    {rows.map((ids, ri) => <div key={ri} className={`flex items-center ${wide ? "justify-around h-12" : `justify-center ${compact ? "gap-3 h-10" : "gap-4 h-14"}`}`}>{ids.map((id) => <Pick key={id} on={on.has(id)} keystone={primary && ri === 0} onClick={onRune && (() => onRune(id, ri))} label={names.get(id)?.name}><GameIcon kind="rune" id={id} size={primary && ri === 0 ? (wide ? 44 : compact ? 40 : 54) : wide ? 36 : compact ? 30 : 42} /></Pick>)}</div>)}
   </div>);
 }
 
