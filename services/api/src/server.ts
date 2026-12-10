@@ -32,6 +32,9 @@ prune(); setInterval(prune, 6 * 3600_000).unref();
 const collector = new Collector(riot, store, { platforms: config.collectPlatforms ?? ALL_PLATFORMS, tiers: config.collectTiers ?? TIERS, pages: config.collectPages, matchesPerPlayer: 20, recrawlMs: 6 * 3600_000, concurrency: config.collectConcurrency, timelineShare: config.collectTimelines, backfillEvery: config.collectBackfill ? 4 : 0 });
 const app = await buildApp({ riot, cache, dd: ddLoader(), store, collector, defaultPlatform: config.platform, accessToken: config.accessToken, adminToken: config.adminToken, clientRatePerMin: config.clientRatePerMin, trustProxy: config.trustProxy });
 await app.listen({ host: config.host, port: config.port }); // default 127.0.0.1 = this computer only; HOST=0.0.0.0 on a server
+// M.1 warm-up: the stats answers are cached for 10 minutes, so ask for the default views right after start and again just after each expiry; the app then rarely hits a cold (slow) request.
+const warm = () => { for (const url of ["/v1/filters", "/v1/champions", "/v1/draft/data"]) void app.inject({ method: "GET", url, ...(config.accessToken ? { headers: { authorization: `Bearer ${config.accessToken}` } } : {}) }).catch(() => undefined); };
+warm(); setInterval(warm, 10 * 60_000 + 5_000).unref();
 console.log(`Apex API running on http://${config.host}:${config.port}${config.accessToken ? " (access token required)" : ""}${config.adminToken ? " (admin token for collector start/stop)" : ""} (platform ${config.platform}, limits ${config.ratePerSecond}/s and ${config.ratePer2Min}/2min). The API key is not printed.`);
 if (config.autoCollect) { collector.start(); console.log(`Collector started: ${collector.cfg.platforms.length} regions x ${collector.cfg.tiers.length} ranks, ${collector.cfg.concurrency} workers. Pause it any time from Settings.`); }
 else console.log("Collector is disabled (COLLECT_DISABLED=1). Resume it from Settings.");

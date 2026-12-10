@@ -254,12 +254,14 @@ export async function buildApp(deps: Deps) {
   /** A role counts for a champion when it holds at least 10% of the champion's games (and 2 games). */
   const isRealRole = (roleGames: number, champGames: number) => roleGames >= Math.max(2, champGames * 0.1);
 
+  /** M.1: the one heavy part (every game row grouped by champion and role, the bans, the match count), cached 10 minutes with single-flight and shared by every role view of the same filters. */
+  const scanOf = (f: ReturnType<typeof filterOf>) => cachedScan(`scan:${JSON.stringify(f)}`, async () => ({ rows: store.championRows(f), bans: store.bans(f), total: store.matchCount(f) }));
   async function summaries(f: ReturnType<typeof filterOf>, role?: Role): Promise<{ list: ChampionSummary[]; total: number }> {
-    const { champs } = await dd(), byId = new Map([...champs].map(([key, c]) => [c.id, { key, ...c }])), bans = new Map(store.bans(f).map((b) => [b.k, b.n]));
+    const { champs } = await dd(), scan = await scanOf(f), byId = new Map([...champs].map(([key, c]) => [c.id, { key, ...c }])), bans = new Map(scan.bans.map((b) => [b.k, b.n]));
     // Always read every role, so a champion's share in each role is known. Asking for one role then keeps only champions that really play it:
     // a champion with a handful of games in a role it is not played in (an off-role pick, a role-detection miss) is not shown there.
     const per = new Map<string, { games: number; wins: number; byRole: Map<Role, { games: number; wins: number }> }>();
-    for (const r of store.championRows(f)) {
+    for (const r of scan.rows) {
       const e = per.get(r.champion) ?? { games: 0, wins: 0, byRole: new Map() };
       e.games += r.games; e.wins += r.wins;
       if (r.role) { const x = e.byRole.get(r.role as Role) ?? { games: 0, wins: 0 }; x.games += r.games; x.wins += r.wins; e.byRole.set(r.role as Role, x); }
@@ -272,7 +274,7 @@ export async function buildApp(deps: Deps) {
       if (role && (!mine || !isRealRole(mine.games, e.games))) return [];
       return [{ id, name: c.name, tags: c.tags ?? [], games: mine?.games ?? e.games, wins: mine?.wins ?? e.wins, bans: bans.get(c.key) ?? 0, roles: roles.map(([r]) => r) }];
     });
-    return { list, total: store.matchCount(f) };
+    return { list, total: scan.total };
   }
 
   app.get<{ Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions", async (req): Promise<ChampionList> => {
@@ -280,7 +282,7 @@ export async function buildApp(deps: Deps) {
     return { patch: f.label, totalGames: total, champions: list };
   });
 
-  app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id", async (req): Promise<ChampionDetail> => {
+  app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id", async (req): Promise<ChampionDetail> => cachedScan(`champ:${req.params.id}:${JSON.stringify(req.query)}`, async () => {
     // With `role`, games / wins are that role's only (like the tier list row); without it, all roles together. `roles` always lists every real role. Bans are not tied to a role.
     const f = filterOf(req.query), { list, total } = await summaries(f, roleOfQuery(req.query.role)), me = list.find((c) => c.id === req.params.id);
     if (!me) throw new HttpError(404, "No collected games for this champion with these filters");
@@ -292,13 +294,13 @@ export async function buildApp(deps: Deps) {
       builds: completed.slice(0, 6).map((i) => ({ ...line(data.items.get(i.id)!.name, i, i.id), ...(wpas.has(i.id) ? { wpa: wpas.get(i.id) } : {}) })),
       runes: store.keystones(req.params.id, f).map((k) => line(data.runes.get(k.id) ?? `Rune ${k.id}`, k, k.id)),
       matchups: store.matchups(req.params.id, f).map((m) => line(nameOf(m.name), m, m.name)) };
-  });
+  }));
 
   /**
    * Lane matchups and teammate synergies of a champion in one role (default: its busiest role), each with the other champion's own
    * games in its role, so the client can compare the pairing with what the two win rates predict. Empty lists = no collected games.
    */
-  app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/relations", async (req): Promise<ChampionRelations> => {
+  app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/relations", async (req): Promise<ChampionRelations> => cachedScan(`relations:${req.params.id}:${JSON.stringify(req.query)}`, async () => {
     const f = filterOf(req.query), data = await dd(), rows = store.championRows(f), champion = req.params.id;
     const base = new Map(rows.filter((r) => r.role).map((r) => [`${r.champion}|${r.role}`, { games: r.games, wins: r.wins }]));
     const mine = rows.filter((r) => r.champion === champion && r.role).sort((a, b) => b.games - a.games);
@@ -310,7 +312,7 @@ export async function buildApp(deps: Deps) {
       return { champion: r.champion, name: nameOf(r.champion), role: r.role as Role, games: r.games, wins: r.wins, baseGames: b.games, baseWins: b.wins }; };
     const rel = store.relations(champion, role, f), lane = store.laneDiffs(champion, role, f);
     return { champion, role, base: own, matchups: rel.matchups.map((r) => { const l = line(r), d = lane.get(r.champion); return d ? { ...l, lane: d } : l; }), synergies: rel.synergies.map(line) };
-  });
+  }));
 
   /**
    * One champion's games and wins per game-length bucket (under 20, 20-25, 25-30, 30-35, 35+ minutes) in one role (default: its busiest). Counts only:
@@ -374,11 +376,11 @@ export async function buildApp(deps: Deps) {
   }
 
   /** Rune pages, summoner spells and final items of collected games for one champion. role is optional; an empty result means no collected games with these filters. */
-  app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/build", async (req): Promise<ChampionBuild> => {
+  app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/build", async (req): Promise<ChampionBuild> => cachedScan(`build:${req.params.id}:${JSON.stringify(req.query)}`, async () => {
     const f = filterOf(req.query), role = roleOfQuery(req.query.role), data = await dd();
     const rows = store.buildRows(req.params.id, f, role), blocks = buildBlocks(rows, data.items, role ?? null);
     return { ...computeBuild(req.params.id, role ?? null, rows), ...(blocks.types.length ? { blocks } : {}) };
-  });
+  }));
 
   /** Every region and rank is always offered (counts may be zero while the collector fills in). Ranks are cumulative: Emerald = Emerald and above. */
   /** Counts follow the active filters (patch, region, rank as on every stats route): each menu shows the games its options would give with the other two filters applied. */
