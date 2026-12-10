@@ -79,7 +79,7 @@ function Spells({ t, pick }: { t: BuildBlockType; pick?: BlockPick }) {
     {t.spellPairs.slice(0, 2).map((p, i) => {
       const ids = placeFlash([p.ids[0]!, p.ids[1]!], flashSlot);
       const inner = <><span className="inline-flex gap-1">{ids.map((s) => <GameIcon key={s} kind="spell" id={s} size={28} />)}</span>
-        <span className="ml-auto text-right leading-tight text-sm"><WinRate wins={p.wins} games={p.games} /><span className="block text-[11px] text-muted">{p.games.toLocaleString()} games<LowBadge games={p.games} /></span></span></>;
+        <span className="ml-auto text-right leading-tight text-sm"><WinRate wins={p.wins} games={p.games} /><span className="flex flex-wrap items-center justify-end gap-y-1 text-[11px] text-muted"><span className="whitespace-nowrap">{p.games.toLocaleString()} games</span><LowBadge games={p.games} /></span></span></>;
       return pick
         ? <button key={p.ids.join()} onClick={() => pick.onChange({ ...pick.sel, spellPair: i })} aria-pressed={pick.spellIndex === i} aria-label={`Spell pair ${i + 1}, ${p.games} games`} className={`focus-ring transition-colors ${row}${pick.spellIndex === i ? "border-accent/60 bg-accent/15" : "border-line/10 hover:bg-raised/60"}`}>{inner}</button>
         : <div key={p.ids.join()} role="group" aria-label={`Summoner spells ${ids.map((s) => SPELL_NAMES[s] ?? s).join(" + ")}`} className={`${row}border-line/5 bg-raised/40`}>{inner}</div>;
