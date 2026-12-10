@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
+import { useIsFetching } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ChampIcon } from "../components/ChampIcon";
@@ -9,12 +10,22 @@ import { BuildBlock } from "./BuildBlock";
 import { StatStrip } from "./StatStrip";
 import { RelationsPanel } from "./RelationsPanel";
 import { HistoryPanel } from "./HistoryPanel";
-import { useChampion } from "../lib/api";
-import type { Role } from "@apex/schema";
+import { useChampion, useChampions, useScope } from "../lib/api";
+import type { ChampionDetail, Role } from "@apex/schema";
 import { splashUrl } from "../lib/ddragon";
 
+/** Dims a section while it still shows the previous role's or filter's numbers (its own request has no answer yet). */
+function Fresh({ id, kinds, children }: { id: string; kinds: string[]; children: ReactNode }) {
+  const scope = useScope();
+  const waiting = useIsFetching({ predicate: ({ queryKey: k, state }) => k[0] === scope && kinds.includes(k[1] as string) && k[2] === id && state.data === undefined }) > 0;
+  return <div aria-busy={waiting} className={`transition-opacity duration-200 ${waiting ? "opacity-60" : ""}`}>{children}</div>;
+}
+
 export function ChampionPage() {
-  const { id = "" } = useParams(), { data: c, isError, error } = useChampion(id), [picked, setPicked] = useState<Role>();
+  const { id = "" } = useParams(), { data: detail, isError, error } = useChampion(id), [picked, setPicked] = useState<Role>();
+  // The champions list, when it is already loaded, holds the same summary: the page and its panels start from it instead of waiting for the detail.
+  const list = useChampions().data, row = list?.champions.find((x) => x.id === id);
+  const c: ChampionDetail | undefined = detail ?? (list && row && { ...row, totalGames: list.totalGames, builds: [], runes: [], matchups: [] });
   // The one role switch of the page: build, history, counters and synergy all follow it. A role this champion does not play falls back to its main one.
   const role = c ? (picked && c.roles.includes(picked) ? picked : c.roles[0]) : undefined;
   if (isError) return (
@@ -37,9 +48,12 @@ export function ChampionPage() {
       {c.roles.length > 1 && <div className="absolute bottom-4 right-5 flex flex-wrap items-center justify-end gap-2" role="group" aria-label="Role">
         {c.roles.map((r) => <Chip key={r} active={role === r} onClick={() => setPicked(r)}><span className="inline-flex items-center gap-1.5"><RoleIcon role={r} size={16} decorative />{r}</span></Chip>)}</div>}
     </div>
-    <StatStrip c={c} role={role} />
-    <BuildBlock key={c.id} id={c.id} role={role} />
-    <HistoryPanel id={c.id} role={role} />
-    <RelationsPanel id={c.id} role={role} />
+    {/* Keyed by champion: tabs, sorting and the chosen build type start over on another champion. */}
+    <Fragment key={c.id}>
+      <Fresh id={c.id} kinds={["champion", "patches"]}><StatStrip c={c} role={role} /></Fresh>
+      <Fresh id={c.id} kinds={["build"]}><BuildBlock id={c.id} role={role} /></Fresh>
+      <Fresh id={c.id} kinds={["patches", "lengths"]}><HistoryPanel id={c.id} role={role} /></Fresh>
+      <Fresh id={c.id} kinds={["relations"]}><RelationsPanel id={c.id} role={role} /></Fresh>
+    </Fragment>
   </div>);
 }

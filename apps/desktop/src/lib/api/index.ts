@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { ApexApi, LadderQueue, LadderTier, MatchFilter, QueueFilter, Role } from "@apex/schema";
+import { keepPreviousData, queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
+import type { ApexApi, LadderQueue, LadderTier, MatchFilter, QueueFilter, Role, StatsFilter } from "@apex/schema";
 import { createHttpApi } from "./http";
 import { useUi } from "../store";
 import { normalizeSearch } from "../searchMatch";
@@ -29,14 +29,45 @@ export const useLadder = (platform: string, queue: LadderQueue, tiers: readonly 
 /** Name and top 3 champions of one leaderboard row; `enabled` lets the page ask only for rows that are on screen. No retry: the backend already answers a failed half as empty, and every retry would cost Riot calls. */
 export const useLadderPlayer = (platform: string, puuid: string, enabled = true) =>
   useQuery({ queryKey: [useScope(), "ladderPlayer", platform, puuid], queryFn: () => api.getLadderPlayer(platform, puuid), enabled: enabled && !!puuid, retry: false, staleTime: 6 * 60 * 60_000 });
-export const useChampions = (role?: Role) => { const f = useFilter(); return useQuery({ queryKey: [useScope(), "champions", role ?? "all", f], queryFn: () => api.getChampions(role, f) }); };
-export const useChampion = (id: string, role?: Role) => { const f = useFilter(); return useQuery({ queryKey: [useScope(), "champion", id, role ?? "all", f], queryFn: () => api.getChampion(id, f, role) }); };
-export const useChampionBuild = (id: string, role?: Role) => { const f = useFilter(); return useQuery({ queryKey: [useScope(), "build", id, role ?? "any", f], queryFn: () => api.getChampionBuild(id, role, f) }); };
-export const useChampionRelations = (id: string, role?: Role) => { const f = useFilter(); return useQuery({ queryKey: [useScope(), "relations", id, role ?? "any", f], queryFn: () => api.getChampionRelations(id, role, f) }); };
+/** The backend caches the stats for 10 minutes, so asking again sooner mostly returns the same numbers. */
+export const STATS_STALE_MS = 5 * 60_000;
+/**
+ * `placeholderData` for one champion's stats: the old numbers stay on screen while the role or a filter changes, but never those of
+ * another champion or another backend (both are part of the key).
+ */
+export const keepSameChampion = (scope: string, id: string) => <T,>(previous: T | undefined, query?: { queryKey: readonly unknown[] }): T | undefined =>
+  query?.queryKey[0] === scope && query.queryKey[2] === id ? previous : undefined;
+
+// One definition per request, shared by the hooks and the hover prefetch, so both always use the same cache key.
+const championsQuery = (scope: string, role: Role | undefined, f: StatsFilter) =>
+  queryOptions({ queryKey: [scope, "champions", role ?? "all", f], queryFn: () => api.getChampions(role, f), staleTime: STATS_STALE_MS });
+const championQuery = (scope: string, id: string, role: Role | undefined, f: StatsFilter) =>
+  queryOptions({ queryKey: [scope, "champion", id, role ?? "all", f], queryFn: () => api.getChampion(id, f, role), staleTime: STATS_STALE_MS });
+const buildQuery = (scope: string, id: string, role: Role | undefined, f: StatsFilter) =>
+  queryOptions({ queryKey: [scope, "build", id, role ?? "any", f], queryFn: () => api.getChampionBuild(id, role, f), staleTime: STATS_STALE_MS });
+const relationsQuery = (scope: string, id: string, role: Role | undefined, f: StatsFilter) =>
+  queryOptions({ queryKey: [scope, "relations", id, role ?? "any", f], queryFn: () => api.getChampionRelations(id, role, f), staleTime: STATS_STALE_MS });
+
+export const useChampions = (role?: Role) => useQuery(championsQuery(useScope(), role, useFilter()));
+export const useChampion = (id: string, role?: Role) => { const s = useScope(), f = useFilter(); return useQuery({ ...championQuery(s, id, role, f), placeholderData: keepSameChampion(s, id) }); };
+/** `keep` is opt-in: the draft setup page writes the build into the League client, so it must never see the previous role's build. */
+export const useChampionBuild = (id: string, role?: Role, keep = false) => { const s = useScope(), f = useFilter(); return useQuery({ ...buildQuery(s, id, role, f), placeholderData: keep ? keepSameChampion(s, id) : undefined }); };
+export const useChampionRelations = (id: string, role?: Role) => { const s = useScope(), f = useFilter(); return useQuery({ ...relationsQuery(s, id, role, f), placeholderData: keepSameChampion(s, id) }); };
 /** Patch comparisons ignore the patch filter, so it is left out of the key: changing it must not refetch. */
 const useRegionRank = () => useUi((s) => s.statsFilter.platform + "|" + s.statsFilter.rank);
-export const useChampionLengths = (id: string, role?: Role) => { const f = useFilter(); return useQuery({ queryKey: [useScope(), "lengths", id, role ?? "any", f], queryFn: () => api.getChampionLengths(id, role, f) }); };
-export const useChampionPatches = (id: string, role?: Role) => { const f = useUi((s) => s.statsFilter), k = useRegionRank(); return useQuery({ queryKey: [useScope(), "patches", id, role ?? "any", k], queryFn: () => api.getChampionPatches(id, role, f) }); };
+export const useChampionLengths = (id: string, role?: Role) => { const s = useScope(), f = useFilter(); return useQuery({ queryKey: [s, "lengths", id, role ?? "any", f], queryFn: () => api.getChampionLengths(id, role, f), staleTime: STATS_STALE_MS, placeholderData: keepSameChampion(s, id) }); };
+export const useChampionPatches = (id: string, role?: Role) => { const s = useScope(), f = useUi((u) => u.statsFilter), k = useRegionRank(); return useQuery({ queryKey: [s, "patches", id, role ?? "any", k], queryFn: () => api.getChampionPatches(id, role, f), staleTime: STATS_STALE_MS, placeholderData: keepSameChampion(s, id) }); };
+/**
+ * Loads what the champion page shows first (summary, then build and counters of the main role) before the click. Fresh answers are not
+ * asked for again. A failure stays silent: the page asks again itself and shows the error there.
+ */
+export async function prefetchChampion(qc: QueryClient, id: string): Promise<void> {
+  const { backendUrl: s, statsFilter: f } = useUi.getState();
+  try {
+    const role = (await qc.fetchQuery(championQuery(s, id, undefined, f))).roles[0];
+    await Promise.all([qc.prefetchQuery(championQuery(s, id, role, f)), qc.prefetchQuery(buildQuery(s, id, role, f)), qc.prefetchQuery(relationsQuery(s, id, role, f))]);
+  } catch { /* see above */ }
+}
 export const usePatchTrends = (role: Role) => { const f = useUi((s) => s.statsFilter), k = useRegionRank(); return useQuery({ queryKey: [useScope(), "patchtrends", role, k], queryFn: () => api.getPatchTrends(role, f) }); };
 const NO_FILTER = { platform: "all", patch: "all", rank: "all" };
 /** The filter menus' counts. `scoped` (default) follows the active filters; false = everything collected (Settings coverage). Keeps the old counts while new ones load, so the menus do not flicker. */

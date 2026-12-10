@@ -107,7 +107,7 @@ function TypeButton({ x, on, onClick }: { x: BuildBlockType; on: boolean; onClic
 
 /** The build block (K, L.1): build types strip on top, runes + spells + skill order left, items right (champion page); the setup page keeps types left. `role` is the page's role switch. */
 export function BuildBlock({ id, role, pick }: { id: string; role?: Role; pick?: BlockPick }) {
-  const { data, isLoading, isError } = useChampionBuild(id, role), [sort, setSort] = useState<Sort>("common"), [picked, setPicked] = useState("");
+  const { data, isLoading, isError } = useChampionBuild(id, role, !pick), [sort, setSort] = useState<Sort>("common"), [picked, setPicked] = useState("");
   const blocks = data?.blocks;
   if (!blocks?.types.length) return (<section className="glass rounded-lg p-4" aria-label="Build block">
     {isLoading ? <Skeleton className="h-64" /> : <p className="text-sm text-muted">{isError ? "The build could not be loaded from the backend." : "No build data for these filters yet."}</p>}

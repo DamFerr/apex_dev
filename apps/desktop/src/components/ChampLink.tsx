@@ -1,11 +1,25 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { ChampIcon } from "./ChampIcon";
 import { resolveChampId, useDdChampions } from "../lib/ddragon";
 import { championPath } from "../lib/nav";
+import { prefetchChampion } from "../lib/api";
 
-/** Where a champion link goes: always the champion page, with the id spelled the way Data Dragon does (case-insensitive match). */
-const usePath = (id: string) => championPath(resolveChampId(id, useDdChampions().data));
+/** A pointer that only passes over an icon must not start requests. */
+const HOVER_MS = 150;
+
+/**
+ * Where a champion link goes (always the champion page, with the id spelled the way Data Dragon does, case-insensitive match), plus
+ * the handlers that load that page's data when the link is hovered or focused.
+ */
+function useChampionLink(id: string) {
+  const champ = resolveChampId(id, useDdChampions().data), qc = useQueryClient(), timer = useRef<ReturnType<typeof setTimeout>>();
+  const cancel = () => clearTimeout(timer.current);
+  const arm = () => { cancel(); timer.current = setTimeout(() => void prefetchChampion(qc, champ), HOVER_MS); };
+  useEffect(() => cancel, []);
+  return { to: championPath(champ), onMouseEnter: arm, onMouseLeave: cancel, onFocus: arm, onBlur: cancel };
+}
 
 /**
  * A champion's name as a link to its champion page (the same idea as a player's name linking to their profile).
@@ -13,7 +27,7 @@ const usePath = (id: string) => championPath(resolveChampId(id, useDdChampions()
  * `onClick` stops the click from reaching a clickable parent.
  */
 export function ChampLink({ id, name, className = "", children }: { id: string; name: string; className?: string; children?: ReactNode }) {
-  return <Link to={usePath(id)} title={`Open ${name}`} onClick={(e) => e.stopPropagation()} className={`focus-ring rounded hover:underline ${className}`}>{children ?? name}</Link>;
+  return <Link {...useChampionLink(id)} title={`Open ${name}`} onClick={(e) => e.stopPropagation()} className={`focus-ring rounded hover:underline ${className}`}>{children ?? name}</Link>;
 }
 
 /**
@@ -22,7 +36,7 @@ export function ChampLink({ id, name, className = "", children }: { id: string; 
  */
 export function ChampIconLink({ id, name, size, alone = false }: { id: string; name: string; size?: number; alone?: boolean }) {
   return (
-    <Link to={usePath(id)} title={`Open ${name}`} onClick={(e) => e.stopPropagation()} className="focus-ring rounded-md shrink-0 hover:brightness-110 transition"
+    <Link {...useChampionLink(id)} title={`Open ${name}`} onClick={(e) => e.stopPropagation()} className="focus-ring rounded-md shrink-0 hover:brightness-110 transition"
       {...(alone ? { "aria-label": `Open ${name}` } : { "aria-hidden": true, tabIndex: -1 })}>
       <ChampIcon id={id} name={name} size={size} />
     </Link>
