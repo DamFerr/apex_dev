@@ -43,3 +43,17 @@ describe("champion stats cache (M.1)", () => {
     expect((await get(app, "/v1/champions/Nobody")).statusCode).toBe(404);
   });
 });
+
+describe("lite champion detail (M.1b)", () => {
+  it("?lite=1 returns the same summary without builds, runes and matchups, and never reads the items", async () => {
+    const store = seededStore(), riot = fakeRiot(), items = vi.spyOn(store, "items"), buildRows = vi.spyOn(store, "buildRows");
+    const app = await buildApp({ riot, cache: memoryCache(), dd: fakeDD, store, collector: idleCollector(riot, store), defaultPlatform: "euw1" });
+    const id = ((await app.inject({ method: "GET", url: "/v1/champions" })).json().champions[0] as { id: string }).id;
+    const lite = (await app.inject({ method: "GET", url: `/v1/champions/${id}?lite=1` })).json();
+    expect(items).not.toHaveBeenCalled(); expect(buildRows).not.toHaveBeenCalled();
+    expect(lite.builds).toEqual([]); expect(lite.runes).toEqual([]); expect(lite.matchups).toEqual([]);
+    const full = (await app.inject({ method: "GET", url: `/v1/champions/${id}` })).json();
+    const { builds, runes, matchups, ...summary } = full; void builds; void runes; void matchups;
+    expect(lite).toMatchObject(summary);
+  });
+});

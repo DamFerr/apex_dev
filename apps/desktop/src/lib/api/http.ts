@@ -44,7 +44,8 @@ export function createHttpApi(base: () => string): ApexApi {
     getRankHistory: (id, opts) => get(`${player(id)}/lp-history`, opts?.fresh ? { fresh: "1" } : {}),
     // Champion statistics come from the games the collector has stored (Settings > Data > Collector).
     getChampions: (role, f) => get("/v1/champions", { ...(role ? { role } : {}), ...filterParams(f) }),
-    getChampion: (id, f, role) => get(`/v1/champions/${encodeURIComponent(id)}`, { ...(role ? { role } : {}), ...filterParams(f) }),
+    // lite: the page only needs the summary; the full detail (builds, runes, matchups) costs seconds on the server and nothing reads it.
+    getChampion: (id, f, role) => get(`/v1/champions/${encodeURIComponent(id)}`, { ...(role ? { role } : {}), ...filterParams(f), lite: "1" }),
     getChampionBuild: (id, role, f) => get(`/v1/champions/${encodeURIComponent(id)}/build`, { ...(role ? { role } : {}), ...filterParams(f) }),
     getChampionRelations: (id, role, f) => get(`/v1/champions/${encodeURIComponent(id)}/relations`, { ...(role ? { role } : {}), ...filterParams(f) }),
     // Patch comparisons span every kept patch, so the patch filter is not sent; region and rank are.
