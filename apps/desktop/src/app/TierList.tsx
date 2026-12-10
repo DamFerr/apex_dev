@@ -10,7 +10,8 @@ import { pct, wrClass } from "../components/StatRows";
 import { Tabs } from "../components/Tabs";
 import { Chip, Skeleton, spring } from "../components/ui";
 import { PatchChanges } from "./PatchChanges";
-import { useChampions } from "../lib/api";
+import { useChampionPrefetch } from "../components/ChampLink";
+import { useChampionList } from "../lib/api";
 
 const ROLES: Role[] = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
 const roleName = (r: string) => (r === "ADC" ? "ADC" : r[0] + r.slice(1).toLowerCase());
@@ -21,7 +22,7 @@ const GRADE_STYLE: Record<Grade, string> = {
 
 export function TierList() {
   const [role, setRole] = useState<Role>("MID"), [view, setView] = useState<"tiers" | "changes">("tiers");
-  const { data, isError, error } = useChampions(role);
+  const { data, isError, error, isPlaceholderData, shownKey } = useChampionList(role), prefetch = useChampionPrefetch();
   const rows = useMemo(() => {
     if (!data) return [];
     const names = new Map(data.champions.map((c) => [c.id, c.name]));
@@ -44,7 +45,7 @@ export function TierList() {
     <Tabs id="tier-view" value={view} onChange={setView} tabs={[{ key: "tiers", label: "Tiers" }, { key: "changes", label: "Patch changes" }]} />
     <div role="tabpanel" aria-label={view === "tiers" ? "Tiers" : "Patch changes"} className="pt-4">
     {view === "changes" ? <PatchChanges role={role} /> :
-    <div className="glass rounded-lg p-2 divide-y divide-line/5">
+    <div className={`glass rounded-lg p-2 divide-y divide-line/5 transition-opacity duration-200 ${isPlaceholderData ? "opacity-60" : ""}`} aria-busy={isPlaceholderData}>
       {isError && <div role="alert" className="p-8 text-sm text-bad text-center">{(error as Error).message}</div>}
       {!data && !isError && Array.from({ length: 4 }, (_, i) => <div key={i} className="p-2"><Skeleton className="h-14" /></div>)}
       {data && rows.length === 0 && <div className="p-8 text-sm text-muted text-center">Not enough collected games for this role and these filters yet. Try “All regions” or a lower rank, or check back once the collector has more games.</div>}
@@ -54,10 +55,10 @@ export function TierList() {
         return (
           <section key={g} aria-label={`Tier ${g}`} className="flex items-start gap-4 p-3">
             <div className={`w-14 shrink-0 h-14 rounded-md border grid place-items-center font-display text-xl font-semibold ${GRADE_STYLE[g]}`}>{g}</div>
-            <motion.ul key={`${role}-${g}`} initial="h" animate="s" variants={{ s: { transition: { staggerChildren: 0.025 } } }} className="flex flex-wrap gap-2 min-w-0">
+            <motion.ul key={`${shownKey}-${g}`} initial="h" animate="s" variants={{ s: { transition: { staggerChildren: 0.025 } } }} className="flex flex-wrap gap-2 min-w-0">
               {band.map((r) => (
                 <motion.li key={r.id} variants={{ h: { opacity: 0, y: 6 }, s: { opacity: 1, y: 0 } }} whileHover={{ y: -2 }} transition={spring}>
-                  <Link to={`/champions/${r.id}`} className="focus-ring flex items-center gap-2 rounded-md bg-raised/60 border border-line/10 pl-1 pr-3 py-1 hover:bg-raised"
+                  <Link to={`/champions/${r.id}`} {...prefetch(r.id)} className="focus-ring flex items-center gap-2 rounded-md bg-raised/60 border border-line/10 pl-1 pr-3 py-1 hover:bg-raised"
                     title={`${r.games.toLocaleString()} games · pick ${pct(r.pickRate)} · ban ${pct(r.banRate)} · edge ${r.delta >= 0 ? "+" : ""}${r.delta.toFixed(1)} pp`}>
                     <ChampIcon id={r.id} name={r.name} size={32} />
                     <span className="text-sm leading-tight">{r.name}<span className={`block text-xs tabular-nums ${wrClass(r.winRate)}`}>{pct(r.winRate)}</span></span>

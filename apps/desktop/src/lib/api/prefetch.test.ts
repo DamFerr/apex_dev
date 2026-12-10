@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { api, keepSameChampion, prefetchChampion } from ".";
+import { api, keepSameChampion, keepSameScope, prefetchChampion } from ".";
 
 const stub = () => ({
   champion: vi.spyOn(api, "getChampion").mockResolvedValue({ roles: ["ADC", "MID"] } as never),
@@ -42,6 +42,16 @@ describe("keepSameChampion", () => {
   it("drops another champion's or another backend's numbers", () => {
     expect(keep("old", { queryKey: ["http://a", "build", "Jinx", "ADC"] })).toBeUndefined();
     expect(keep("old", { queryKey: ["http://b", "build", "Ezreal", "ADC"] })).toBeUndefined();
+    expect(keep("old", undefined)).toBeUndefined();
+  });
+});
+
+describe("keepSameScope", () => {
+  const keep = keepSameScope("http://a");
+
+  it("keeps the list while the role changes", () => expect(keep("old", { queryKey: ["http://a", "champions", "MID"] })).toBe("old"));
+  it("drops another backend's list", () => {
+    expect(keep("old", { queryKey: ["http://b", "champions", "MID"] })).toBeUndefined();
     expect(keep("old", undefined)).toBeUndefined();
   });
 });

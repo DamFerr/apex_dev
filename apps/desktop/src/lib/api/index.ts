@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { ApexApi, LadderQueue, LadderTier, MatchFilter, QueueFilter, Role, StatsFilter } from "@apex/schema";
 import { createHttpApi } from "./http";
@@ -49,6 +49,19 @@ const relationsQuery = (scope: string, id: string, role: Role | undefined, f: St
   queryOptions({ queryKey: [scope, "relations", id, role ?? "any", f], queryFn: () => api.getChampionRelations(id, role, f), staleTime: STATS_STALE_MS });
 
 export const useChampions = (role?: Role) => useQuery(championsQuery(useScope(), role, useFilter()));
+/** `placeholderData` for the champion lists: the old list stays while the role or a filter changes, but never one from another backend. */
+export const keepSameScope = (scope: string) => <T,>(previous: T | undefined, query?: { queryKey: readonly unknown[] }): T | undefined =>
+  query?.queryKey[0] === scope ? previous : undefined;
+/**
+ * The list for the Champions and Tier List pages (`isPlaceholderData` = still the previous one). `shownKey` names the role and filters
+ * of the rows on screen, so the entry animation restarts when the new rows arrive and not already at the click.
+ */
+export function useChampionList(role?: Role) {
+  const s = useScope(), f = useFilter(), wanted = JSON.stringify([role ?? "all", f]), shown = useRef(wanted);
+  const { data, isError, error, isPlaceholderData } = useQuery({ ...championsQuery(s, role, f), placeholderData: keepSameScope(s) });
+  if (!isPlaceholderData) shown.current = wanted;
+  return { data, isError, error, isPlaceholderData, shownKey: shown.current };
+}
 export const useChampion = (id: string, role?: Role) => { const s = useScope(), f = useFilter(); return useQuery({ ...championQuery(s, id, role, f), placeholderData: keepSameChampion(s, id) }); };
 /** `keep` is opt-in: the draft setup page writes the build into the League client, so it must never see the previous role's build. */
 export const useChampionBuild = (id: string, role?: Role, keep = false) => { const s = useScope(), f = useFilter(); return useQuery({ ...buildQuery(s, id, role, f), placeholderData: keep ? keepSameChampion(s, id) : undefined }); };

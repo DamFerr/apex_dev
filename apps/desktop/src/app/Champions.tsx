@@ -6,7 +6,8 @@ import { ChampIcon } from "../components/ChampIcon";
 import { LowBadge, pct, rate, wrClass } from "../components/StatRows";
 import { FilterBar } from "../components/FilterBar";
 import { Chip, Skeleton } from "../components/ui";
-import { useChampions } from "../lib/api";
+import { useChampionPrefetch } from "../components/ChampLink";
+import { useChampionList } from "../lib/api";
 
 const roleName = (r: string) => (r === "ADC" ? "ADC" : r[0] + r.slice(1).toLowerCase());
 const ROLES: Role[] = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
@@ -15,7 +16,7 @@ type SortKey = "name" | "win" | "pick" | "ban" | "games";
 export function Champions() {
   const [role, setRole] = useState<Role | undefined>();
   const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>({ k: "win", dir: -1 });
-  const { data, isError, error } = useChampions(role), nav = useNavigate();
+  const { data, isError, error, isPlaceholderData, shownKey } = useChampionList(role), nav = useNavigate(), prefetch = useChampionPrefetch();
   const rows = useMemo(() => {
     if (!data) return [];
     const v = (c: (typeof data.champions)[number]) => ({ name: c.name, win: rate(c.wins, c.games).adj, pick: c.games / data.totalGames, ban: c.bans / data.totalGames, games: c.games })[sort.k];
@@ -35,13 +36,13 @@ export function Champions() {
       <Chip active={!role} onClick={() => setRole(undefined)}>All</Chip>
       {ROLES.map((r) => <Chip key={r} active={role === r} onClick={() => setRole(r)}>{roleName(r)}</Chip>)}
     </div>
-    <div className="glass rounded-lg p-2">
+    <div className={`glass rounded-lg p-2 transition-opacity duration-200 ${isPlaceholderData ? "opacity-60" : ""}`} aria-busy={isPlaceholderData}>
       <table className="w-full text-sm">
         <thead className="text-xs text-muted"><tr className="h-9">{th("name", "Champion", true)}<th className="text-left font-normal">Roles</th>{th("win", "Win rate")}{th("pick", "Pick")}{th("ban", "Ban")}{th("games", "Games")}</tr></thead>
-        <motion.tbody key={`${role}-${!!data}`} initial="h" animate="s" variants={{ s: { transition: { staggerChildren: 0.02 } } }}>
+        <motion.tbody key={`${shownKey}-${!!data}`} initial="h" animate="s" variants={{ s: { transition: { staggerChildren: 0.02 } } }}>
           {!data && !isError && Array.from({ length: 8 }, (_, i) => <tr key={i}><td colSpan={6} className="py-1"><Skeleton className="h-9" /></td></tr>)}
-          {rows.map((c) => { const s = rate(c.wins, c.games); return (
-            <motion.tr key={c.id} variants={{ h: { opacity: 0, y: 6 }, s: { opacity: 1, y: 0 } }} onClick={() => nav(`/champions/${c.id}`)}
+          {rows.map((c) => { const s = rate(c.wins, c.games), hover = prefetch(c.id); return (
+            <motion.tr key={c.id} variants={{ h: { opacity: 0, y: 6 }, s: { opacity: 1, y: 0 } }} onClick={() => nav(`/champions/${c.id}`)} {...hover}
               className="h-12 border-t border-line/5 cursor-pointer hover:bg-line/5">
               <td><Link to={`/champions/${c.id}`} className="focus-ring flex items-center gap-3 rounded-md" onClick={(e) => e.stopPropagation()}><ChampIcon id={c.id} name={c.name} />{c.name}</Link></td>
               <td className="text-xs text-muted">{c.roles.map(roleName).join(", ")}</td>

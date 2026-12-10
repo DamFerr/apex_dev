@@ -10,15 +10,26 @@ import { prefetchChampion } from "../lib/api";
 const HOVER_MS = 150;
 
 /**
+ * Handlers that load a champion page's data while something that opens it is hovered or focused. One call serves a whole list: the
+ * pointer and the focus are only ever on one entry, so they share the timer.
+ */
+export function useChampionPrefetch() {
+  const qc = useQueryClient(), timer = useRef<ReturnType<typeof setTimeout>>();
+  const cancel = () => clearTimeout(timer.current);
+  useEffect(() => cancel, []);
+  return (id: string) => {
+    const arm = () => { cancel(); timer.current = setTimeout(() => void prefetchChampion(qc, id), HOVER_MS); };
+    return { onMouseEnter: arm, onMouseLeave: cancel, onFocus: arm, onBlur: cancel };
+  };
+}
+
+/**
  * Where a champion link goes (always the champion page, with the id spelled the way Data Dragon does, case-insensitive match), plus
  * the handlers that load that page's data when the link is hovered or focused.
  */
 function useChampionLink(id: string) {
-  const champ = resolveChampId(id, useDdChampions().data), qc = useQueryClient(), timer = useRef<ReturnType<typeof setTimeout>>();
-  const cancel = () => clearTimeout(timer.current);
-  const arm = () => { cancel(); timer.current = setTimeout(() => void prefetchChampion(qc, champ), HOVER_MS); };
-  useEffect(() => cancel, []);
-  return { to: championPath(champ), onMouseEnter: arm, onMouseLeave: cancel, onFocus: arm, onBlur: cancel };
+  const champ = resolveChampId(id, useDdChampions().data), prefetch = useChampionPrefetch();
+  return { to: championPath(champ), ...prefetch(champ) };
 }
 
 /**
