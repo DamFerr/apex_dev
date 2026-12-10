@@ -39,6 +39,8 @@ body {
   .glass { @apply bg-surface/70 backdrop-blur-xl border border-line/10 shadow-panel; }
   /* Champion page (L.1): panels are solid `surface` (about 4% lighter than the canvas) with a 6% hairline, so modules read as separate cards. Scoped, other pages keep .glass. */
   .champion-page .glass { background-color: rgb(var(--surface)); border-color: rgb(var(--line) / .06); }
+  /* Draft setup page (L.7): same solid card surface as the champion page. Background only: draft slots keep their own state borders. */
+  .setup-page .glass { background-color: rgb(var(--surface)); }
   .focus-ring { @apply outline-none focus-visible:ring-2 focus-visible:ring-accent/70; }
 }
 ::-webkit-scrollbar { width: 10px; }

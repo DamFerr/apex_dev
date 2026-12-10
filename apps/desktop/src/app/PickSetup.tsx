@@ -50,10 +50,10 @@ export function PickSetupPage() {
     void write(next, new Set(steps));
   };
 
-  return (<div className="space-y-4">
+  return (<div className="setup-page space-y-7">
     <Link to="/draft" className="focus-ring inline-flex items-center gap-1 text-sm text-muted hover:text-text rounded-md"><ArrowLeft size={14} /> Draft</Link>
     <div className="glass rounded-lg p-5 flex flex-wrap items-center gap-3" aria-label="Pick setup">
-      <ChampIconLink id={id} name={name} size={40} />
+      <span className="block shrink-0 rounded-lg overflow-hidden leading-none ring-1 ring-line/40 shadow-panel"><ChampIconLink id={id} name={name} size={40} /></span>
       <h1 className="font-display text-xl font-semibold mr-auto"><ChampLink id={id} name={name} />{role ? ` · ${role}` : ""}</h1>
       {done && <span role="status" aria-label="Imported" title="Written to the League client. Every change you make here is written again by itself." className="inline-flex items-center gap-1 text-sm font-medium text-good"><Check size={14} aria-hidden />Imported</span>}
       {isTauri && <Button disabled={!canWrite} title={!connected ? "Connect to the League client first" : 'Writes the chosen rune page and summoner spells, plus the item set(s), named "Apex: <champion>". Changes are also written by themselves during champ select.'}

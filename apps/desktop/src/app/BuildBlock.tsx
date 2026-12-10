@@ -15,8 +15,7 @@ import { sampleBadge } from "@apex/stats-core";
 type Sort = "common" | "winrate";
 /** Draft setup page: the lit build type, rune page and spell pair are what the import writes; a click reports the new choice. */
 export interface BlockPick { sel: PickSetup; variantId: string | null; runeIndex: number | null; spellIndex: number | null; onChange: (next: PickSetup) => void }
-const CARD = "rounded-lg border border-line/10 bg-raised/20 p-3";
-/** Champion page cards: solid `surface` (about 4% lighter than the canvas) with the 6% hairline border. */
+/** Cards (champion page and draft setup page, L.7): solid `surface` (about 4% lighter than the canvas) with the 6% hairline border. */
 const CARD_ELEVATED = "rounded-lg border border-line/[0.06] bg-surface p-3";
 
 function WinRate({ wins, games }: { wins: number; games: number }) {
@@ -118,7 +117,7 @@ export function BuildBlock({ id, role, pick }: { id: string; role?: Role; pick?:
   // Wide (champion page): two clean columns, runes + spells + skill order left (~65%), items right (~35%), each module an elevated card on the canvas.
   // The setup page has the draft panel beside the block, so it keeps the old two-column layout inside one glass panel.
   const wide = !pick;
-  const card = wide ? CARD_ELEVATED : CARD;
+  const card = CARD_ELEVATED;
   const runes = <RunesColumn b={t} compact wide={wide} choose={pick && { index: pick.runeIndex, onPick: (i) => pick.onChange({ ...pick.sel, runePage: i, customRunes: undefined }), custom: pick.sel.customRunes, onCustom: (c) => pick.onChange({ ...pick.sel, customRunes: c ?? undefined }) }} />;
   const spells = <Spells t={t} pick={pick} />;
   const skills = t.skillOrder ? <SkillBlock id={id} b={t} /> : <p className="text-sm text-muted">No skill order yet.</p>;
@@ -140,7 +139,7 @@ export function BuildBlock({ id, role, pick }: { id: string; role?: Role; pick?:
       </div>
     </Fragment>
   </section>);
-  return (<section className="glass rounded-lg p-3" aria-label="Build block">
+  return (<section aria-label="Build block">
     <div className="grid gap-3 grid-cols-[210px_minmax(0,1fr)]">
       <div className={`${card} space-y-2`} role="group" aria-label="Build types">
         <div className="flex gap-1.5">{SORTS.map(([k, l]) => <Chip key={k} active={sort === k} onClick={() => { setSort(k); setPicked(""); }}>{l}</Chip>)}</div>
