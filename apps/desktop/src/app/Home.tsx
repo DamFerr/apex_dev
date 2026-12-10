@@ -32,7 +32,7 @@ export function Home() {
   return (<>
     <h1 className="font-display text-3xl font-semibold tracking-tight">Home</h1>
     <p className="text-sm text-muted mt-1 mb-6">Your recent games. Win rates show their uncertainty.</p>
-    <div className="grid grid-cols-3 gap-4">
+    <div className={`grid grid-cols-3 gap-4 transition-opacity ${games.isPlaceholderData ? "opacity-60" : ""}`}>
       <div className="glass rounded-lg p-5 flex items-center gap-4">
         {r ? <><ProgressRing value={ring!.value} tone={ring!.full ? "gold" : "accent"} aria={ring!.label} text={`${r.lp} LP`} /><TierIcon tier={r.tier} division={r.division} size={44} />
           <div><div className="font-display text-xl font-semibold">{rankTitle(r.tier, r.division)}</div>
@@ -50,11 +50,11 @@ export function Home() {
       <Link to="/recap" className="focus-ring text-sm text-accent hover:underline rounded">Last game recap →</Link></div>
     <div className="mb-3 space-y-2"><QueueFilterChips value={queue} onChange={(k) => setUi({ queueFilter: k })} />
       <MatchFilterChips value={mf} champions={poolChamps} onChange={(f) => setUi({ matchFilter: f })} /></div>
-    <motion.ul className="space-y-2" initial="h" animate="s" variants={{ s: { transition: { staggerChildren: 0.04 } } }}>
+    <motion.ul aria-busy={games.isPlaceholderData} className={`space-y-2 transition-opacity ${games.isPlaceholderData ? "opacity-60" : ""}`} initial="h" animate="s" variants={{ s: { transition: { staggerChildren: 0.04 } } }}>
       {games.isError && <li className="text-sm text-bad">{(games.error as Error).message}</li>}
       {games.isLoading && [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14" />)}
       {ms.map((m) => <ExpandableMatchRow key={m.id} m={m} riotId={me} open={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} variants={{ h: { opacity: 0, y: 8 }, s: { opacity: 1, y: 0 } }} />)}
-      {games.isSuccess && ms.length === 0 && <li className="text-sm text-muted">No games in this queue{mf.champion || mf.role ? " for this champion/role" : ""} in your recent history.</li>}
+      {games.isSuccess && !games.isPlaceholderData && ms.length === 0 && <li className="text-sm text-muted">No games in this queue{mf.champion || mf.role ? " for this champion/role" : ""} in your recent history.</li>}
     </motion.ul>
   </>);
 }

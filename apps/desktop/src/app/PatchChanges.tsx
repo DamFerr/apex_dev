@@ -19,7 +19,7 @@ const COLLAPSED = 15, SORTS: [Sort, string][] = [["rising", "Rising"], ["falling
  * their 95% range excludes 0, and withheld when either patch has fewer than 50 games of the champion in this role.
  */
 export function PatchChanges({ role }: { role: Role }) {
-  const { data, isLoading, isError, error } = usePatchTrends(role);
+  const { data, isLoading, isError, error, isPlaceholderData } = usePatchTrends(role);
   const [sort, setSort] = useState<Sort>("rising"), [clearOnly, setClearOnly] = useState(false), [all, setAll] = useState(false);
   const { rows, hidden } = useMemo(() => {
     const out = (data?.rows ?? []).map((r) => ({ r, d: patchDelta(r.prev, r.cur) }));
@@ -37,7 +37,7 @@ export function PatchChanges({ role }: { role: Role }) {
   if (isLoading) return <div className="space-y-2"><Skeleton className="h-10" /><Skeleton className="h-64" /></div>;
   if (isError) return <div role="alert" className="glass rounded-lg p-8 text-sm text-bad text-center">{(error as Error).message}</div>;
   if (!data?.previous) return <div className="glass rounded-lg p-8 text-sm text-muted text-center">Patch changes need collected games from two patches{data?.patch ? `: only ${data.patch} has data so far` : ""}. They appear once the collector has seen the next patch.</div>;
-  return (<section className="space-y-4" aria-label="Patch changes">
+  return (<section aria-busy={isPlaceholderData} className={`space-y-4 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`} aria-label="Patch changes">
     <p className="text-sm text-muted">Patch <span className="text-text font-medium">{data.patch}</span> compared with <span className="text-text font-medium">{data.previous}</span>. Win-rate changes are adjusted for small samples and coloured only when
       their 95% range excludes 0; they need {MIN_DELTA_GAMES}+ games in both patches{hidden > 0 ? ` (${hidden} ${hidden === 1 ? "champion has" : "champions have"} fewer and ${hidden === 1 ? "is" : "are"} left out)` : ""}. A change can come from who plays the champion, not only from the balance changes. The patch filter does not apply here, region and rank do.</p>
     {(notes.cur || notes.prev) && <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted" aria-label="Official patch notes">

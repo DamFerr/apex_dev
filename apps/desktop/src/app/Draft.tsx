@@ -100,7 +100,7 @@ export function Draft() {
         <div className={compact ? "order-2" : ""}>
           <DraftBoard layout={compact ? "stacked" : "wide"} />
         </div>
-        <aside aria-label="Draft assistant" className={compact ? "order-1 space-y-6" : "space-y-6"}>
+        <aside aria-label="Draft assistant" aria-busy={d.statsQ.isPlaceholderData} className={`transition-opacity ${d.statsQ.isPlaceholderData ? "opacity-60" : ""} ${compact ? "order-1 space-y-6" : "space-y-6"}`}>
           <DraftInsights d={d} slots={draft.slots} active={draft.active}>
             {banSuggestions.length > 0 && me?.role && <BanSuggestions bans={banSuggestions} role={me.role} source={source} pool={poolSource} onHover={canClick && draft.myActions.ban !== null ? (c) => void actInChampSelect("ban", "hover", c) : undefined} onBan={canClick && draft.myActions.ban !== null ? (c) => void actInChampSelect("ban", "commit", c) : undefined} />}
             {recs.length > 0 && me?.role && <Recommendations recs={recs} role={me.role} source={source} onHover={canClick && draft.myActions.pick !== null ? (c) => void actInChampSelect("pick", "hover", c) : undefined} onLock={canClick && draft.myActions.pickLive ? (c) => void actInChampSelect("pick", "commit", c) : undefined} />}

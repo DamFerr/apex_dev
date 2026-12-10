@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useUi } from "../lib/store";
+import { prefetchStartup } from "../lib/api";
 import { Champions, ChampionPage, Draft, Profile, Settings, TierList, Leaderboard, LiveGame, Recap, PickSetupPage } from "./lazyPages";
 import { Home } from "./Home";
 import { startDevLcu, startTauriLcu } from "../lib/lcu";
@@ -14,10 +15,12 @@ import { useRankRefresh } from "../lib/rankRefresh";
 import { useAccountDetect } from "../lib/account";
 import { Shell } from "./Shell";
 
-export const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } });
+// gcTime: an answer stays for 30 minutes after its screen closes, so going back shows it at once while a fresh one loads behind it.
+export const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000, gcTime: 30 * 60_000 } } });
 
 export default function App() {
-  const { theme, reduceMotion } = useUi();
+  const { theme, reduceMotion, backendUrl } = useUi();
+  useEffect(() => { void prefetchStartup(qc); }, [backendUrl]);
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => { document.documentElement.dataset.reduceMotion = String(reduceMotion); }, [reduceMotion]);
   useEffect(() => (isTauri ? startTauriLcu() : import.meta.env.DEV ? startDevLcu() : undefined), []);

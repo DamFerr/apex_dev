@@ -10,7 +10,7 @@ import { isQueueFilter, QUEUE_FILTERS } from "@apex/schema";
 import { Chip, ProgressRing, Skeleton } from "../components/ui";
 import { rankTitle } from "../lib/lpRing";
 import { CUTOFF_HINT, useApexRing } from "../lib/useApexRing";
-import { api, usePool, useScope, useSummoner } from "../lib/api";
+import { api, keepSameId, usePool, useScope, useSummoner } from "../lib/api";
 import { useChampName } from "../lib/ddragon";
 import { useUi } from "../lib/store";
 import { Tabs } from "../components/Tabs";
@@ -43,15 +43,15 @@ export function Profile() {
   const wide = useMediaQuery("(min-width: 1600px)");
   const [tabRaw, setTab] = useState<ProfileTab>("matches"), tab: ProfileTab = wide && tabRaw === "overview" ? "matches" : tabRaw;
   const tabs: { key: ProfileTab; label: string }[] = [{ key: "matches", label: "Match history" }, ...(wide ? [] : [{ key: "overview" as const, label: "Overview" }]), { key: "lp", label: "LP history" }, { key: "mastery", label: "Mastery" }, { key: "live", label: "Live game" }];
-  const q = useInfiniteQuery({
-    queryKey: [useScope(), "matchpages", id, queue, mf.champion ?? "", mf.role ?? ""], initialPageParam: 0,
+  const scope = useScope(), q = useInfiniteQuery({
+    queryKey: [scope, "matchpages", id, queue, mf.champion ?? "", mf.role ?? ""], initialPageParam: 0,
     queryFn: ({ pageParam }) => api.getMatchPage(id, pageParam, 10, queue, mf),
-    getNextPageParam: (last) => last.nextCursor ?? undefined, enabled: sum.isSuccess,
+    getNextPageParam: (last) => last.nextCursor ?? undefined, enabled: sum.isSuccess, placeholderData: keepSameId(scope, id),
   });
   const all = q.data?.pages.flatMap((p) => p.items) ?? [];
   const items = all.filter((m) => filter === "all" || (filter === "win") === m.win);
   const sentinel = useRef<HTMLDivElement>(null);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = q;
+  const { isFetchingNextPage, fetchNextPage } = q, hasNextPage = q.hasNextPage && !q.isPlaceholderData;
   useEffect(() => {
     const el = sentinel.current; if (!el) return;
     const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && hasNextPage && !isFetchingNextPage) fetchNextPage(); }, { rootMargin: "200px" });
@@ -90,13 +90,13 @@ export function Profile() {
         {(["all", "win", "loss"] as const).map((f) => <Chip key={f} active={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "win" ? "Wins" : "Losses"}</Chip>)}
         <span className="text-xs text-muted ml-2">{all.length} games loaded</span>
       </div>
-      <ul className="space-y-2">
+      <ul aria-busy={q.isPlaceholderData} className={`space-y-2 transition-opacity ${q.isPlaceholderData ? "opacity-60" : ""}`}>
         {q.isError && <li className="text-sm text-bad">{(q.error as Error).message}</li>}
         {q.isLoading && [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14" />)}
         {items.map((m) => <ExpandableMatchRow key={m.id} riotId={id} m={m} open={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} />)}
       </ul>
       <div ref={sentinel} className="h-10 grid place-items-center text-xs text-muted">
-        {isFetchingNextPage ? "Loading more…" : hasNextPage ? "" : all.length ? "End of history" : q.isSuccess ? `No ${QUEUE_FILTERS.find((f) => f.key === queue)?.label ?? ""} games${mf.champion || mf.role ? " for this champion/role" : ""} in your match history.` : ""}</div>
+        {isFetchingNextPage ? "Loading more…" : hasNextPage ? "" : all.length ? "End of history" : q.isSuccess && !q.isPlaceholderData ? `No ${QUEUE_FILTERS.find((f) => f.key === queue)?.label ?? ""} games${mf.champion || mf.role ? " for this champion/role" : ""} in your match history.` : ""}</div>
       </>}
       </div>{wide && <ProfileSidebar id={id} queue={queue} />}</div>
     </>}

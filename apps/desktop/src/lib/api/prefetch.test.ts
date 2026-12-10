@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { api, keepSameChampion, keepSameScope, prefetchChampion } from ".";
+import { api, keepSameId, keepSameScope, prefetchChampion, prefetchStartup, retryChampion } from ".";
 
 const stub = () => ({
   champion: vi.spyOn(api, "getChampion").mockResolvedValue({ roles: ["ADC", "MID"] } as never),
@@ -34,8 +34,8 @@ describe("prefetchChampion", () => {
   });
 });
 
-describe("keepSameChampion", () => {
-  const keep = keepSameChampion("http://a", "Ezreal");
+describe("keepSameId", () => {
+  const keep = keepSameId("http://a", "Ezreal");
 
   it("keeps the old numbers of the same champion", () =>
     expect(keep("old", { queryKey: ["http://a", "build", "Ezreal", "MID"] })).toBe("old"));
@@ -53,5 +53,21 @@ describe("keepSameScope", () => {
   it("drops another backend's list", () => {
     expect(keep("old", { queryKey: ["http://b", "champions", "MID"] })).toBeUndefined();
     expect(keep("old", undefined)).toBeUndefined();
+  });
+});
+
+describe("prefetchStartup", () => {
+  it("loads the champion list and the draft statistics", async () => {
+    const list = vi.spyOn(api, "getChampions").mockResolvedValue({} as never), draft = vi.spyOn(api, "getDraftStats").mockResolvedValue({} as never);
+    await prefetchStartup(new QueryClient());
+    expect([list.mock.calls.length, draft.mock.calls.length]).toEqual([1, 1]);
+  });
+});
+
+describe("retryChampion", () => {
+  it("does not repeat a \"no games\" answer, but retries a failed connection once", () => {
+    expect(retryChampion(0, new Error("No collected games for this champion with these filters"))).toBe(false);
+    expect(retryChampion(0, new Error("Backend error 502"))).toBe(true);
+    expect(retryChampion(1, new Error("Backend error 502"))).toBe(false);
   });
 });

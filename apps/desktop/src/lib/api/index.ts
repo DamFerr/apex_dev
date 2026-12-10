@@ -13,13 +13,29 @@ export const api: ApexApi = createHttpApi(() => useUi.getState().backendUrl);
 export const useScope = () => useUi((s) => s.backendUrl);
 const useFilter = () => useUi((s) => s.statsFilter);
 
+/**
+ * `placeholderData` for one champion or player: the old answer stays on screen while the role, queue or a filter changes, but never
+ * that of another champion / player or of another backend (all are part of the key).
+ */
+export const keepSameId = (scope: string, id: string) => <T,>(previous: T | undefined, query?: { queryKey: readonly unknown[] }): T | undefined =>
+  query?.queryKey[0] === scope && query.queryKey[2] === id ? previous : undefined;
+/** The same for the lists that have no id (champion lists, patch changes, draft statistics): never one from another backend. */
+export const keepSameScope = (scope: string) => <T,>(previous: T | undefined, query?: { queryKey: readonly unknown[] }): T | undefined =>
+  query?.queryKey[0] === scope ? previous : undefined;
+
 export const useSummoner = (id: string) => useQuery({ queryKey: [useScope(), "summoner", id], queryFn: () => api.getSummoner(id), enabled: !!id });
-export const useMatches = (id: string, limit = 10, queue: QueueFilter = "all", filter: MatchFilter = {}) =>
-  useQuery({ queryKey: [useScope(), "matches", id, limit, queue, filter.champion ?? "", filter.role ?? ""], queryFn: () => api.getRecentMatches(id, limit, queue, filter), enabled: !!id });
-export const useOverview = (id: string, limit = 50, queue: QueueFilter = "all") =>
-  useQuery({ queryKey: [useScope(), "overview", id, limit, queue], queryFn: () => api.getOverview(id, limit, queue), enabled: !!id });
-export const useRadar = (id: string, queue: QueueFilter = "all", role?: Role) =>
-  useQuery({ queryKey: [useScope(), "radar", id, queue, role ?? "auto"], queryFn: () => api.getRadar(id, queue, role), enabled: !!id });
+export const useMatches = (id: string, limit = 10, queue: QueueFilter = "all", filter: MatchFilter = {}) => {
+  const s = useScope();
+  return useQuery({ queryKey: [s, "matches", id, limit, queue, filter.champion ?? "", filter.role ?? ""], queryFn: () => api.getRecentMatches(id, limit, queue, filter), enabled: !!id, placeholderData: keepSameId(s, id) });
+};
+export const useOverview = (id: string, limit = 50, queue: QueueFilter = "all") => {
+  const s = useScope();
+  return useQuery({ queryKey: [s, "overview", id, limit, queue], queryFn: () => api.getOverview(id, limit, queue), enabled: !!id, placeholderData: keepSameId(s, id) });
+};
+export const useRadar = (id: string, queue: QueueFilter = "all", role?: Role) => {
+  const s = useScope();
+  return useQuery({ queryKey: [s, "radar", id, queue, role ?? "auto"], queryFn: () => api.getRadar(id, queue, role), enabled: !!id, placeholderData: keepSameId(s, id) });
+};
 /** Today's Master+ cut-offs for the platform; only asked for when `enabled` (a Master+ player), cached for 30 minutes (the backend caches an hour). */
 export const useCutoffs = (platform: string | undefined, enabled = true) =>
   useQuery({ queryKey: [useScope(), "cutoffs", platform], queryFn: () => api.getCutoffs(platform!), enabled: !!platform && enabled, staleTime: 30 * 60_000 });
@@ -31,27 +47,19 @@ export const useLadderPlayer = (platform: string, puuid: string, enabled = true)
   useQuery({ queryKey: [useScope(), "ladderPlayer", platform, puuid], queryFn: () => api.getLadderPlayer(platform, puuid), enabled: enabled && !!puuid, retry: false, staleTime: 6 * 60 * 60_000 });
 /** The backend caches the stats for 10 minutes, so asking again sooner mostly returns the same numbers. */
 export const STATS_STALE_MS = 5 * 60_000;
-/**
- * `placeholderData` for one champion's stats: the old numbers stay on screen while the role or a filter changes, but never those of
- * another champion or another backend (both are part of the key).
- */
-export const keepSameChampion = (scope: string, id: string) => <T,>(previous: T | undefined, query?: { queryKey: readonly unknown[] }): T | undefined =>
-  query?.queryKey[0] === scope && query.queryKey[2] === id ? previous : undefined;
-
 // One definition per request, shared by the hooks and the hover prefetch, so both always use the same cache key.
 const championsQuery = (scope: string, role: Role | undefined, f: StatsFilter) =>
   queryOptions({ queryKey: [scope, "champions", role ?? "all", f], queryFn: () => api.getChampions(role, f), staleTime: STATS_STALE_MS });
+/** "No collected games" is a real answer, so it is shown at once instead of being asked a second time a second later. */
+export const retryChampion = (failures: number, error: Error) => failures < 1 && !error.message.startsWith("No collected games");
 const championQuery = (scope: string, id: string, role: Role | undefined, f: StatsFilter) =>
-  queryOptions({ queryKey: [scope, "champion", id, role ?? "all", f], queryFn: () => api.getChampion(id, f, role), staleTime: STATS_STALE_MS });
+  queryOptions({ queryKey: [scope, "champion", id, role ?? "all", f], queryFn: () => api.getChampion(id, f, role), staleTime: STATS_STALE_MS, retry: retryChampion });
 const buildQuery = (scope: string, id: string, role: Role | undefined, f: StatsFilter) =>
   queryOptions({ queryKey: [scope, "build", id, role ?? "any", f], queryFn: () => api.getChampionBuild(id, role, f), staleTime: STATS_STALE_MS });
 const relationsQuery = (scope: string, id: string, role: Role | undefined, f: StatsFilter) =>
   queryOptions({ queryKey: [scope, "relations", id, role ?? "any", f], queryFn: () => api.getChampionRelations(id, role, f), staleTime: STATS_STALE_MS });
 
 export const useChampions = (role?: Role) => useQuery(championsQuery(useScope(), role, useFilter()));
-/** `placeholderData` for the champion lists: the old list stays while the role or a filter changes, but never one from another backend. */
-export const keepSameScope = (scope: string) => <T,>(previous: T | undefined, query?: { queryKey: readonly unknown[] }): T | undefined =>
-  query?.queryKey[0] === scope ? previous : undefined;
 /**
  * The list for the Champions and Tier List pages (`isPlaceholderData` = still the previous one). `shownKey` names the role and filters
  * of the rows on screen, so the entry animation restarts when the new rows arrive and not already at the click.
@@ -62,14 +70,14 @@ export function useChampionList(role?: Role) {
   if (!isPlaceholderData) shown.current = wanted;
   return { data, isError, error, isPlaceholderData, shownKey: shown.current };
 }
-export const useChampion = (id: string, role?: Role) => { const s = useScope(), f = useFilter(); return useQuery({ ...championQuery(s, id, role, f), placeholderData: keepSameChampion(s, id) }); };
+export const useChampion = (id: string, role?: Role) => { const s = useScope(), f = useFilter(); return useQuery({ ...championQuery(s, id, role, f), placeholderData: keepSameId(s, id) }); };
 /** `keep` is opt-in: the draft setup page writes the build into the League client, so it must never see the previous role's build. */
-export const useChampionBuild = (id: string, role?: Role, keep = false) => { const s = useScope(), f = useFilter(); return useQuery({ ...buildQuery(s, id, role, f), placeholderData: keep ? keepSameChampion(s, id) : undefined }); };
-export const useChampionRelations = (id: string, role?: Role) => { const s = useScope(), f = useFilter(); return useQuery({ ...relationsQuery(s, id, role, f), placeholderData: keepSameChampion(s, id) }); };
+export const useChampionBuild = (id: string, role?: Role, keep = false) => { const s = useScope(), f = useFilter(); return useQuery({ ...buildQuery(s, id, role, f), placeholderData: keep ? keepSameId(s, id) : undefined }); };
+export const useChampionRelations = (id: string, role?: Role) => { const s = useScope(), f = useFilter(); return useQuery({ ...relationsQuery(s, id, role, f), placeholderData: keepSameId(s, id) }); };
 /** Patch comparisons ignore the patch filter, so it is left out of the key: changing it must not refetch. */
 const useRegionRank = () => useUi((s) => s.statsFilter.platform + "|" + s.statsFilter.rank);
-export const useChampionLengths = (id: string, role?: Role) => { const s = useScope(), f = useFilter(); return useQuery({ queryKey: [s, "lengths", id, role ?? "any", f], queryFn: () => api.getChampionLengths(id, role, f), staleTime: STATS_STALE_MS, placeholderData: keepSameChampion(s, id) }); };
-export const useChampionPatches = (id: string, role?: Role) => { const s = useScope(), f = useUi((u) => u.statsFilter), k = useRegionRank(); return useQuery({ queryKey: [s, "patches", id, role ?? "any", k], queryFn: () => api.getChampionPatches(id, role, f), staleTime: STATS_STALE_MS, placeholderData: keepSameChampion(s, id) }); };
+export const useChampionLengths = (id: string, role?: Role) => { const s = useScope(), f = useFilter(); return useQuery({ queryKey: [s, "lengths", id, role ?? "any", f], queryFn: () => api.getChampionLengths(id, role, f), staleTime: STATS_STALE_MS, placeholderData: keepSameId(s, id) }); };
+export const useChampionPatches = (id: string, role?: Role) => { const s = useScope(), f = useUi((u) => u.statsFilter), k = useRegionRank(); return useQuery({ queryKey: [s, "patches", id, role ?? "any", k], queryFn: () => api.getChampionPatches(id, role, f), staleTime: STATS_STALE_MS, placeholderData: keepSameId(s, id) }); };
 /**
  * Loads what the champion page shows first (summary, then build and counters of the main role) before the click. Fresh answers are not
  * asked for again. A failure stays silent: the page asks again itself and shows the error there.
@@ -81,14 +89,20 @@ export async function prefetchChampion(qc: QueryClient, id: string): Promise<voi
     await Promise.all([qc.prefetchQuery(championQuery(s, id, role, f)), qc.prefetchQuery(buildQuery(s, id, role, f)), qc.prefetchQuery(relationsQuery(s, id, role, f))]);
   } catch { /* see above */ }
 }
-export const usePatchTrends = (role: Role) => { const f = useUi((s) => s.statsFilter), k = useRegionRank(); return useQuery({ queryKey: [useScope(), "patchtrends", role, k], queryFn: () => api.getPatchTrends(role, f) }); };
+export const usePatchTrends = (role: Role) => { const s = useScope(), f = useUi((u) => u.statsFilter), k = useRegionRank(); return useQuery({ queryKey: [s, "patchtrends", role, k], queryFn: () => api.getPatchTrends(role, f), staleTime: STATS_STALE_MS, placeholderData: keepSameScope(s) }); };
 const NO_FILTER = { platform: "all", patch: "all", rank: "all" };
 /** The filter menus' counts. `scoped` (default) follows the active filters; false = everything collected (Settings coverage). Keeps the old counts while new ones load, so the menus do not flicker. */
 export const useFilterOptions = (scoped = true) => { const active = useFilter(), f = scoped ? active : NO_FILTER; return useQuery({ queryKey: [useScope(), "filters", f], queryFn: () => api.getFilterOptions(f), staleTime: 10_000, placeholderData: keepPreviousData }); };
 export const useMastery = (id: string) => useQuery({ queryKey: [useScope(), "mastery", id], queryFn: () => api.getMastery(id), enabled: !!id });
 export const useRankHistory = (id: string) => useQuery({ queryKey: [useScope(), "lphistory", id], queryFn: () => api.getRankHistory(id), enabled: !!id });
 export const usePool = (id: string) => useQuery({ queryKey: [useScope(), "pool", id], queryFn: () => api.getChampionPool(id), enabled: !!id });
-export const useDraftStats = () => { const f = useFilter(); return useQuery({ queryKey: [useScope(), "draftstats", f], queryFn: () => api.getDraftStats(f), staleTime: 60_000 }); };
+const draftQuery = (scope: string, f: StatsFilter) => queryOptions({ queryKey: [scope, "draftstats", f], queryFn: () => api.getDraftStats(f), staleTime: STATS_STALE_MS });
+export const useDraftStats = () => { const s = useScope(), f = useFilter(); return useQuery({ ...draftQuery(s, f), placeholderData: keepSameScope(s) }); };
+/** Asked for when the app starts, so the first visit to Champions or Draft does not wait. Failures stay silent: the screens ask again. */
+export async function prefetchStartup(qc: QueryClient): Promise<void> {
+  const { backendUrl: s, statsFilter: f } = useUi.getState();
+  await Promise.all([qc.prefetchQuery(championsQuery(s, undefined, f)), qc.prefetchQuery(draftQuery(s, f))]);
+}
 /** Refreshes every 30 s while a game is running (the backend caches for 45 s, so this is cheap). retry is off so "not found" shows at once. */
 export const useLiveGame = (id: string) => useQuery({ queryKey: [useScope(), "live", id], queryFn: () => api.getLiveGame(id), enabled: !!id, retry: false, staleTime: 15_000,
   refetchInterval: (q) => (q.state.data?.inGame ? 30_000 : false) });

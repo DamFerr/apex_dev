@@ -78,6 +78,13 @@ export async function buildApp(deps: Deps) {
    * removal of the oldest one) never serves an answer built for the old window.
    */
   const cachedScan = <T,>(key: string, fn: () => Promise<T>) => cached<T>(`${key}|${store.recentPatches().join(",")}`, 10 * MIN, fn);
+  /** M.4: the same 10 minutes for the two synchronous reference averages (profile radar, recap), which each scan every game row. In memory only. */
+  const memo = new Map<string, { at: number; value: unknown }>();
+  const memoScan = <T,>(key: string, fn: () => T): T => {
+    const k = `${key}|${store.recentPatches().join(",")}`, hit = memo.get(k);
+    if (hit && now() - hit.at < 10 * MIN) return hit.value as T;
+    const value = fn(); memo.set(k, { at: now(), value }); return value;
+  };
   const REGIONS = ["europe", "americas", "asia", "sea"];
   function parseRiotId(raw: string): [string, string] {
     const i = raw.lastIndexOf("#");
@@ -213,7 +220,7 @@ export async function buildApp(deps: Deps) {
     if (req.query.role && !roleOfQuery(req.query.role)) throw new HttpError(400, "Unknown role (TOP, JUNGLE, MID, ADC or SUPPORT)");
     const acct = await identity(req.params.riotId), platform = await homePlatform(acct.puuid), games = await latestGames(acct.puuid, regionOf(platform), filter, OVERVIEW_MAX_GAMES);
     const tier = (await cached(`league:${platform}:${acct.puuid}`, 10 * MIN, () => riot.league(acct.puuid, platform)).catch(() => [])).find((e) => e.queueType === "RANKED_SOLO_5x5")?.tier;
-    return toPlayerRadar(games, acct.puuid, roleOfQuery(req.query.role), (role) => pickReference(role, tier, (bracket) => store.radarReference({ role, ...(bracket ? { bracket } : {}) })));
+    return toPlayerRadar(games, acct.puuid, roleOfQuery(req.query.role), (role) => pickReference(role, tier, (bracket) => memoScan(`radar:${role}:${bracket ?? ""}`, () => store.radarReference({ role, ...(bracket ? { bracket } : {}) }))));
   });
 
   app.get<{ Params: { id: string }; Querystring: { riotId?: string } }>("/v1/matches/:id", async (req) => {
@@ -479,7 +486,7 @@ export async function buildApp(deps: Deps) {
       const tries = [...(tier ? [{ champion: myChamp, bracket: tier, label: `${tierLabel(tier)} ${champ} ${roleLabel(role)}` }] : []), { champion: myChamp, bracket: undefined, label: `${champ} ${roleLabel(role)}, all ranks` },
         ...(tier ? [{ champion: undefined, bracket: tier, label: `${tierLabel(tier)} ${roleLabel(role)}` }] : []), { champion: undefined, bracket: undefined, label: `${roleLabel(role)}, all ranks` }];
       for (const t of tries) {
-        const a = store.averages({ role, champion: t.champion, bracket: t.bracket });
+        const a = memoScan(`avg:${role}:${t.champion ?? ""}:${t.bracket ?? ""}`, () => store.averages({ role, champion: t.champion, bracket: t.bracket }));
         if (a.games >= MIN_BASELINE) { baseline = { label: `${t.label} (Ranked Solo)`, avg: a, games: a.games }; break; }
       }
     }

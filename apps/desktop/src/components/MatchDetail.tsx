@@ -13,7 +13,7 @@ import { Skeleton } from "./ui";
 
 function Detail({ id, riotId }: { id: string; riotId: string }) {
   const champName = useChampName();
-  const q = useQuery({ queryKey: [useScope(), "detail", id, riotId], queryFn: () => api.getMatchDetail(id, riotId) });
+  const q = useQuery({ queryKey: [useScope(), "detail", id, riotId], queryFn: () => api.getMatchDetail(id, riotId), staleTime: Infinity }); // a finished match never changes
   if (q.isError) return <div className="p-4 text-sm text-bad">{(q.error as Error).message}</div>;
   if (!q.data) return <div className="p-4 space-y-2"><Skeleton className="h-6" /><Skeleton className="h-6" /><Skeleton className="h-6" /></div>;
   const maxDmg = Math.max(...q.data.participants.map((p) => p.damage));

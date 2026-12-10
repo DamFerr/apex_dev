@@ -50,6 +50,7 @@ function RadarPanel({ id, queue }: { id: string; queue: QueueFilter }) {
   const r = useRadar(id, queue, picked), d = r.data, active = picked ?? d?.role ?? undefined;
   return (
     <Panel title="Skill radar" games={d?.games ?? 0} badge={d?.low ? <LowChip /> : undefined}>
+      <div aria-busy={r.isPlaceholderData} className={`transition-opacity ${r.isPlaceholderData ? "opacity-60" : ""}`}>
       <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="Radar role">
         {RADAR_ROLES.map((role) => <Chip key={role} active={active === role} onClick={() => setPicked(role)}>{ROLE_LABEL[role]}</Chip>)}
       </div>
@@ -61,6 +62,7 @@ function RadarPanel({ id, queue }: { id: string; queue: QueueFilter }) {
         <SkillRadarChart radar={d} />
         <p className="mt-3 text-xs text-muted">Compared with the {d.reference.label} average ({d.reference.games} games), not who deserved to win. Dashed ring = that average. Vision is not shown: it is not collected yet.</p>
       </>}
+      </div>
     </Panel>);
 }
 
@@ -113,10 +115,10 @@ export function ProfileSidebar({ id, queue, stacked = false }: { id: string; que
   const queueLabel = QUEUE_FILTERS.find((f) => f.key === queue)?.label ?? "";
   const top = Math.max(1, ...roles.map((r) => r.games));
   return (
-    <aside aria-label="Performance overview" className={stacked ? "grid grid-cols-2 gap-4 mt-4 items-start" : "space-y-4"}>
+    <aside aria-label="Performance overview" aria-busy={q.isPlaceholderData} className={`transition-opacity ${q.isPlaceholderData ? "opacity-60" : ""} ${stacked ? "grid grid-cols-2 gap-4 mt-4 items-start" : "space-y-4"}`}>
       {q.isLoading && <><Skeleton className="h-64" /><Skeleton className="h-48" /></>}
       {q.isError && <div role="alert" className="glass rounded-lg p-4 text-sm text-bad">{(q.error as Error).message}</div>}
-      {q.isSuccess && n === 0 && <div className="glass rounded-lg p-4 text-sm text-muted">No {queueLabel} games in the latest history to summarise.</div>}
+      {q.isSuccess && !q.isPlaceholderData && n === 0 && <div className="glass rounded-lg p-4 text-sm text-muted">No {queueLabel} games in the latest history to summarise.</div>}
       {n > 0 && <>
         <Panel title="Champion performance" games={n}>
           <PoolChips key={id} id={id} />
