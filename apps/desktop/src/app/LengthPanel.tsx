@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { lengthCurve, type LengthPoint } from "@apex/stats-core";
 import type { Role } from "@apex/schema";
 import { InlineDelta } from "../components/Delta";
@@ -16,14 +16,18 @@ const EMPTY_TIP = "No collected games for this champion with these filters.";
 
 /** Adjusted win rate per length bucket with its 95% Wilson range; hollow dots are low-data buckets. The axis is zoomed to the data. */
 function Curve({ points, baseline }: { points: LengthPoint[]; baseline: number }) {
-  const reduce = useUi((s) => s.reduceMotion);
+  const reduce = useUi((s) => s.reduceMotion), gid = `fill${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const W = 560, H = 120, PAD = 36, ys = points.map((p) => p.winRate * 100), { lo, hi } = lengthAxis(ys, baseline * 100);
   const y = (v: number) => 10 + ((hi - Math.min(hi, Math.max(lo, v))) / (hi - lo)) * (H - 36), x = (i: number) => PAD + (i * (W - 2 * PAD)) / Math.max(1, points.length - 1);
   const line = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.winRate * 100).toFixed(1)}`).join(" ");
   const label = `Adjusted win rate by game length: ${points.map((p) => `${p.label} min ${(p.winRate * 100).toFixed(1)}%`).join(", ")}`;
+  const bottom = H - 26, area = `${line} L${x(points.length - 1).toFixed(1)} ${bottom} L${x(0).toFixed(1)} ${bottom} Z`;   // soft fill under the line
   return (<svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-2xl" role="img" aria-label={label}>
-    <line x1={PAD} x2={W - PAD} y1={y(baseline * 100)} y2={y(baseline * 100)} stroke="rgb(var(--line) / .15)" strokeDasharray="4 4" />
-    <text x={W - PAD + 4} y={y(baseline * 100) + 3} fontSize="10" fill="rgb(var(--muted))">{(baseline * 100).toFixed(1)}%</text>
+    <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="rgb(var(--accent))" stopOpacity={0.28} /><stop offset="1" stopColor="rgb(var(--accent))" stopOpacity={0} /></linearGradient></defs>
+    {[0, 1, 2, 3].map((k) => <line key={k} x1={0} x2={W} y1={y(hi - ((hi - lo) * k) / 3)} y2={y(hi - ((hi - lo) * k) / 3)} stroke="rgb(var(--line) / .05)" />)}
+    <path d={area} fill={`url(#${gid})`} />
+    <line x1={0} x2={W} y1={y(baseline * 100)} y2={y(baseline * 100)} stroke="rgb(var(--line) / .2)" strokeDasharray="4 4" />
+    <text x={W - 2} y={y(baseline * 100) - 4} fontSize="10" textAnchor="end" fill="rgb(var(--muted))">{(baseline * 100).toFixed(1)}%</text>
     {points.map((p, i) => p.games > 0 && <line key={p.label} x1={x(i)} x2={x(i)} y1={y(p.ci[0] * 100)} y2={y(p.ci[1] * 100)} stroke="rgb(var(--accent) / .35)" strokeWidth={3} strokeLinecap="round" />)}
     <motion.path d={line} fill="none" stroke="rgb(var(--accent))" strokeWidth={2} strokeLinejoin="round" initial={{ pathLength: reduce ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: reduce ? 0 : 0.9, ease: "easeOut" }} />
     {points.map((p, i) => <g key={p.label}><circle cx={x(i)} cy={y(p.winRate * 100)} r={4} fill={p.badge === "low" ? "rgb(var(--base))" : "rgb(var(--accent))"} stroke="rgb(var(--accent))" strokeWidth={2} />

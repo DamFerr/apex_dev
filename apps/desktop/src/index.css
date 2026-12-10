@@ -9,7 +9,7 @@
   --base: 11 14 23; --surface: 18 23 37; --raised: 27 33 52; --line: 255 255 255;
   --text: 232 236 245; --muted: 139 148 173;
   --accent: 124 92 255; --gold: 232 183 90; --good: 45 212 191; --bad: 255 107 129;
-  --pill: 243 244 246; --pill-muted: 156 163 175; /* filter pills: #F3F4F6 and #9CA3AF */
+  --pill: 209 213 219; --pill-muted: 156 163 175; /* filter pills: #D1D5DB (soft grey) and #9CA3AF */
   --tier-bronze: 205 127 50; --tier-emerald: 52 211 153; --tier-cyan: 34 211 238; /* semantic tier letter colors (S+ uses --gold) */
 }
 [data-theme="light"] {
@@ -24,7 +24,7 @@
   --base: 11 14 23; --surface: 18 23 37; --raised: 27 33 52; --line: 255 255 255;
   --text: 232 236 245; --muted: 139 148 173;
   --accent: 86 180 233; --gold: 240 228 66; --good: 0 114 178; --bad: 230 159 0;
-  --pill: 243 244 246; --pill-muted: 156 163 175;
+  --pill: 209 213 219; --pill-muted: 156 163 175;
   --tier-bronze: 230 159 0; --tier-emerald: 86 180 233; --tier-cyan: 0 158 115;
 }
 html, body, #root { height: 100%; }

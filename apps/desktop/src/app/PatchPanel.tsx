@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { MIN_DELTA_GAMES, patchDelta, shrink, wilson } from "@apex/stats-core";
 import type { PatchPoint, Role } from "@apex/schema";
 import { InlineDelta, winTone } from "../components/Delta";
@@ -17,16 +17,20 @@ const rateOf = (n: number, of: number) => (of > 0 ? n / of : 0);
 
 /** Adjusted win rate per patch (oldest to newest) with its 95% Wilson range; hollow dots have fewer games than a change needs. */
 function Trend({ points }: { points: PatchPoint[] }) {
-  const reduce = useUi((s) => s.reduceMotion);
+  const reduce = useUi((s) => s.reduceMotion), gid = `fill${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const W = 560, H = 120, PAD = 28, data = [...points].reverse().filter((p) => p.games > 0).map((p) => ({ p, y: shrink(p.wins, p.games, 0.5, 50) * 100, w: wilson(p.wins, p.games).map((x) => x * 100) as [number, number] }));
   if (data.length < 2) return null;
   const ys = data.map((d) => d.y), lo = Math.min(50, ...ys) - 1, hi = Math.max(50, ...ys) + 1, span = Math.max(4, hi - lo), mid = (hi + lo) / 2;
   const top = mid + span / 2, y = (v: number) => 10 + ((top - Math.min(top, Math.max(top - span, v))) / span) * (H - 36);
   const x = (i: number) => PAD + (i * (W - 2 * PAD)) / (data.length - 1), line = data.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(d.y).toFixed(1)}`).join(" ");
   const label = `Adjusted win rate by patch: ${data.map((d) => `${d.p.patch} ${d.y.toFixed(1)}%`).join(", ")}`;
+  const base = H - 26, area = `${line} L${x(data.length - 1).toFixed(1)} ${base} L${x(0).toFixed(1)} ${base} Z`;   // soft fill under the line
   return (<svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-2xl" role="img" aria-label={label}>
-    <line x1={PAD} x2={W - PAD} y1={y(50)} y2={y(50)} stroke="rgb(var(--line) / .15)" strokeDasharray="4 4" />
-    <text x={W - PAD + 4} y={y(50) + 3} fontSize="10" fill="rgb(var(--muted))">50%</text>
+    <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="rgb(var(--accent))" stopOpacity={0.28} /><stop offset="1" stopColor="rgb(var(--accent))" stopOpacity={0} /></linearGradient></defs>
+    {[0, 1, 2, 3].map((k) => <line key={k} x1={0} x2={W} y1={y(top - (span * k) / 3)} y2={y(top - (span * k) / 3)} stroke="rgb(var(--line) / .05)" />)}
+    <path d={area} fill={`url(#${gid})`} />
+    <line x1={0} x2={W} y1={y(50)} y2={y(50)} stroke="rgb(var(--line) / .2)" strokeDasharray="4 4" />
+    <text x={W - 2} y={y(50) - 4} fontSize="10" textAnchor="end" fill="rgb(var(--muted))">50%</text>
     {data.map((d, i) => <line key={d.p.patch} x1={x(i)} x2={x(i)} y1={y(d.w[0])} y2={y(d.w[1])} stroke="rgb(var(--accent) / .35)" strokeWidth={3} strokeLinecap="round" />)}
     <motion.path d={line} fill="none" stroke="rgb(var(--accent))" strokeWidth={2} strokeLinejoin="round" initial={{ pathLength: reduce ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: reduce ? 0 : 0.9, ease: "easeOut" }} />
     {data.map((d, i) => <g key={d.p.patch}><circle cx={x(i)} cy={y(d.y)} r={4} fill={d.p.games >= MIN_DELTA_GAMES ? "rgb(var(--accent))" : "rgb(var(--base))"} stroke="rgb(var(--accent))" strokeWidth={2} />
