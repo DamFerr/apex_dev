@@ -11,7 +11,7 @@ export function rate(wins: number, games: number) {
   return { adj: shrink(wins, games, 0.5, 50), raw: games ? wins / games : 0, lo, hi, badge: sampleBadge(games) };
 }
 /** The LOW DATA chip itself, for callers that decide "low" by their own rule (see `LowBadge` for the usual games rule). */
-export const LowChip = () => <span className="ml-2 rounded-full bg-gold/15 text-gold text-[10px] font-semibold tracking-wide px-2 py-0.5">LOW DATA</span>;
+export const LowChip = () => <span className="ml-2 rounded-full border border-line/20 text-muted text-[10px] font-semibold tracking-wide px-2 py-0.5">LOW DATA</span>;
 export function LowBadge({ games }: { games: number }) {
   return sampleBadge(games) === "low" ? <LowChip /> : null;
 }
@@ -38,11 +38,11 @@ export function Wpa({ w, unit = false }: { w: ItemWpa; unit?: boolean }) {
 export function StatRows({ rows, title, icon }: { rows: StatLine[]; title: string; icon?: (r: StatLine) => ReactNode }) {
   const showWpa = rows.some((r) => r.wpa);
   return (
-    <table className="w-full text-sm">
+    <table className="w-full text-sm tabular-nums">
       <caption className="text-left font-display text-lg font-semibold pb-2">{title}</caption>
       <thead className="text-xs text-muted"><tr><th className="text-left font-normal">Name</th><th className="font-normal text-right">Games</th><th className="font-normal text-right" title="Adjusted for small samples. Hover a value for the raw rate and its 95% range.">Win rate</th>{showWpa && <th className="font-normal text-right whitespace-nowrap pl-3" title="Win probability added, percentage points">WPA</th>}</tr></thead>
       <tbody>{rows.map((r) => { const s = rate(r.wins, r.games); return (
-        <tr key={r.name} className="h-9 border-t border-line/5">
+        <tr key={r.name} className="h-9 border-t border-line/5 even:bg-line/[0.02] hover:bg-line/[0.05] transition-colors">
           <td className="whitespace-nowrap"><span className="inline-flex items-center gap-2 align-middle">{icon?.(r)}<span>{r.name}</span></span><LowBadge games={r.games} /></td>
           <td className="text-right tabular-nums text-muted">{r.games.toLocaleString()}</td>
           <td className="text-right"><WinRateCell value={s.adj} raw={s.raw} lo={s.lo} hi={s.hi} /></td>

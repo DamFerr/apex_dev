@@ -54,14 +54,14 @@ export function PatchPanel({ id, role }: { id: string; role?: Role }) {
     {data && withData === 0 && <div className="text-sm text-muted" title={EMPTY_TIP}>No games in kept patches<span className="sr-only">: {EMPTY_TIP}</span></div>}
     {data && withData > 0 && <>
       <Trend points={data.patches} />
-      <table className="w-full text-sm">
+      <table className="w-full text-sm tabular-nums">
         <caption className="sr-only">Win, pick and ban rate of {id} in {data.role ?? "its role"} by patch, newest first, each with the change from the patch before in percentage points</caption>
         <thead className="text-xs text-muted"><tr>
           <th className="text-left font-normal">Patch</th><th className="font-normal text-right">Games</th>
           <th className="font-normal text-right pl-2" title="Win rate adjusted for small samples, with the change from the patch before in brackets">Win rate</th>
           <th className="font-normal text-right pl-2">Pick rate</th><th className="font-normal text-right pl-2">Ban rate</th></tr></thead>
         <tbody>{rows.map(({ p, d }, i) => { const adj = p.games > 0 ? shrink(p.wins, p.games, 0.5, 50) : null; return (
-          <tr key={p.patch} className="h-9 border-t border-line/5">
+          <tr key={p.patch} className="h-9 border-t border-line/5 even:bg-line/[0.02] hover:bg-line/[0.05] transition-colors">
             <td className="whitespace-nowrap font-medium">{p.patch}{i === 0 && <span className="ml-2 rounded-full bg-accent/20 text-[10px] font-semibold tracking-wide px-2 py-0.5">NEWEST</span>}</td>
             <td className="text-right tabular-nums text-muted">{p.games.toLocaleString()}{p.games > 0 && <LowBadge games={p.games} />}</td>
             <td className="text-right whitespace-nowrap pl-2"><span className={`tabular-nums font-medium ${adj === null ? "text-muted" : wrClass(adj)}`} title={p.games ? `Raw ${pct(p.wins / p.games)}` : undefined}>{adj === null ? "–" : pct(adj)}</span>

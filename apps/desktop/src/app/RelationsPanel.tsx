@@ -62,7 +62,7 @@ export function RelationsPanel({ id, role }: { id: string; role?: Role }) {
       {isLoading && <Skeleton className="h-48" />}
       {isError && <div className="text-sm text-muted" title="Matchups could not be loaded from the local backend.">Matchups unavailable<span className="sr-only">: could not be loaded from the local backend.</span></div>}
       {data && rows.length === 0 && (() => { const tip = `A pairing needs 5+ games${data.base.games === 0 ? ` (none as ${data.role ?? "this role"})` : ""}.`; return <div className="text-sm text-muted" title={tip}>Not enough games yet<span className="sr-only">: {tip}</span></div>; })()}
-      {rows.length > 0 && <table className="w-full text-sm">
+      {rows.length > 0 && <table className="w-full text-sm tabular-nums">
         <caption className="sr-only">{kind === "matchups" ? "Lane counters" : "Teammate synergy"} sorted by {sort === "games" ? "games played" : "difference from expected"}</caption>
         <thead className="text-xs text-muted"><tr>
           <th className="text-left font-normal">Champion</th><th className="font-normal text-right">Games</th>
@@ -71,7 +71,7 @@ export function RelationsPanel({ id, role }: { id: string; role?: Role }) {
           {hasLane && LANE_MINUTES.map((m) => <th key={m} className="font-normal text-right pl-3 whitespace-nowrap" title={`${LANE_METRICS.find((x) => x.key === metric)?.label} lead at ${m} minutes`}>{m} min</th>)}</tr></thead>
         <motion.tbody key={`${role}-${kind}-${sort}-${mate}-${all}`} initial="h" animate="s" variants={{ s: { transition: { staggerChildren: 0.02 } } }}>
           {shown.map(({ l, s }) => { const w = Math.min(100, (Math.abs(s.delta) / BAR_FULL_PP) * 100), good = s.delta >= 0.5, bad = s.delta <= -0.5; return (
-            <motion.tr key={`${l.champion}-${l.role}`} variants={{ h: { opacity: 0, y: 6 }, s: { opacity: 1, y: 0 } }} transition={spring} className="h-9 border-t border-line/5">
+            <motion.tr key={`${l.champion}-${l.role}`} variants={{ h: { opacity: 0, y: 6 }, s: { opacity: 1, y: 0 } }} transition={spring} className="h-9 border-t border-line/5 even:bg-line/[0.02] hover:bg-line/[0.05] transition-colors">
               <td className="whitespace-nowrap"><span className="inline-flex items-center gap-2 align-middle"><ChampIconLink id={l.champion} name={l.name} size={26} /><ChampLink id={l.champion} name={l.name} />
                 {kind === "synergy" && mate === "ALL" && <span className="inline-flex items-center gap-1 text-xs text-muted"><RoleIcon role={l.role} size={14} decorative />{l.role}</span>}</span><LowBadge games={l.games} /></td>
               <td className="text-right tabular-nums text-muted">{l.games.toLocaleString()}</td>

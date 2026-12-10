@@ -49,10 +49,10 @@ export function LengthPanel({ id, role }: { id: string; role?: Role }) {
     {data && (!curve || curve.games === 0) && <div className="text-sm text-muted" title={EMPTY_TIP}>No games with these filters<span className="sr-only">: {EMPTY_TIP}</span></div>}
     {data && curve && curve.games > 0 && <>
       <Curve points={curve.points} baseline={curve.baseline} />
-      <table className="w-full text-sm">
+      <table className="w-full text-sm tabular-nums">
         <caption className="sr-only">Adjusted win rate of {id} in {data.role ?? "its role"} by game length in minutes, with the games in each bucket and the change from its overall rate of {pct(curve.baseline)} in brackets</caption>
         <thead className="text-xs text-muted"><tr><th className="text-left font-normal">Minutes</th><th className="font-normal text-right">Games</th><th className="font-normal text-right pl-2" title="Win rate adjusted for small samples, with the change from the champion's overall rate in brackets">Win rate</th></tr></thead>
-        <tbody>{curve.points.map((p) => (<tr key={p.label} className="h-9 border-t border-line/5">
+        <tbody>{curve.points.map((p) => (<tr key={p.label} className="h-9 border-t border-line/5 even:bg-line/[0.02] hover:bg-line/[0.05] transition-colors">
           <td className="whitespace-nowrap font-medium">{p.label}</td>
           <td className="text-right tabular-nums text-muted">{p.games.toLocaleString()}{p.games > 0 && <LowBadge games={p.games} />}</td>
           <td className="text-right whitespace-nowrap pl-2"><span className={`tabular-nums font-medium ${p.games === 0 ? "text-muted" : wrClass(p.winRate)}`} title={p.games ? `Raw ${pct(p.wins / p.games)}` : undefined}>{p.games === 0 ? "–" : pct(p.winRate)}</span>

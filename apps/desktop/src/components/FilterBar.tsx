@@ -48,7 +48,7 @@ function FilterField({ label, k, value, options, face, tip, onChange }: { label:
           {options.map((x) => <button key={x.value} type="button" tabIndex={-1} onClick={() => { onChange(x.value); setOpen(false); }} title={x.count === undefined ? undefined : menuText(x)}
             className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm hover:bg-raised ${x.value === value ? "bg-raised/60" : ""}`}>
             {iconFor(k, x.value)}<span className="flex-1 whitespace-nowrap text-[rgb(var(--pill))]">{x.name}</span>
-            {count(x) && <span className={`text-[11px] tabular-nums ${x.count !== undefined && x.count > 0 && x.count < LOW_SAMPLE ? "text-gold" : "text-[rgb(var(--pill-muted))]"}`}>· {count(x)}</span>}
+            {count(x) && <span className={`text-[11px] tabular-nums ${x.count !== undefined && x.count > 0 && x.count < LOW_SAMPLE ? "text-gold" : "text-[rgb(var(--pill-muted))]"}`}>{count(x)}</span>}
             <Check size={14} className={x.value === value ? "text-accent" : "invisible"} /></button>)}
         </div>}
       </span>
