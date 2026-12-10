@@ -262,6 +262,14 @@ Context: the Dec 8-9 build work was reverted (tree = `c8ba331`), so the repo sti
 - [x] **K.8a** the order also lists the 4th to 6th legendary items as plain items, no "Then" row.
 - [ ] **K.7** Owner: deploy, check Ezreal, an ADC with 6 items, a support, a jungler, a mid laner with tier 3 boots; report what is wrong.
 
+### L. Champion page UI refinement (owner request Dec 10 2026; VISUAL ONLY: no data, logic or API change; one sub-step per chat turn; reuse the tokens in `index.css`, no new colors outside them except the semantic ones named below)
+- [x] **L.1** DONE Dec 10 2026 (desktop typecheck, 194 unit, web build; layout NOT seen in a real window). Grid and cards: wide build block = left column ~65% (runes, then spells + skill order) and right column ~35% (items: starter, core, boots, situational), no staircase; page cards get an elevated surface (~3-4% brighter than the canvas = the `surface` token, solid) and a `1px rgba(255,255,255,.06)` border; section spacing 28px. Files: `BuildBlock.tsx`, `ChampionPage.tsx`, `index.css`.
+- [ ] **L.2** NEXT. Filter bar: closed pills show the selection in `#F3F4F6` medium and the game count smaller and muted (`#9CA3AF`, compact `178.1k`); open menus keep the full `178,155 games`; low-sample counts tinted amber in the list. Adaptive counts stay. (`FilterBar.tsx`)
+- [ ] **L.3** Hero and KPI strip: deeper vignette behind name and role tags, crisp border on the portrait; Tier letter with semantic color (B bronze/amber, A/S emerald/cyan, S+ gold). (`ChampionPage.tsx`, `StatStrip.tsx`)
+- [ ] **L.4** Runes and skill order: inactive runes 20% to 35% opacity, ring/glow on the active keystone; 1-18 header as a pill bar, Q/W/E/R badges blue/teal/purple/amber. (`RunesColumn.tsx`, `SkillBlock.tsx`)
+- [ ] **L.5** Charts (patch history, win rate by game length): faint horizontal gridlines, full-width dashed 50% baseline, soft gradient under the line. (`PatchPanel.tsx`, `LengthPanel.tsx`)
+- [ ] **L.6** Tables: `tabular-nums` and right-aligned numeric columns in Patch History and Matchups; subtle zebra (2% white) or row hover; `LOW DATA` as a muted outline pill. (`HistoryPanel.tsx`, `RelationsPanel.tsx`)
+
 ### D. Overlay (Rust involved; unverified until run on the owner's machine)
 - [x] **D.1** Overlay card content: runes and summoner spells removed; skill order, starting items, build order kept; boots follow the champion-page rule (already did). File: `app/Overlay.tsx`.
 - [x] **D.2** Pure position-clamping function (per monitor, scale factor, fallback to primary top-left if the saved monitor is gone) with tests. File: `packages/lcu-core/src/overlay.ts` + test.

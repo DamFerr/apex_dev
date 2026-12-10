@@ -21,7 +21,7 @@ export function ChampionPage() {
     <div className="space-y-4"><Link to="/champions" className="focus-ring inline-flex items-center gap-1 text-sm text-muted hover:text-text rounded-md"><ArrowLeft size={14} /> Champions</Link>
       <FilterBar /><div className="glass rounded-lg p-8 text-sm text-bad">{(error as Error).message}. Try different filters, or <Link className="underline" to="/champions">go back to champions</Link>.</div></div>);
   if (!c) return <div className="space-y-3"><Skeleton className="h-40" /><Skeleton className="h-24" /><Skeleton className="h-64" /></div>;
-  return (<div className="space-y-6">
+  return (<div className="champion-page space-y-7">
     <Link to="/champions" className="focus-ring inline-flex items-center gap-1 text-sm text-muted hover:text-text rounded-md"><ArrowLeft size={14} /> Champions</Link>
     <FilterBar />
     <div className="relative h-40 rounded-xl overflow-hidden border border-line/10 bg-gradient-to-br from-accent/30 to-surface">

@@ -16,6 +16,8 @@ type Sort = "common" | "winrate";
 /** Draft setup page: the lit build type, rune page and spell pair are what the import writes; a click reports the new choice. */
 export interface BlockPick { sel: PickSetup; variantId: string | null; runeIndex: number | null; spellIndex: number | null; onChange: (next: PickSetup) => void }
 const CARD = "rounded-lg border border-line/10 bg-raised/20 p-3";
+/** Champion page cards: solid `surface` (about 4% lighter than the canvas) with the 6% hairline border. */
+const CARD_ELEVATED = "rounded-lg border border-line/[0.06] bg-surface p-3";
 
 function WinRate({ wins, games }: { wins: number; games: number }) {
   const s = rate(wins, games);
@@ -104,7 +106,7 @@ function TypeButton({ x, on, onClick }: { x: BuildBlockType; on: boolean; onClic
   </button>);
 }
 
-/** The build block (K): build types on the left, runes in the middle, items on the right, spells and skill order underneath. `role` is the page's role switch. */
+/** The build block (K, L.1): build types strip on top, runes + spells + skill order left, items right (champion page); the setup page keeps types left. `role` is the page's role switch. */
 export function BuildBlock({ id, role, pick }: { id: string; role?: Role; pick?: BlockPick }) {
   const { data, isLoading, isError } = useChampionBuild(id, role), [sort, setSort] = useState<Sort>("common"), [picked, setPicked] = useState("");
   const blocks = data?.blocks;
@@ -113,24 +115,43 @@ export function BuildBlock({ id, role, pick }: { id: string; role?: Role; pick?:
   </section>);
   const sorted = blocks.order[sort].flatMap((tid) => blocks.types.find((t) => t.id === tid) ?? []);
   const t = (pick ? blocks.types.find((x) => x.id === pick.variantId) : sorted.find((x) => x.id === picked) ?? sorted[0]) ?? blocks.types[0]!;
-  // Three columns need the full page width: the setup page has the draft panel beside the block, so it keeps two.
+  // Wide (champion page): two clean columns, runes + spells + skill order left (~65%), items right (~35%), each module an elevated card on the canvas.
+  // The setup page has the draft panel beside the block, so it keeps the old two-column layout inside one glass panel.
   const wide = !pick;
-  return (<section className="glass rounded-lg p-3" aria-label="Build block">
-    {wide && <div className={`${CARD} space-y-2 mb-3`} role="group" aria-label="Build types">
+  const card = wide ? CARD_ELEVATED : CARD;
+  const runes = <RunesColumn b={t} compact wide={wide} choose={pick && { index: pick.runeIndex, onPick: (i) => pick.onChange({ ...pick.sel, runePage: i, customRunes: undefined }), custom: pick.sel.customRunes, onCustom: (c) => pick.onChange({ ...pick.sel, customRunes: c ?? undefined }) }} />;
+  const spells = <Spells t={t} pick={pick} />;
+  const skills = t.skillOrder ? <SkillBlock id={id} b={t} /> : <p className="text-sm text-muted">No skill order yet.</p>;
+  if (wide) return (<section className="space-y-3" aria-label="Build block">
+    <div className={`${card} space-y-2`} role="group" aria-label="Build types">
       <div className="flex flex-wrap items-center gap-1.5"><span className="text-xs text-muted mr-1">Build</span>{SORTS.map(([k, l]) => <Chip key={k} active={sort === k} onClick={() => { setSort(k); setPicked(""); }}>{l}</Chip>)}</div>
       <ul className="grid gap-2 grid-cols-[repeat(auto-fit,minmax(220px,1fr))]">{sorted.map((x) => <li key={x.id}><TypeButton x={x} on={x.id === t.id} onClick={() => setPicked(x.id)} /></li>)}</ul>
-    </div>}
-    <div className={`grid gap-3 ${wide ? "grid-cols-1 min-[1400px]:grid-cols-[minmax(0,1fr)_440px]" : "grid-cols-[210px_minmax(0,1fr)]"}`}>
-      {!wide && <div className={`${CARD} space-y-2`} role="group" aria-label="Build types">
+    </div>
+    <Fragment key={t.id}>
+      <div className="grid gap-3 grid-cols-1 min-[1400px]:grid-cols-[minmax(0,65fr)_minmax(360px,35fr)]">
+        <div className="flex flex-col gap-3 min-w-0">
+          <div className={`${card} min-w-0`}>{runes}</div>
+          <div className="grid gap-3 grid-cols-[210px_minmax(0,1fr)] min-w-0">
+            <div className={`${card} min-w-0`}>{spells}</div>
+            <div className={`${card} min-w-0`}>{skills}</div>
+          </div>
+        </div>
+        <div className={`${card} min-w-0`}><ItemsColumn t={t} /></div>
+      </div>
+    </Fragment>
+  </section>);
+  return (<section className="glass rounded-lg p-3" aria-label="Build block">
+    <div className="grid gap-3 grid-cols-[210px_minmax(0,1fr)]">
+      <div className={`${card} space-y-2`} role="group" aria-label="Build types">
         <div className="flex gap-1.5">{SORTS.map(([k, l]) => <Chip key={k} active={sort === k} onClick={() => { setSort(k); setPicked(""); }}>{l}</Chip>)}</div>
         <ul className="space-y-1.5">{sorted.map((x) => <li key={x.id}><TypeButton x={x} on={x.id === t.id} onClick={() => (pick ? pick.onChange({ variantId: x.id }) : setPicked(x.id))} /></li>)}</ul>
-      </div>}
+      </div>
       <Fragment key={t.id}>
-        <div className={`${CARD} min-w-0`}><RunesColumn b={t} compact wide={wide} choose={pick && { index: pick.runeIndex, onPick: (i) => pick.onChange({ ...pick.sel, runePage: i, customRunes: undefined }), custom: pick.sel.customRunes, onCustom: (c) => pick.onChange({ ...pick.sel, customRunes: c ?? undefined }) }} /></div>
-        <div className={`${CARD} min-w-0 ${wide ? "min-[1400px]:col-start-2 min-[1400px]:row-start-1 min-[1400px]:row-span-2" : "col-span-2"}`}><ItemsColumn t={t} /></div>
-        <div className={wide ? "grid gap-3 grid-cols-[210px_minmax(0,1fr)] min-w-0 min-[1400px]:row-start-2" : "contents"}>
-          <div className={`${CARD} min-w-0`}><Spells t={t} pick={pick} /></div>
-          <div className={`${CARD} min-w-0`}>{t.skillOrder ? <SkillBlock id={id} b={t} /> : <p className="text-sm text-muted">No skill order yet.</p>}</div>
+        <div className={`${card} min-w-0`}>{runes}</div>
+        <div className={`${card} min-w-0 col-span-2`}><ItemsColumn t={t} /></div>
+        <div className="contents">
+          <div className={`${card} min-w-0`}>{spells}</div>
+          <div className={`${card} min-w-0`}>{skills}</div>
         </div>
       </Fragment>
     </div>
