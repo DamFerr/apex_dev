@@ -6,6 +6,9 @@ import { LowBadge, pct, rate, signed } from "../components/StatRows";
 import { AnimatedNumber } from "../components/ui";
 import { useChampion, useChampionPatches, useChampions } from "../lib/api";
 
+/** Tier letter colors (semantic tokens): S+ gold, S cyan, A emerald, B bronze; C and D stay quiet. */
+const TIER_TONE: Record<string, string> = { "S+": "text-gold", S: "text-tier-cyan", A: "text-tier-emerald", B: "text-tier-bronze", C: "text-muted", D: "text-bad" };
+
 const BAND = { good: "text-good", bad: "text-bad", neutral: "text-text" } as const;
 
 function Cell({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -32,7 +35,7 @@ export function StatStrip({ c: all, role }: { c: ChampionDetail; role?: Role }) 
   const pick = c.totalGames > 0 ? (c.games / c.totalGames) * 100 : 0, ban = c.totalGames > 0 ? (c.bans / c.totalGames) * 100 : 0;
   return (<section aria-label="Key numbers" className="glass rounded-lg grid grid-cols-6 divide-x divide-line/10">
     <Cell label="Tier" hint={role ? `Tier in ${role}, from the tier list` : undefined}>
-      {tier === undefined ? <span className="text-muted">…</span> : tier ? <span className="text-gold">{tier}</span> : <span className="text-muted" title="Too few games in this role to grade">–</span>}
+      {tier === undefined ? <span className="text-muted">…</span> : tier ? <span className={TIER_TONE[tier] ?? "text-text"}>{tier}</span> : <span className="text-muted" title="Too few games in this role to grade">–</span>}
     </Cell>
     <Cell label="Win rate (adjusted)" hint={`Raw ${pct(s.raw)} · 95% range ${pct(s.lo, 0)}–${pct(s.hi, 0)}`}>
       <span className={BAND[winRateBand(s.adj)]}><AnimatedNumber value={s.adj * 100} suffix="%" /></span>

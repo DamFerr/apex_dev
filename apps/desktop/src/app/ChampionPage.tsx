@@ -27,8 +27,10 @@ export function ChampionPage() {
     <div className="relative h-40 rounded-xl overflow-hidden border border-line/10 bg-gradient-to-br from-accent/30 to-surface">
       <div className="absolute inset-0 bg-cover bg-[center_20%] opacity-50" style={{ backgroundImage: `url(${splashUrl(c.id)})` }} />
       <div className="absolute inset-0 bg-gradient-to-t from-base via-base/40 to-transparent" />
+      {/* Deeper vignette behind the name and role tags so they stay readable over any splash art. */}
+      <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse 70% 120% at 0% 100%, rgb(var(--base) / .92), rgb(var(--base) / .55) 45%, transparent 75%)" }} />
       <div className="absolute bottom-4 left-5 flex items-center gap-4">
-        <ChampIcon id={c.id} name={c.name} size={64} />
+        <span className="block shrink-0 rounded-lg overflow-hidden leading-none ring-1 ring-line/40 shadow-panel"><ChampIcon id={c.id} name={c.name} size={64} /></span>
         <div><h1 className="font-display text-3xl font-semibold">{c.name}</h1>
           <div className="text-xs text-muted flex items-center gap-2">{c.roles.map((r) => <span key={r} className="inline-flex items-center gap-1"><RoleIcon role={r} size={14} decorative />{r}</span>)}<span>· {c.tags.join(", ")}</span></div></div>
       </div>

@@ -10,12 +10,14 @@
   --text: 232 236 245; --muted: 139 148 173;
   --accent: 124 92 255; --gold: 232 183 90; --good: 45 212 191; --bad: 255 107 129;
   --pill: 243 244 246; --pill-muted: 156 163 175; /* filter pills: #F3F4F6 and #9CA3AF */
+  --tier-bronze: 205 127 50; --tier-emerald: 52 211 153; --tier-cyan: 34 211 238; /* semantic tier letter colors (S+ uses --gold) */
 }
 [data-theme="light"] {
   --base: 243 245 250; --surface: 255 255 255; --raised: 236 239 247; --line: 15 23 42;
   --text: 20 25 45; --muted: 100 110 135;
   --accent: 98 66 240; --gold: 176 120 20; --good: 13 148 136; --bad: 214 51 84;
   --pill: 20 25 45; --pill-muted: 100 110 135;
+  --tier-bronze: 161 98 7; --tier-emerald: 5 150 105; --tier-cyan: 8 145 178;
 }
 /* Colorblind-safe: blue/orange instead of green/red for good/bad. */
 [data-theme="colorblind"] {
@@ -23,6 +25,7 @@
   --text: 232 236 245; --muted: 139 148 173;
   --accent: 86 180 233; --gold: 240 228 66; --good: 0 114 178; --bad: 230 159 0;
   --pill: 243 244 246; --pill-muted: 156 163 175;
+  --tier-bronze: 230 159 0; --tier-emerald: 86 180 233; --tier-cyan: 0 158 115;
 }
 html, body, #root { height: 100%; }
 body {

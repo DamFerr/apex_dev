@@ -8,6 +8,7 @@ export default {
         base: c("base"), surface: c("surface"), raised: c("raised"),
         line: c("line"), text: c("text"), muted: c("muted"),
         accent: c("accent"), gold: c("gold"), good: c("good"), bad: c("bad"),
+        "tier-bronze": c("tier-bronze"), "tier-emerald": c("tier-emerald"), "tier-cyan": c("tier-cyan"),
       },
       fontFamily: {
         sans: ["Inter Variable", "system-ui", "sans-serif"],
