@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildApp } from "./app";
-import { slowHandlerLine, watchEventLoop } from "./slowLog";
+import { slowHandlerLine, timeSql, watchEventLoop } from "./slowLog";
+import { DatabaseSync } from "./sqlite";
 import { fakeDD, fakeRiot, idleCollector, memoryCache, seededStore } from "./testkit";
 
 describe("slow handler and event loop logging (M.5)", () => {
@@ -24,5 +25,18 @@ describe("slow handler and event loop logging (M.5)", () => {
     t += 500; vi.advanceTimersByTime(500); expect(lines).toEqual([]);              // on time
     t += 54_000; vi.advanceTimersByTime(500); expect(lines).toEqual(["LOOP BLOCKED 53.5 s (see the SLOW lines just before this one)"]);
     clearInterval(timer); vi.useRealTimers();
+  });
+  it("names a slow SQL statement (all, get, run and exec) and keeps results unchanged", () => {
+    const lines: string[] = [], db = timeSql(new DatabaseSync(":memory:"), (l) => lines.push(l), -1);
+    db.exec("CREATE TABLE t (a INTEGER)");
+    db.prepare("INSERT INTO t VALUES (?)").run(7);
+    expect(db.prepare("SELECT a FROM t").all()).toEqual([{ a: 7 }]);
+    expect((db.prepare("SELECT COUNT(*) n\n FROM t").get() as { n: number }).n).toBe(1);
+    expect(lines.length).toBe(4);
+    expect(lines.every((l) => l.startsWith("SLOW SQL "))).toBe(true);
+    expect(lines.some((l) => l.endsWith("SELECT COUNT(*) n FROM t"))).toBe(true);   // whitespace collapsed
+    const quiet: string[] = [], db2 = timeSql(new DatabaseSync(":memory:"), (l) => quiet.push(l));   // default limit 1 s
+    db2.exec("CREATE TABLE t (a INTEGER)"); db2.prepare("SELECT * FROM t").all();
+    expect(quiet).toEqual([]);
   });
 });

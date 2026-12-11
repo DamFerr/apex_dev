@@ -18,7 +18,7 @@ const problem = exposureProblem({ host: config.host, accessToken: config.accessT
 if (problem) { console.error(problem); process.exit(1); }
 // Riot limits each region separately, so each host gets its own limiter. The collector gets COLLECT_SHARE of each window (80% by default).
 const limiters = new HostLimiters([{ limit: config.ratePerSecond, ms: 1000 }, { limit: config.ratePer2Min, ms: 120_000 }], undefined, undefined, config.collectShare);
-const riot = new HttpRiot(config.riotKey, limiters), db = openDatabase(config.dbPath), store = makeStore(db), cache = makeCache(db);
+const riot = new HttpRiot(config.riotKey, limiters), db = openDatabase(config.dbPath, (line) => console.warn(line)), store = makeStore(db), cache = makeCache(db);
 store.backfillPlatform(config.platform);
 const pruned = store.pruneOldPatches(); // only the newest 5 patches are kept; older games are deleted on every start
 console.log(`Patches kept: ${pruned.kept.join(", ") || "none yet"}${pruned.removedMatches ? ` (removed ${pruned.removedMatches.toLocaleString()} games of older patches)` : ""}.`);

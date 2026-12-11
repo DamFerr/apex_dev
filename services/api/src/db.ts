@@ -1,6 +1,8 @@
 import { DatabaseSync } from "./sqlite";
 
-export const openDatabase = (path: string) => new DatabaseSync(path);
+import { timeSql } from "./slowLog";
+/** `log` (the server passes console.warn) turns on the M.5 log of every SQL statement slower than 1 s. */
+export const openDatabase = (path: string, log?: (line: string) => void) => (log ? timeSql(new DatabaseSync(path), log) : new DatabaseSync(path));
 /** Tiny key-value cache on SQLite (built into Node, nothing to compile). */
 export interface CacheRow { key: string; value: string; at: number }
 export interface Cache {

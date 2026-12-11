@@ -22,3 +22,19 @@ export function watchEventLoop(log: (line: string) => void, opts: { everyMs?: nu
 export function slowHandlerLine(method: string, url: string, ms: number, limitMs = SLOW_HANDLER_MS): string | undefined {
   return ms > limitMs ? `SLOW handler ${(ms / 1000).toFixed(1)} s ${method} ${url.split("#")[0]!.slice(0, 200)}` : undefined;
 }
+
+/**
+ * Times every SQL statement of a database connection and logs `SLOW SQL 14.0 s <statement>` for the ones slower than `limitMs`. The request log above only says which
+ * request was running (and requests that wait on each other all look slow); this names the one query that actually held the thread. Call it before `makeStore(db)`.
+ */
+export function timeSql<T extends { prepare: (sql: string) => unknown; exec: (sql: string) => unknown }>(db: T, log: (line: string) => void, limitMs = 1000, clock: () => number = () => performance.now()): T {
+  const say = (sql: string, ms: number) => { if (ms > limitMs) log(`SLOW SQL ${(ms / 1000).toFixed(1)} s ${sql.replace(/\s+/g, " ").trim().slice(0, 200)}`); };
+  const prepare = db.prepare.bind(db), exec = db.exec.bind(db);
+  db.prepare = ((sql: string) => {
+    const st = prepare(sql) as Record<string, (...a: unknown[]) => unknown>;
+    for (const m of ["all", "get", "run"]) { const orig = st[m]!.bind(st); st[m] = (...a: unknown[]) => { const t = clock(); try { return orig(...a); } finally { say(sql, clock() - t); } }; }
+    return st;
+  }) as T["prepare"];
+  db.exec = ((sql: string) => { const t = clock(); try { return exec(sql); } finally { say(sql, clock() - t); } }) as T["exec"];
+  return db;
+}
