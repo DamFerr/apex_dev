@@ -286,7 +286,8 @@ Context: the Dec 8-9 build work was reverted (tree = `c8ba331`), so the repo sti
 - Backlog: a champion opened from a Tier List role still shows its main role; pass the role along.
 - [x] **O.1** DONE Dec 11 (owner: do the product list except longer ban history). `backend.spec.ts` region count 18 to 16 (TH2/PH2 removed); Situational list shows 12 solid items, the rest behind `+N more` / `Show fewer` (`ItemGrid` `limit`, `SITUATIONAL_SHOWN` in `BuildBlock.tsx`).
 - [x] **O.2** Default patch fallback: when the newest patch has fewer than N games (assumed 500, make it one constant), the default filter uses the last 2 patches; the filter bar says which. API + desktop.
-- [ ] **O.3** Per-rune pick and win rate: per-rune stats from the API first (schema, `store.ts`, route, test), then the tooltips on the champion page (`RunesColumn`).
+- [x] **O.3a** DONE Dec 11. Per-rune stats in the API: `runeStats` on every build type (`schema`, `build.ts`, `buildBlock.ts`, `buildView.ts`; no `store.ts` or route change needed). Needs redeploy.
+- [ ] **O.3b** Tooltips with per-rune pick and win rate on the champion page (`apps/desktop/src/app/RunesColumn.tsx`).
 - [ ] **O.4** Draft model: bot-lane 2v2 matchup term in `draft-engine`, then re-run `scripts/backtest-draft.mjs` at 2-3x the games and keep the term only if the backtest improves.
 
 ### D. Overlay (Rust involved; unverified until run on the owner's machine)

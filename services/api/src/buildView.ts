@@ -37,7 +37,7 @@ export function buildBlocks(rows: BuildRow[], items: Map<number, ItemMeta & Item
       starter: b.starter && { ...b.starter, items: b.starter.items.map((i) => ({ ...i, name: name(i.id) })) },
       order: b.order && withStats(b.order, g.rows, rules, wpas, name),
       items: { restSlots: b.items.restSlots, rest: b.items.rest.map(item), bootsOptions: b.items.bootsOptions.map(item), situational: b.items.situational.map(item) },
-      spellPairs: b.spellPairs, skillOrder: b.skillOrder, keystones: b.keystones, runePages: b.runePages,
+      spellPairs: b.spellPairs, skillOrder: b.skillOrder, keystones: b.keystones, runePages: b.runePages, runeStats: b.runeStats,
     };
   });
   const ids = (sort: "common" | "winrate") => rankBuilds(types, sort).map((t) => t.id);

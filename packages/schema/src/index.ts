@@ -81,6 +81,13 @@ export interface ChampionDetail extends ChampionSummary {
 export interface RunePageStat { primaryStyleId: number; subStyleId: number; perkIds: number[]; games: number; wins: number }
 /** A keystone rune with its games, for champions without any full rune page. */
 export interface KeystoneStat { id: number; games: number; wins: number }
+/** Games and wins of one rune or stat shard. Pick rate = `games` / `RuneStats.games`. */
+export interface RuneStat { id: number; games: number; wins: number }
+/**
+ * Every rune and shard picked in the games with a full rune page (`games`). Primary and secondary picks are counted apart (the same rune is a
+ * different choice in each), and the shards per row (offense, flex, defense) because one shard id can be offered in two rows. Never-picked runes are absent.
+ */
+export interface RuneStats { games: number; primary: RuneStat[]; secondary: RuneStat[]; shards: [RuneStat[], RuneStat[], RuneStat[]] }
 export interface SpellPairStat { ids: [number, number]; games: number; wins: number }
 /** Skill priority ("max order", e.g. Q, E, W: the order the three basic skills reach rank 5) plus the most common first 9 skill points among games with that priority. */
 export interface SkillOrderStat { max: string[]; levels: string[]; games: number; wins: number;
@@ -113,6 +120,8 @@ export interface BuildBlockType {
   /** `restSlots` = how many items the type usually keeps beyond the order; `rest` = the most played of them (no path); the rest of the legendary items are `situational`. */
   items: { restSlots: number; rest: BlockItem[]; bootsOptions: BlockItem[]; situational: BlockItem[] };
   spellPairs: SpellPairStat[]; skillOrder: SkillOrderStat | null; keystones: KeystoneStat[]; runePages: RunePageStat[];
+  /** Per-rune stats over the games of this build type (O.3a). Absent on old backends. */
+  runeStats?: RuneStats;
 }
 /** The build block of a champion and role. `types` are in the Common order (most games first); `order` lists the type ids in both sort orders (Win rate = lower Wilson bound). */
 export interface BuildBlocks { types: BuildBlockType[]; order: { common: string[]; winrate: string[] } }

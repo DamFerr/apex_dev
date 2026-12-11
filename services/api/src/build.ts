@@ -1,4 +1,4 @@
-import type { ChampionBuild, KeystoneStat, ItemWpa, Role, RunePageStat, SkillOrderStat, SpellPairStat } from "@apex/schema";
+import type { ChampionBuild, KeystoneStat, ItemWpa, Role, RunePageStat, RuneStat, RuneStats, SkillOrderStat, SpellPairStat } from "@apex/schema";
 import { itemWpa } from "@apex/stats-core";
 
 /** One collected game of a champion (see Store.buildRows). */
@@ -69,6 +69,20 @@ export function runePages(rows: BuildRow[], limit: number = LIMITS.runePages): R
       perkIds: [g.perks[0].r[0], ...[1, 2, 3].map((i) => mode(g.perks.map((p) => p.r[i]))), ...pair.split(",").map(Number), ...[0, 1, 2].map((i) => mode(g.perks.map((p) => p.h[i])))],
     };
   });
+}
+
+/** Per-rune games and wins over the games with a full rune page (see `RuneStats`). Most picked first. */
+export function runeStats(rows: BuildRow[]): RuneStats {
+  const primary = new Map<string, Tally>(), secondary = new Map<string, Tally>(), shards = [new Map<string, Tally>(), new Map<string, Tally>(), new Map<string, Tally>()];
+  let games = 0;
+  for (const row of rows) {
+    const p = parsePerks(row.perks); if (!p) continue;
+    games++;
+    p.r.forEach((id, i) => bump(i < 4 ? primary : secondary, String(id), row.win));
+    p.h.forEach((id, i) => bump(shards[i], String(id), row.win));
+  }
+  const list = (m: Map<string, Tally>): RuneStat[] => ranked(m).map(([id, t]) => ({ id: Number(id), games: t.games, wins: t.wins }));
+  return { games, primary: list(primary), secondary: list(secondary), shards: [list(shards[0]), list(shards[1]), list(shards[2])] };
 }
 
 /** The most played summoner spell pairs (most played first), each with Flash on the second slot (the usual F key). */

@@ -12,8 +12,8 @@
  *  - Components are the DIRECT components only (one level); they are placed by their MEDIAN purchase position and never after the item they build.
  *    They are always shown, also when no game bought them as such. Rest items, boots options and situational items are K.2b.
  */
-import type { ItemWpa, KeystoneStat, Role, RunePageStat, SkillOrderStat, SpellPairStat } from "@apex/schema";
-import { keystoneStats, runePages, skillOrder, spellPairs, type BuildRow } from "./build";
+import type { ItemWpa, KeystoneStat, Role, RunePageStat, RuneStats, SkillOrderStat, SpellPairStat } from "@apex/schema";
+import { keystoneStats, runePages, runeStats, skillOrder, spellPairs, type BuildRow } from "./build";
 import { buildItems, ints, itemWpasByRules, keptItems, median, type BuildItems } from "./buildItems";
 import type { ItemRules } from "./itemRules";
 
@@ -52,7 +52,7 @@ export interface BuildBlock {
   /** K.2b: rest items, boots options, situational items (all games of the group). */
   items: BuildItems;
   /** Existing functions on the group's games: summoner spell pairs, skill order, keystones, rune pages. */
-  spellPairs: SpellPairStat[]; skillOrder: SkillOrderStat | null; keystones: KeystoneStat[]; runePages: RunePageStat[];
+  spellPairs: SpellPairStat[]; skillOrder: SkillOrderStat | null; keystones: KeystoneStat[]; runePages: RunePageStat[]; runeStats: RuneStats;
 }
 
 interface Played { win: number; core: number[]; /** Kept legendary items bought after the core, in purchase order. */ late: number[]; boots: number; bootsAt: number; quest: number; questAt: number; seq: number[]; start: number[] }
@@ -224,6 +224,6 @@ export function buildBlock(rows: BuildRow[], rules: ItemRules, wpas: Map<number,
     games: rows.length, wins: rows.reduce((a, r) => a + (r.win ? 1 : 0), 0), timelineGames: withBuys.length,
     starter: starterSet(withBuys.map((r) => ({ win: r.win, start: startOf(r, rules) }))),
     order, items: buildItems(rows, rules, order, wpas),
-    spellPairs: spellPairs(rows), skillOrder: skillOrder(rows), keystones: keystoneStats(rows), runePages: runePages(rows),
+    spellPairs: spellPairs(rows), skillOrder: skillOrder(rows), keystones: keystoneStats(rows), runePages: runePages(rows), runeStats: runeStats(rows),
   };
 }
