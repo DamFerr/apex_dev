@@ -451,8 +451,9 @@ export async function buildApp(deps: Deps) {
     const acct = await identity(req.params.riotId), platform = await homePlatform(acct.puuid), region = regionOf(platform), data = await dd();
     const ids = await cached<string[]>(`ids:${acct.puuid}:0:20`, 2 * MIN, () => riot.matchIds(acct.puuid, region, 0, 20));
     const pool = new Map<string, PoolEntry>();
-    for (const id of ids) {
-      const s = toMatchSummary(await matchOf(id, region), acct.puuid); if (!s) continue;
+    const games = await Promise.all(ids.map((id) => matchOf(id, region)));   // M.3a: all at once (a cold lookup was 20 Riot calls one after another)
+    for (const m of games) {
+      const s = toMatchSummary(m, acct.puuid); if (!s) continue;
       const e = pool.get(s.champion) ?? { champion: s.champion, games: 0, wins: 0, points: 0 }; e.games++; if (s.win) e.wins++; pool.set(s.champion, e);
       if (s.role) { // the same games split by role, so the draft can leave out champions you only play elsewhere
         const byRole = (e.byRole ??= []), r = byRole.find((x) => x.role === s.role) ?? (byRole[byRole.push({ role: s.role, games: 0, wins: 0 }) - 1]); r.games++; if (s.win) r.wins++;
@@ -492,8 +493,9 @@ export async function buildApp(deps: Deps) {
     }
     // Your other recent games in the same role (cached matches are free; the first lookup may fetch a few).
     const others = ids.filter((id) => id !== matchId).slice(0, 10), personal: PerGame[] = [];
-    for (const id of others) {
-      const m = await matchOf(id, region).catch(() => null), p = m?.info.participants.find((x) => x.puuid === acct.puuid);
+    const loaded = await Promise.all(others.map((id) => matchOf(id, region).catch(() => null)));   // M.3a: parallel, same order
+    for (const m of loaded) {
+      const p = m?.info.participants.find((x) => x.puuid === acct.puuid);
       if (m && p && roleOf(p.teamPosition) === role && role) personal.push(perGame(p, m.info.gameDuration));
     }
     return toRecap(match, acct.puuid, { names, baseline, personal });
