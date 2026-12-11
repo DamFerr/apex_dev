@@ -65,7 +65,7 @@ test("filters: region, patch and rank change the numbers, persist, and reset", a
 
 test("every region and rank is always offered, and ranks are cumulative", async ({ page }) => {
   await page.goto("/#/champions");
-  await expect(page.getByLabel("Region").locator("option")).toHaveCount(18);                 // "all" + all 17 Riot regions
+  await expect(page.getByLabel("Region").locator("option")).toHaveCount(16);                 // "all" + all 15 Riot regions (TH2 and PH2 merged into SG2)
   await expect(page.getByLabel("Region").locator("option", { hasText: "Korea" })).toHaveText(/no data yet/);
   const rank = (re: RegExp) => page.getByLabel("Rank").locator("option", { hasText: re });
   await expect(page.getByLabel("Rank").locator("option").first()).toHaveText(/All ranks \(Iron\+\)/);

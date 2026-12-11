@@ -16,6 +16,8 @@ type Sort = "common" | "winrate";
 /** Draft setup page: the lit build type, rune page and spell pair are what the import writes; a click reports the new choice. */
 export interface BlockPick { sel: PickSetup; variantId: string | null; runeIndex: number | null; spellIndex: number | null; onChange: (next: PickSetup) => void }
 /** Cards (champion page and draft setup page, L.7): solid `surface` (about 4% lighter than the canvas) with the 6% hairline border. */
+/** The Situational list can hold every non-core item (K.9): show this many solid ones, the rest wait behind a button. */
+const SITUATIONAL_SHOWN = 12;
 const CARD_ELEVATED = "rounded-lg border border-line/[0.06] bg-surface p-3";
 
 function WinRate({ wins, games }: { wins: number; games: number }) {
@@ -34,16 +36,18 @@ function Section({ title, hint, stat, children }: { title: string; hint: string;
   </section>);
 }
 
-/** Items without a build path: each with win rate, WPA and games. Items under the "low data" line wait behind a button (unless there are no others). */
-function ItemGrid({ items }: { items: BlockItem[] }) {
+/** Items without a build path: each with win rate, WPA and games. Items under the "low data" line, and anything past `limit`
+ *  (most played come first), wait behind a button (unless there are no solid items to show). */
+function ItemGrid({ items, limit = Infinity }: { items: BlockItem[]; limit?: number }) {
   const [all, setAll] = useState(false), solid = items.filter((i) => sampleBadge(i.games) !== "low");
-  const rare = solid.length ? items.length - solid.length : 0, shown = all || !rare ? items : solid;
+  const base = solid.length ? solid : items, collapsed = base.slice(0, limit), shown = all ? items : collapsed;
+  const hidden = items.length - collapsed.length, capped = base.length > collapsed.length;   // capped: solid items were cut off, not only rare ones
   return (<div className="flex flex-wrap items-start gap-x-2 gap-y-3">{shown.map((it) =>
     <div key={it.id} className="flex flex-col items-center gap-1 w-[58px] text-[11px] leading-none" title={`${it.name}: ${it.games} games`}>
       <GameIcon kind="item" id={it.id} name={it.name} size={34} />
       <WinRate wins={it.wins} games={it.games} />{it.wpa && <Wpa w={it.wpa} />}<span className="text-muted">{it.games.toLocaleString()}</span><LowBadge games={it.games} compact />
     </div>)}
-    {rare > 0 && <button onClick={() => setAll(!all)} aria-expanded={all} className="focus-ring self-center rounded-md border border-line/10 px-2 py-1.5 text-[11px] text-muted hover:text-text hover:bg-raised/60" title="Items with too few games to say much">{all ? "Hide rare" : `+${rare} rare`}</button>}
+    {hidden > 0 && <button onClick={() => setAll(!all)} aria-expanded={all} className="focus-ring self-center rounded-md border border-line/10 px-2 py-1.5 text-[11px] text-muted hover:text-text hover:bg-raised/60" title={capped ? "The less played items" : "Items with too few games to say much"}>{all ? (capped ? "Show fewer" : "Hide rare") : `+${hidden} ${capped ? "more" : "rare"}`}</button>}
   </div>);
 }
 
@@ -65,7 +69,7 @@ function ItemsColumn({ t }: { t: BuildBlockType }) {
     {!order && <p className="text-xs text-muted">{t.timelineGames ? "Not enough finished items in timeline games for a build order." : "No timeline games yet: no start or build order."}</p>}
     {items.rest.length > 0 && <Section title="Then" hint={`Most played of the other items; games of this build usually fill ${items.restSlots} more slot${items.restSlots === 1 ? "" : "s"}`}><ItemGrid items={items.rest} /></Section>}
     {items.bootsOptions.length > 0 && <Section title="Boots options" hint="Other boots players of this build ended with"><ItemGrid items={items.bootsOptions} /></Section>}
-    {items.situational.length > 0 && <Section title="Situational" hint="Every other legendary item players of this build kept"><ItemGrid items={items.situational} /></Section>}
+    {items.situational.length > 0 && <Section title="Situational" hint="Every other legendary item players of this build kept"><ItemGrid items={items.situational} limit={SITUATIONAL_SHOWN} /></Section>}
     <p className="text-[11px] text-muted" title="WPA = win probability added, in percentage points, vs games without the item of the same length and number of finished items. A link, not proof.">Under each item: win rate, WPA, games. A link, not proof.</p>
   </div>);
 }
