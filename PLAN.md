@@ -288,9 +288,9 @@ Context: the Dec 8-9 build work was reverted (tree = `c8ba331`), so the repo sti
 - [x] **O.2** Default patch fallback: when the newest patch has fewer than N games (assumed 500, make it one constant), the default filter uses the last 2 patches; the filter bar says which. API + desktop.
 - [x] **O.3a** DONE Dec 11. Per-rune stats in the API: `runeStats` on every build type (`schema`, `build.ts`, `buildBlock.ts`, `buildView.ts`; no `store.ts` or route change needed). Needs redeploy.
 - [x] **O.3b** DONE Dec 11. Per-rune tooltips (pick rate, shrunk win rate, raw rate, 95% range, games, LOW DATA under 50, `sr-only` text) from `runeStats`: `runeTip.ts` + `RunesColumn.tsx`. Nothing shown on old backends without `runeStats`.
-- [ ] **O.4** Draft model: bot-lane 2v2 matchup term in `draft-engine`, then re-run `scripts/backtest-draft.mjs` at 2-3x the games and keep the term only if the backtest improves.
+- [x] **O.4** Draft model: bot-lane 2v2 matchup term in `draft-engine`, then re-run `scripts/backtest-draft.mjs` at 2-3x the games and keep the term only if the backtest improves.
   - [x] **O.4a** DONE Dec 11. The term as the two cross matchups (ADC v enemy support), measured in the backtest only (`botlane.ts`, `backtest.ts`); the report ends with KEEP or DROP; the script defaults to 450k games. A full duo-v-duo term is too sparse to measure.
-  - [ ] **O.4b** Only on KEEP (owner's run): cross pairs in `store.draftStats` + `DraftStats` schema, engine term with the fitted weights. On DROP: close O.4, no app change.
+  - [x] **O.4b** CLOSED Dec 11, **DROP** (owner's run, 449,292 games): log loss with minus without -0.0000 (se 0.0001). No app change; the backtest keeps reporting the term.
 
 ### D. Overlay (Rust involved; unverified until run on the owner's machine)
 - [x] **D.1** Overlay card content: runes and summoner spells removed; skill order, starting items, build order kept; boots follow the champion-page rule (already did). File: `app/Overlay.tsx`.

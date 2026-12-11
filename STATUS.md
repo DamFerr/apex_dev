@@ -1,7 +1,8 @@
 # STATUS
 
 ## Current State
-- **O.4a DONE (Dec 11):** bot-lane term = ADC v enemy support, both directions, in the backtest only (`packages/draft-engine/src/botlane.ts`, `botLane` in `backtest.ts`). Report ends `VERDICT: KEEP/DROP` (KEEP = positive weight and log loss better by more than 2 x se; prior picked on fit games). App and API unchanged, no redeploy. `scripts/backtest-draft.mjs`: default `--last 450000`, reads row by row. draft-engine 152 tests pass; script ran on a synthetic 450k-game DB (38 s, 1.2 GB). NOT run on real data. Two old strict `tsc` errors in `backtest.ts` (`SweepRow.weights`), tests unaffected.
+- **O.4 CLOSED (Dec 11): bot-lane term DROPPED** (owner's run, 449,292 games, test 89,859: log loss change -0.0000, se 0.0001). No app change; the backtest still reports it. Fitted weights 0.790 / 0.180 / 0.106 vs shipped 0.68 / 0.17 / 0.04: log loss 0.6888 vs 0.6889, left as is. Two old strict `tsc` errors in `backtest.ts` (`SweepRow.weights`).
+- **VPS disk (Dec 11):** 38 GB, 12 GB free, DB 3.7 GB and growing; a backup needs about 2.5x the DB size. Owner asked to keep 3 (`KEEP=3` in crontab, not confirmed). Revisit before the DB reaches ~5 GB (limit old patches or a bigger disk).
 - **Reverted (Dec 9, owner):** `0df7f23`..`7a18c60` (transform merge, purchase order, 5-item build, layout, direct components). Games without a timeline (~75%) only know inventory slot order: never use it as purchase order. No hand-kept item name lists. Build win rates (games of the group) are fine.
 - **Backend is the VPS** (`https://apex-api.damferr.online`, `DEFAULT_BACKEND` in `apps/desktop/src/lib/backend.ts`): `services/api` changes need a redeploy (`docs/DEPLOY.md`). ~25% of games get a timeline; run `scripts/reset-timelines.mjs` after deploy (backup first) if not yet done. Personal Riot key: do NOT make the server public with it.
 - **Needs redeploy if not done:** O.2 (default patch widens under 500 games), O.3a (`runeStats`; O.3b tooltips need it), N.1 (`?games=`), SEA leaderboard fix, champion role fix. M.9 deployed and checked.
@@ -14,12 +15,10 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-**O.4b**, after the owner pastes the backtest report. KEEP: cross pairs in `store.draftStats` and the `DraftStats` schema, engine term with the printed weights (all four, refitted together). DROP: close O.4 in `PLAN.md`, no app change. Also check the other fitted weights against `TERM_WEIGHTS`.
+None queued: ask the owner what comes next. Options: refit `TERM_WEIGHTS` (synergy 0.04 to 0.11, gain only about 0.0001 log loss); VPS disk / data retention; K.7 owner check.
 
 ## Files to Read Next
-1. `PLAN.md` O.4 only.
-2. `packages/draft-engine/src`: `botlane.ts`, `engine.ts`, `real.ts`, `model.ts`.
-3. `services/api/src/store.ts` (`grep -n "draftStats\|roleMatchups"`), `DraftStats` in `packages/schema` (grep).
+1. Only `PLAN.md`, the section for the step the owner picks.
 
 ## Do Not Touch
 - Lockfiles, `node_modules`, `dist`, `target`, `apps/desktop/src-tauri/gen/`, `apps/desktop/src-tauri/icons/`, `test-results`, `playwright-report`, `*.db`.
