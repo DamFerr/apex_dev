@@ -8,7 +8,8 @@ import type { PickSetup } from "./pickSetup";
 import { isTauri } from "./tauri";
 import { summarizeImport, wroteAnything, type ImportOutcome, type ImportStep } from "./importSummary";
 import { toast } from "./toast";
-import { initialDraft, needsPickResume, nextPick, parseLcuMessage, pickFromGameflowSession, reduce, shouldImport, CHAMPION_KEYS, type DraftState, type GameflowSession, type LcuEvent, type Me, type OverlayPick } from "@apex/lcu-core";
+import { useUi } from "./store";
+import { initialDraft, needsPickResume, nextPick, parseLcuMessage, pickFromGameflowSession, reduce, shouldImport, newOwnBan, CHAMPION_KEYS, type DraftState, type GameflowSession, type LcuEvent, type Me, type OverlayPick } from "@apex/lcu-core";
 
 /** Address of the local League client simulator (packages/lcu-mock). Only used by the browser dev preview, never in the desktop app. */
 const DEV_LCU_HOST = "127.0.0.1:8765";
@@ -66,6 +67,8 @@ export const useDraft = create<DraftStore>((set, get) => ({
   dispatch: (e) => {
     const prev = get().draft, next = reduce(prev, e), imp = shouldImport(prev, next, { autoImport: get().autoImport });
     set({ draft: next, overlayPick: nextPick(get().overlayPick, next), ...(next.active && !prev.active ? { imported: null } : {}) });
+    const ban = newOwnBan(prev, next), who = useUi.getState().myRiotId;
+    if (ban && who) useUi.getState().logOwnBan({ riotId: who, champion: ban.champion, role: ban.role, at: Date.now() });
     if (needsPickResume(get().overlayPick, next)) { if (isTauri && !resumeTried) { resumeTried = true; void resumePick(); } }
     else if (next.gameflow !== "GameStart" && next.gameflow !== "InProgress" && next.gameflow !== "Reconnect") resumeTried = false;
     if (!imp) return;

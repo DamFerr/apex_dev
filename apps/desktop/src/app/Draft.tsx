@@ -12,7 +12,7 @@ import { RiotIdPrompt } from "../components/RiotIdPrompt";
 import { LiveGameView } from "./LiveGameView";
 import { familiarity, poolForRole, poolNote, poolZ, recommend, recommendBans, type PoolChampion } from "@apex/draft-engine";
 import { FilterBar } from "../components/FilterBar";
-import { useOwnBans, usePool } from "../lib/api";
+import { usePool } from "../lib/api";
 import { filterCandidates, usePickable } from "../lib/pickable";
 import { BanSuggestions, Recommendations } from "./DraftPanels";
 import { DraftBoard, DraftInsights, useDraftData, useLockedPicks } from "./DraftContext";
@@ -22,7 +22,7 @@ import { Download, Hammer, Maximize2, Minimize2, Swords, Timer, Unplug } from "l
 
 /** A small pill toggle (checkbox inside, so it stays a real, labelled checkbox for keyboard and screen readers). The explanation is the tooltip. */
 function Toggle({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
-  return <label title={hint} className={`h-8 px-3 rounded-full border border-line/10 inline-flex items-center gap-2 text-xs focus-within:ring-2 focus-within:ring-accent/60 ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:bg-raised/40"}`}>
+  return <label title={hint} className={`h-8 px-2.5 rounded-full border border-line/10 inline-flex items-center gap-1.5 whitespace-nowrap text-xs focus-within:ring-2 focus-within:ring-accent/60 ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:bg-raised/40"}`}>
     <input type="checkbox" checked={checked && !disabled} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="size-3.5 accent-[rgb(var(--accent))]" />{label}</label>;
 }
 
@@ -54,16 +54,15 @@ export function Draft() {
   // ... cut down to the role you are playing now: a champion you only play in another role (your top-lane Irelia in a jungle game) is not part of it.
   const pool = useMemo(() => (data && poolAll && me?.role ? new Map(poolForRole(poolAll, me.role, data.roles).map((p) => [p.champion, p] as const)) : null), [data, poolAll, me?.role]);
   const picks = useLockedPicks(draft.slots, useHovers);
-  // Your own ban habit (latest 20 games): ban suggestions lean on what you usually ban, in general and in this role.
-  const bansQ = useOwnBans(myId);
+  // Your own ban habit: the bans YOU made in champ select, recorded from the League client on this computer (see `newOwnBan`), so only games played with Apex running count.
+  const banLog = useUi((s) => s.ownBanLog);
   const habit = useMemo(() => {
-    const b = bansQ.data;
-    if (!b || !champs || !me?.role || b.games === 0) return undefined;
-    const key = new Map(champs.map((c) => [c.id, c.key])), mine = b.byRole.find((r) => r.role === me.role);
-    const count = (list: { champion: string; count: number }[] | undefined) => new Map((list ?? []).flatMap((x) => (key.has(x.champion) ? [[key.get(x.champion)!, x.count] as const] : [])));
-    const all = count(b.all), inRole = count(mine?.bans);
-    return { bans: [...all].map(([champion, n]) => ({ champion, all: n, role: inRole.get(champion) ?? 0 })), totals: { games: b.games, roleGames: mine?.games ?? 0 } };
-  }, [bansQ.data, champs, me?.role]);
+    const mine = banLog.filter((b) => b.riotId === myId);
+    if (!mine.length || !me?.role) return undefined;
+    const all = new Map<number, { all: number; role: number }>();
+    for (const b of mine) { const e = all.get(b.champion) ?? { all: 0, role: 0 }; e.all++; if (b.role === me.role) e.role++; all.set(b.champion, e); }
+    return { bans: [...all].map(([champion, e]) => ({ champion, ...e })), totals: { games: mine.length, roleGames: mine.filter((b) => b.role === me.role).length } };
+  }, [banLog, myId, me?.role]);
   const recs = useMemo(() => {
     if (!data || !champs || !draft.active || !me?.role || me.locked) return [];
     const t0 = performance.now();
@@ -97,14 +96,14 @@ export function Draft() {
     <div className="flex flex-wrap items-center gap-2 mb-5" role="group" aria-label="Draft options">
       {draft.active && lockedKey && <Button variant="ghost" title="Back to the build and rune setup of your locked champion" onClick={() => nav(`/draft/setup/${encodeURIComponent(lockedKey)}${me?.role ? `/${me.role}` : ""}`)}><Hammer size={14} aria-hidden />Open setup</Button>}
       {isTauri && <Button variant="ghost" disabled={!draft.connected || !myKey} title={'Writes the rune page, summoner spells and item set(s) the champion page shows (its best build), named "Apex: <champion>"'} onClick={() => void runImport(myKey, me?.role ?? null)}><Download size={14} aria-hidden />Import now</Button>}
-      <Toggle checked={personalize} onChange={setPersonalize} label="Use my champion pool" disabled={poolMissing !== null} hint={poolMissing ?? "Favours champions you have mastery on and play in this role. Mastery counts more than recent games."} />
-      <Toggle checked={pickableOnly} onChange={setPickableOnly} label="Only champions I can pick" disabled={!pickable} hint={pickable ? "Hides champions you do not own (free rotation counts as owned), so every suggestion can be locked in." : "The League client has not reported which champions you can pick yet, so all champions are shown."} />
-      <Toggle checked={ignoreStrength} onChange={(v) => patchUi({ ignoreStrength: v })} label="Ignore champion win rates" hint={`Ranks by matchups, synergies and team composition only, like DraftGap's option of the same name. Strong champions no longer win just for being strong. The percentages then mean "better than an even draft", not a real win chance.`} />
-      <Toggle checked={useHovers} onChange={(v) => patchUi({ useHovers: v })} label="Count hovered champions" hint="Also counts the champions teammates and opponents are hovering, not only locked picks, in the win bar, composition and suggestions. A hover can change any second, so treat it as a preview. Your own hover is never counted." />
-      <Toggle checked={spells} onChange={setSpells} label="Also set summoner spells" />
-      <Toggle checked={items} onChange={setItems} label="Also import item sets" />
-      <Toggle checked={autoImport} onChange={setAutoImport} label="Auto-import on lock-in" hint="Imports as soon as you lock in." />
-      {isTauri && <Toggle checked={clickActions} onChange={setClickActions} label="Click suggestions in the League client" hint="Adds buttons to the suggestions that act on YOUR own turn: Hover your pick before and during the bans, Ban on your ban turn, Lock in on your pick turn (Ban and Lock in ask you to confirm). One click = one action, nothing happens automatically." />}
+      <Toggle checked={personalize} onChange={setPersonalize} label="My champion pool" disabled={poolMissing !== null} hint={poolMissing ?? "Favours champions you have mastery on and play in this role. Mastery counts more than recent games."} />
+      <Toggle checked={pickableOnly} onChange={setPickableOnly} label="Only pickable" disabled={!pickable} hint={pickable ? "Hides champions you do not own (free rotation counts as owned), so every suggestion can be locked in." : "The League client has not reported which champions you can pick yet, so all champions are shown."} />
+      <Toggle checked={ignoreStrength} onChange={(v) => patchUi({ ignoreStrength: v })} label="Ignore win rates" hint={`Ranks by matchups, synergies and team composition only, like DraftGap's option of the same name. Strong champions no longer win just for being strong. The percentages then mean "better than an even draft", not a real win chance.`} />
+      <Toggle checked={useHovers} onChange={(v) => patchUi({ useHovers: v })} label="Hovered champions" hint="Also counts the champions teammates and opponents are hovering, not only locked picks, in the win bar, composition and suggestions. A hover can change any second, so treat it as a preview. Your own hover is never counted." />
+      <Toggle checked={spells} onChange={setSpells} label="Set spells" hint="Also writes the summoner spells of the build when you import." />
+      <Toggle checked={items} onChange={setItems} label="Item sets" hint="Also writes the item set of the build when you import." />
+      <Toggle checked={autoImport} onChange={setAutoImport} label="Auto-import" hint="Imports the runes, spells and items as soon as you lock in." />
+      {isTauri && <Toggle checked={clickActions} onChange={setClickActions} label="Client clicks" hint="Adds buttons to the suggestions that act on YOUR own turn: Hover your pick before and during the bans, Ban on your ban turn, Lock in on your pick turn (Ban and Lock in ask you to confirm). One click = one action, nothing happens automatically." />}
     </div>
     {!draft.active ? <div className="glass rounded-lg py-16 flex flex-col items-center gap-3 text-sm text-muted"><Swords size={28} aria-hidden />Waiting for champ select…</div> : (
       // Board on top, the assistant panels full width underneath (more room, easier to read). Compact mode puts the panels first.

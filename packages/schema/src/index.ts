@@ -124,10 +124,6 @@ export type BuildArchetype = (typeof PURE_ARCHETYPES)[number] | (typeof MIXED_AR
 export interface MasteryEntry { champion: string; name: string; level: number; points: number }
 
 /** One champion of your pool. `games`/`wins`: your last 20 games on it; `points`: mastery. `byRole`: those games split by role (games whose role is unknown are only in `games`); absent on older backends. */
-/** How often a champion was banned by ONE player in their latest games (a ban is attributed through its pick turn, so this is an estimate). */
-export interface OwnBan { champion: string; count: number }
-/** Your own ban habits over `games` latest games that had a known ban of yours: all roles together, and per role. */
-export interface OwnBans { games: number; all: OwnBan[]; byRole: { role: Role; games: number; bans: OwnBan[] }[] }
 export interface PoolEntry { champion: string; games: number; wins: number; points: number; byRole?: { role: Role; games: number; wins: number }[] }
 
 /** A teammate seen in 2+ of the player's games. `riotId` (`Name#TAG`) is absent when Riot did not send the tag; `name` is always set. */
@@ -232,8 +228,6 @@ export interface ApexApi {
   getMatchDetail(matchId: string, riotId?: string): Promise<MatchDetail>;
   /** `games` = how many latest games the pool counts (20 default, up to 50). */
   getChampionPool(riotId: string, games?: number): Promise<PoolEntry[]>;
-  /** What this player usually bans (latest 20 games, any role and per role). */
-  getOwnBans(riotId: string): Promise<OwnBans>;
   getMastery(riotId: string): Promise<MasteryEntry[]>;
   /** Rank snapshots Apex recorded for this player, oldest first. History starts the first time Apex looked the player up. */
   /** `fresh`: skip the backend's 5 minute profile cache, so a rank change right after a game is seen. */

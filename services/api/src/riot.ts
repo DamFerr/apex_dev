@@ -13,13 +13,13 @@ export const regionOf = (platform: string) => REGION[livePlatform(platform)] ?? 
 /** Account-v1 is served on americas, asia and europe only (Riot: "use ASIA instead" of SEA); the accounts are the same on every cluster. */
 const accountHost = (region: string) => (region === "sea" ? "asia" : region);
 
-export interface RiotParticipant { puuid: string; participantId?: number; champLevel?: number; riotIdGameName?: string; riotIdTagline?: string; summonerName?: string; championName: string; teamId: number; teamPosition: string; win: boolean;
+export interface RiotParticipant { puuid: string; champLevel?: number; riotIdGameName?: string; riotIdTagline?: string; summonerName?: string; championName: string; teamId: number; teamPosition: string; win: boolean;
   kills: number; deaths: number; assists: number; totalMinionsKilled: number; neutralMinionsKilled: number; totalDamageDealtToChampions: number; goldEarned: number; visionScore: number;
   physicalDamageDealtToChampions?: number; magicDamageDealtToChampions?: number; trueDamageDealtToChampions?: number; totalDamageTaken?: number; timeCCingOthers?: number; /** Heals and shields on teammates (Peel data, E.2e); names checked against published Riot typings, not a live match. Absent on older games. */ totalHealsOnTeammates?: number; totalDamageShieldedOnTeammates?: number;
   championId?: number; individualPosition?: string; item0?: number; item1?: number; item2?: number; item3?: number; item4?: number; item5?: number; item6?: number;
   summoner1Id?: number; summoner2Id?: number; perks?: { styles: { style?: number; selections: { perk: number }[] }[]; statPerks?: { offense: number; flex: number; defense: number } } }
 export interface RiotMatch { metadata: { matchId: string }; info: { gameDuration: number; gameCreation: number; gameEndTimestamp?: number; queueId: number; gameVersion?: string; participants: RiotParticipant[];
-  teams?: { teamId: number; bans: { championId: number; pickTurn?: number }[] }[] } }
+  teams?: { teamId: number; bans: { championId: number }[] }[] } }
 /** Match-v5 timeline, only the parts Apex reads. `info.participants` pairs each participantId with a puuid; that list is the mapping, NOT the position in `metadata.participants` (the two orders differ in real games). */
 export interface RiotTimelineEvent { type: string; timestamp: number; participantId?: number; itemId?: number; beforeId?: number; afterId?: number; skillSlot?: number; levelUpType?: string }
 /** One per-minute snapshot of a player in a timeline frame (names as in Riot's match-v5 typings, NOT checked against a live match). */

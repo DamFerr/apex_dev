@@ -90,7 +90,7 @@ export function BanSuggestions({ bans, role, source, pool, onHover, onBan }: { b
             <span className="w-5 text-sm text-muted">{i + 1}</span>
             {champId(b.champion) && <ChampIconLink id={champId(b.champion)!} name={champName(b.champion)} size={44} />}
             <span className="w-40 shrink-0 text-[1rem] font-medium truncate">{champId(b.champion) ? <ChampLink id={champId(b.champion)!} name={champName(b.champion)} /> : champName(b.champion)}</span>
-            <span className="text-sm text-muted flex-1 min-w-0">{b.usual ? `You banned it ${b.usual}× lately${b.usualInRole ? `, ${b.usualInRole}× in ${role}` : ""}` : b.against ? `Beats your ${champName(b.against)}` : "Strong in general"}</span>
+            <span className="text-sm text-muted flex-1 min-w-0">{b.usual ? `You banned it ${b.usual}×${b.usualInRole ? `, ${b.usualInRole}× as ${role}` : ""} in your recorded games` : b.against ? `Beats your ${champName(b.against)}` : "Strong in general"}</span>
             {(onHover || onBan) && <span className="ml-auto flex items-center gap-2">{onHover && <ActButton label="Hover" hint={`Show ${champName(b.champion)} in your ban slot in the League client`} onAct={() => onHover(b.champion)} />}{onBan && <ActButton label="Ban" confirm hint={`Ban ${champName(b.champion)} in the League client`} onAct={() => onBan(b.champion)} />}</span>}
           </motion.li>))}
       </ul>

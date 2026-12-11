@@ -104,8 +104,6 @@ const NO_FILTER = { platform: "all", patch: "all", rank: "all" };
 export const useFilterOptions = (scoped = true) => { const active = useFilter(), f = scoped ? active : NO_FILTER; return useQuery({ queryKey: [useScope(), "filters", f], queryFn: () => api.getFilterOptions(f), staleTime: 10_000, placeholderData: keepPreviousData }); };
 export const useMastery = (id: string) => useQuery({ queryKey: [useScope(), "mastery", id], queryFn: () => api.getMastery(id), enabled: !!id });
 export const useRankHistory = (id: string) => useQuery({ queryKey: [useScope(), "lphistory", id], queryFn: () => api.getRankHistory(id), enabled: !!id });
-/** What you usually ban (latest 20 games), for ban suggestions. Same games as the pool, so the backend reads no extra matches. */
-export const useOwnBans = (id: string) => useQuery({ queryKey: [useScope(), "ownBans", id], queryFn: () => api.getOwnBans(id), enabled: !!id });
 export const usePool = (id: string, games = 20) => useQuery({ queryKey: [useScope(), "pool", id, games], queryFn: () => api.getChampionPool(id, games), enabled: !!id });
 const draftQuery = (scope: string, f: StatsFilter) => queryOptions({ queryKey: [scope, "draftstats", f], queryFn: () => api.getDraftStats(f), staleTime: STATS_STALE_MS });
 export const useDraftStats = () => { const s = useScope(), f = useFilter(); return useQuery({ ...draftQuery(s, f), placeholderData: keepSameScope(s) }); };

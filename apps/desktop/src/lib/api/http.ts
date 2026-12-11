@@ -59,6 +59,5 @@ export function createHttpApi(base: () => string): ApexApi {
     getLiveGame: (id) => get(`/v1/live/${encodeURIComponent(id)}`),
     getLiveRoleHistory: (id) => get(`/v1/live/${encodeURIComponent(id)}/roles`),
     getChampionPool: (id, games) => get(`${player(id)}/pool`, games ? { games: String(games) } : {}),
-    getOwnBans: (id) => get(`${player(id)}/bans`),
   };
 }

@@ -8,9 +8,11 @@ export interface DraftState {
   bans: { ally: number[]; enemy: number[] }; banning: boolean; secondsLeft: number; localLocked: LocalLock | null;
   /** Your own unfinished client actions. `pick`: the pick action id (also during the ban phase, before your turn), `pickLive`: it is your pick turn now (you may lock in). `ban`: your ban action id, only while it is your ban turn. */
   myActions: { pick: number | null; pickLive: boolean; ban: number | null };
+  /** The champion YOU banned (your completed ban action in this champ select), 0 until you have. Read from the client, so it is exact. */
+  myBan: number;
 }
 export const initialDraft: DraftState = {
-  connected: false, gameflow: "None", active: false, slots: [], bans: { ally: [], enemy: [] }, banning: false, secondsLeft: 0, localLocked: null, myActions: { pick: null, pickLive: false, ban: null },
+  connected: false, gameflow: "None", active: false, slots: [], bans: { ally: [], enemy: [] }, banning: false, secondsLeft: 0, localLocked: null, myActions: { pick: null, pickLive: false, ban: null }, myBan: 0,
 };
 
 const ROLE_MAP: Record<string, Role> = { top: "TOP", jungle: "JUNGLE", middle: "MID", bottom: "ADC", utility: "SUPPORT" };
@@ -41,7 +43,14 @@ function fromSession(s: DraftState, session: ChampSelectSession): DraftState {
     bans: { ally: banned(true, session.bans?.myTeamBans ?? []), enemy: banned(false, session.bans?.theirTeamBans ?? []) },
     myActions: { pick: myPick?.id ?? null, pickLive: myPick?.isInProgress === true, ban: banPhase && myBan?.isInProgress === true ? myBan.id : null },
     localLocked: me ? { championId: me.championId, role: me.role } : null,
+    myBan: session.actions.flat().find((a) => a.type === "ban" && a.completed && a.actorCellId === session.localPlayerCellId && a.championId > 0)?.championId ?? 0,
   };
+}
+
+/** Your ban, the moment the client reports it (0 -> a champion), with the role you play. Null otherwise, so one game is recorded once. */
+export function newOwnBan(prev: DraftState, next: DraftState): { champion: number; role: Role | null } | null {
+  if (prev.myBan > 0 || next.myBan <= 0) return null;
+  return { champion: next.myBan, role: next.slots.find((x) => x.isLocal)?.role ?? null };
 }
 
 /** Pure reducer: all champ select logic lives here so it can be unit tested without the game. */
