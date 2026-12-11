@@ -78,6 +78,8 @@ export function makeStore(db: DatabaseSync) {
     } catch (e) { db.exec("ROLLBACK"); throw e; }
   }
   db.exec("CREATE INDEX IF NOT EXISTS m_tl ON matches(tl_state, ended_at)");
+  // M.3c: ban counts join bans to matches by match id; without this index every join scanned all bans (about 6 million rows). The first start after the update builds it once (several seconds).
+  db.exec("CREATE INDEX IF NOT EXISTS b_match ON bans(match_id)");
   // Games stored before champion ids were canonicalised (e.g. "FiddleSticks") are renamed to the Data Dragon spelling, so one champion is never split in two. Safe to repeat.
   for (const [riot, dd] of Object.entries(RIOT_CHAMPION_ALIASES)) db.prepare("UPDATE participants SET champion = ? WHERE champion = ?").run(dd, riot);
   const q = <T,>(sql: string, ...args: (string | number)[]) => db.prepare(sql).all(...args) as T[];

@@ -75,18 +75,19 @@ describe("caching of the patch endpoints (they scan the whole participants table
   }
   it("answers the same request from the cache for 10 minutes, then scans again", async () => {
     const { app, advance, scans } = await counted();
-    for (const url of ["/v1/champions/Ahri/patches", "/v1/patch-trends?role=TOP"]) {
+    // M.3c: patch trends scan one patch at a time (2 patches when cold); after 10 minutes only the newest patch is scanned again (the older one lives a day)
+    for (const [url, cold, again] of [["/v1/champions/Ahri/patches", 1, 1], ["/v1/patch-trends?role=TOP", 2, 1]] as const) {
       const before = scans(), first = (await get(app, url)).json();
-      expect(scans()).toBe(before + 1);
-      expect((await get(app, url)).json()).toEqual(first); expect(scans()).toBe(before + 1); // cached
-      advance(9 * 60_000); await get(app, url); expect(scans()).toBe(before + 1);
-      advance(2 * 60_000); await get(app, url); expect(scans()).toBe(before + 2); // older than 10 minutes
+      expect(scans()).toBe(before + cold);
+      expect((await get(app, url)).json()).toEqual(first); expect(scans()).toBe(before + cold); // cached
+      advance(9 * 60_000); await get(app, url); expect(scans()).toBe(before + cold);
+      advance(2 * 60_000); await get(app, url); expect(scans()).toBe(before + cold + again); // older than 10 minutes
     }
   });
   it("keeps different filters apart and never caches an error", async () => {
     const { app, scans } = await counted();
     await get(app, "/v1/patch-trends?role=TOP"); await get(app, "/v1/patch-trends?role=TOP&region=euw1");
-    expect(scans()).toBe(2);
+    expect(scans()).toBe(4);   // 2 patches per filter
     expect((await get(app, "/v1/patch-trends")).statusCode).toBe(400); expect((await get(app, "/v1/patch-trends")).statusCode).toBe(400);
     expect((await get(app, "/v1/patch-trends?role=TOP")).json().rows.length).toBeGreaterThan(0);
   });

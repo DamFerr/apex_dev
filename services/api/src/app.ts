@@ -365,10 +365,20 @@ export async function buildApp(deps: Deps) {
     if (!role) throw new HttpError(400, "role is required (TOP, JUNGLE, MID, ADC or SUPPORT)");
     return cachedScan(`trends:${JSON.stringify(req.query)}`, () => patchTrends(role, req.query));
   });
+  /**
+   * M.3c: champion rows of ONE patch, cached per patch. An older patch hardly changes (the collector only adds late games), so it lives 24 hours and is read from the
+   * persistent cache after a restart; only the newest patch is rescanned every 10 minutes (small). Each scan is synchronous and blocks the server, so the loop yields in between.
+   */
+  async function patchRows(f: ReturnType<typeof patchScope>, patch: string) {
+    await new Promise((r) => setImmediate(r));
+    return cached(`prows:${patch}:${JSON.stringify({ platform: f.platform, brackets: f.brackets })}`, patch === store.latestPatch() ? 10 * MIN : 24 * 60 * MIN, async () => store.championRowsByPatch({ ...f, patches: [patch] }));
+  }
   async function patchTrends(role: Role, query: { region?: string; rank?: string }): Promise<PatchTrends> {
     const f = patchScope(query), [patch, previous] = f.patches ?? [];
     if (!patch || !previous) return { patch: patch ?? null, previous: null, role, rows: [] };
-    const data = await dd(), { matches, bans, rows: scanRows } = memoScan(`trendscan:${JSON.stringify({ region: query.region, rank: query.rank })}`, () => ({ matches: store.matchesByPatch(f), bans: store.bansByPatch(f), rows: store.championRowsByPatch(f) })), byId = new Map([...data.champs].map(([key, c]) => [c.id, { key, name: c.name }]));
+    const two = { ...f, patches: [patch, previous] };   // M.3c: only these two patches are compared, so only they are scanned (the scan used to cover all 5 and took 53 s)
+    const data = await dd(), { matches, bans } = memoScan(`trendscan:${JSON.stringify({ region: query.region, rank: query.rank })}`, () => ({ matches: store.matchesByPatch(two), bans: store.bansByPatch(two) })),
+      scanRows = [...(await patchRows(two, patch)), ...(await patchRows(two, previous))], byId = new Map([...data.champs].map(([key, c]) => [c.id, { key, name: c.name }]));
     type Acc = { all: number; role: Record<string, { games: number; wins: number }> };
     const per = new Map<string, Acc>();
     for (const r of scanRows) {
