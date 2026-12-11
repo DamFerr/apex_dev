@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildApp } from "./app";
 import { fakeDD, fakeRiot, idleCollector, memoryCache, seededStore } from "./testkit";
 
-/** M.4: the profile radar and the recap compare against averages that scan every game row, so those are kept for 10 minutes. */
+/** M.4: the profile radar and the recap compare against averages that scan every game row, so those are kept for 6 hours (M.3b; each scan blocks the server). */
 describe("reference averages cache (M.4)", () => {
   const make = async (clock: { t: number }) => {
     const store = seededStore(), riot = fakeRiot();
@@ -11,14 +11,17 @@ describe("reference averages cache (M.4)", () => {
     return { get: (url: string) => app.inject({ method: "GET", url }), radar, averages };
   };
 
-  it("computes the radar reference once, and again after 10 minutes", async () => {
+  it("computes the radar reference once, and again after 6 hours", async () => {
     const clock = { t: Date.now() }, { get, radar } = await make(clock);
     const first = await get("/v1/players/Test%23EUW/radar"), calls = radar.mock.calls.length;
     expect(first.statusCode).toBe(200);
     expect(calls).toBeGreaterThan(0);
     expect((await get("/v1/players/Test%23EUW/radar")).json()).toEqual(first.json());
     expect(radar.mock.calls.length).toBe(calls);
-    clock.t += 11 * 60_000;
+    clock.t += 11 * 60_000;   // still cached after the old 10 minute limit
+    await get("/v1/players/Test%23EUW/radar");
+    expect(radar.mock.calls.length).toBe(calls);
+    clock.t += 6 * 60 * 60_000;
     await get("/v1/players/Test%23EUW/radar");
     expect(radar.mock.calls.length).toBe(calls * 2);
   });
