@@ -53,7 +53,7 @@ Settings > Data > Advanced: set **Backend address** to `https://apex.yourdomain.
 The app on your PC still works with the local backend if you set the address back to `http://127.0.0.1:8787`.
 
 ## Backups (daily, S.4)
-`scripts/backup-db.sh` makes a safe snapshot of the database while the collector keeps running (it uses SQLite `VACUUM INTO`, not a raw file copy), saves it compressed in `~/apex-backups/` and keeps the newest 7.
+`scripts/backup-db.sh` makes a safe snapshot of the database while the collector keeps running (it uses SQLite `VACUUM INTO`, not a raw file copy), saves it compressed in `~/apex-backups/` and keeps the newest 3. It needs about 1.5x the database size while it runs, stops with `Backup FAILED` (see `backup.log`) if that would leave under 2 GB free, removes its temporary files when it fails, and after a good backup deletes any uncompressed `apex-*.db` in that folder.
 ```bash
 cd ~/apex_dev
 chmod +x scripts/backup-db.sh        # once
@@ -63,7 +63,7 @@ crontab -e                           # pick nano if asked, add this line at the 
 ```
 15 4 * * * /root/apex_dev/scripts/backup-db.sh >> /root/apex-backups/backup.log 2>&1
 ```
-(runs every day at 04:15 server time; if you cloned somewhere else than `/root/apex_dev`, change the path). Check later with `ls -lh ~/apex-backups` and `tail ~/apex-backups/backup.log`. Change how many are kept with `KEEP=14 ...` in front of the command.
+(runs every day at 04:15 server time; if you cloned somewhere else than `/root/apex_dev`, change the path). Check later with `ls -lh ~/apex-backups` and `tail ~/apex-backups/backup.log`. Change how many are kept with `KEEP=7 ...` in front of the command.
 
 The backups are on the same server: they protect against a bad update or a deleted volume, NOT against losing the server. To also keep one on your PC (PowerShell): `scp root@<server-ip>:apex-backups/apex-*.db.gz C:\dev\backups\` (or turn on Hetzner's own backups).
 

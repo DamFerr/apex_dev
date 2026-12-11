@@ -2,7 +2,7 @@
 
 ## Current State
 - **O.4 CLOSED (Dec 11): bot-lane term DROPPED** (owner's run, 449,292 games, test 89,859: log loss change -0.0000, se 0.0001). No app change; the backtest still reports it. Fitted weights 0.790 / 0.180 / 0.106 vs shipped 0.68 / 0.17 / 0.04: log loss 0.6888 vs 0.6889, left as is. Two old strict `tsc` errors in `backtest.ts` (`SweepRow.weights`).
-- **VPS disk (Dec 11):** 38 GB, 12 GB free, DB 3.7 GB and growing; a backup needs about 2.5x the DB size. Owner asked to keep 3 (`KEEP=3` in crontab, not confirmed). Revisit before the DB reaches ~5 GB (limit old patches or a bigger disk).
+- **S.7 DONE (Dec 11):** `scripts/backup-db.sh` keeps 3, streams into gzip (peak about 1.5x DB), refuses to start without that plus 2 GB, `flock`, cleans up on failure. Tested with a fake `docker` (success, failed copy, low disk); NOT run on the VPS. `git pull` only, no rebuild. VPS: 38 GB, 12 GB free, DB 3.7 GB and growing.
 - **Reverted (Dec 9, owner):** `0df7f23`..`7a18c60` (transform merge, purchase order, 5-item build, layout, direct components). Games without a timeline (~75%) only know inventory slot order: never use it as purchase order. No hand-kept item name lists. Build win rates (games of the group) are fine.
 - **Backend is the VPS** (`https://apex-api.damferr.online`, `DEFAULT_BACKEND` in `apps/desktop/src/lib/backend.ts`): `services/api` changes need a redeploy (`docs/DEPLOY.md`). ~25% of games get a timeline; run `scripts/reset-timelines.mjs` after deploy (backup first) if not yet done. Personal Riot key: do NOT make the server public with it.
 - **Needs redeploy if not done:** O.2 (default patch widens under 500 games), O.3a (`runeStats`; O.3b tooltips need it), N.1 (`?games=`), SEA leaderboard fix, champion role fix. M.9 deployed and checked.
@@ -15,7 +15,7 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-None queued: ask the owner what comes next. Options: refit `TERM_WEIGHTS` (synergy 0.04 to 0.11, gain only about 0.0001 log loss); VPS disk / data retention; K.7 owner check.
+Owner: pull on the VPS, run the backup once, report the output. Then pick the next step. Options: limit old patches in the DB (deletes data, needs an OK); refit `TERM_WEIGHTS` (gain only about 0.0001 log loss); K.7 owner check.
 
 ## Files to Read Next
 1. Only `PLAN.md`, the section for the step the owner picks.
