@@ -297,6 +297,14 @@ export function makeStore(db: DatabaseSync) {
       const perMin = (n: number | null) => ((n ?? 0) * 60) / r.secs!;
       return { games: r.games, kda: (r.ka ?? 0) / Math.max(1, r.d ?? 0), cs: perMin(r.cs), damage: perMin(r.dmg), gold: perMin(r.gold) };
     },
+    /**
+     * M.3d: the sums behind `radarReference` for EVERY role and rank bracket in ONE pass over the games (about 14 s on 6 million rows, and the server is blocked while it runs),
+     * instead of one such pass per pair. Same conditions as `radarReference`; `referenceFromSums` (radar.ts) turns the rows into a reference.
+     */
+    radarTable(): { role: string; bracket: string | null; games: number; ka: number; d: number; cs: number; dmg: number; gold: number; secs: number }[] {
+      return q(`SELECT p.role role, m.bracket bracket, COUNT(*) games, COALESCE(SUM(p.kills + p.assists), 0) ka, COALESCE(SUM(p.deaths), 0) d, COALESCE(SUM(p.cs), 0) cs, COALESCE(SUM(p.damage), 0) dmg, COALESCE(SUM(p.gold), 0) gold, COALESCE(SUM(m.duration), 0) secs
+        FROM participants p JOIN matches m ON m.id = p.match_id WHERE p.role IS NOT NULL AND p.kills IS NOT NULL AND m.duration >= 300 GROUP BY p.role, m.bracket`);
+    },
     buildRows(champion: string, f: Filter, role?: Role): { keystone: number | null; perks: string | null; items: string; spell1: number | null; spell2: number | null; win: number; skills: string | null; start: string | null; buys: string | null; duration: number }[] {
       const w = filt(f);
       return q(`SELECT p.keystone, p.perks, p.items, p.spell1, p.spell2, p.win, p.skills, p.start, p.buys, m.duration FROM participants p JOIN matches m ON m.id = p.match_id WHERE p.champion = ?${role ? " AND p.role = ?" : ""}${w.sql}`, champion, ...(role ? [role] : []), ...w.args);

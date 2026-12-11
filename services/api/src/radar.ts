@@ -12,6 +12,20 @@ export const MIN_RADAR_SECONDS = 300;
 export interface RadarRefRow { games: number; kda: number; cs: number; damage: number; gold: number }
 export interface PickedReference { values: RadarReference; info: NonNullable<PlayerRadar["reference"]> }
 
+/** Raw sums of the collected games of one role and rank bracket (`store.radarTable`): one row per pair, so ONE scan of the games answers every reference. */
+export interface RadarSums { role: string; bracket: string | null; games: number; ka: number; d: number; cs: number; dmg: number; gold: number; secs: number }
+/**
+ * The same reference as `store.radarReference` (totals over totals), read from the grouped sums: one role, one rank bracket, or all ranks when `bracket` is undefined.
+ * Zeros when there are no games. Pure.
+ */
+export function referenceFromSums(rows: readonly RadarSums[], role: string, bracket?: string): RadarRefRow {
+  const t = { games: 0, ka: 0, d: 0, cs: 0, dmg: 0, gold: 0, secs: 0 };
+  for (const r of rows) if (r.role === role && (bracket === undefined || r.bracket === bracket)) { t.games += r.games; t.ka += r.ka; t.d += r.d; t.cs += r.cs; t.dmg += r.dmg; t.gold += r.gold; t.secs += r.secs; }
+  if (!t.games || !t.secs) return { games: 0, kda: 0, cs: 0, damage: 0, gold: 0 };
+  const perMin = (n: number) => (n * 60) / t.secs;
+  return { games: t.games, kda: t.ka / Math.max(1, t.d), cs: perMin(t.cs), damage: perMin(t.dmg), gold: perMin(t.gold) };
+}
+
 const tierLabel = (t: string) => t[0] + t.slice(1).toLowerCase();
 const roleLabel = (r: Role) => (r === "ADC" ? "ADC" : r[0] + r.slice(1).toLowerCase());
 

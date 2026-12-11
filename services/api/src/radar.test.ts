@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { DatabaseSync } from "./sqlite";
 import { buildApp } from "./app";
 import { makeStore } from "./store";
-import { MIN_REFERENCE_GAMES, mostPlayedRole, pickReference, toPlayerRadar, toRadarGames, type RadarRefRow } from "./radar";
+import { MIN_REFERENCE_GAMES, mostPlayedRole, pickReference, referenceFromSums, toPlayerRadar, toRadarGames, type RadarRefRow } from "./radar";
 import { fakeDD, fakeRiot, idleCollector, matchFixture, memoryCache, participant, seededStore } from "./testkit";
 import type { Role } from "@apex/schema";
 import type { RiotMatch } from "./riot";
@@ -118,5 +118,17 @@ describe("GET /v1/players/:riotId/overview (shares the game loader with the rada
     const r = (await app.inject({ method: "GET", url: "/v1/players/Test%20Player%23EUW/overview?limit=30" })).json();
     expect(r.games).toBe(25); expect(r.playedWith).toHaveLength(4); expect(r.playedWith[0]).toMatchObject({ games: 25 });
     expect((await app.inject({ method: "GET", url: "/v1/players/Test%20Player%23EUW/overview?limit=5" })).json().games).toBe(5);
+  });
+});
+
+describe("store.radarTable + referenceFromSums (M.3d)", () => {
+  it("gives the same reference as store.radarReference for every role and bracket, from one grouped scan", () => {
+    const s = seededStore(), table = s.radarTable();
+    for (const role of ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]) for (const bracket of [undefined, "EMERALD", "DIAMOND"]) {
+      const want = s.radarReference({ role, ...(bracket ? { bracket } : {}) }), got = referenceFromSums(table, role, bracket);
+      expect(got.games).toBe(want.games);
+      for (const k of ["kda", "cs", "damage", "gold"] as const) expect(got[k]).toBeCloseTo(want[k], 9);
+    }
+    expect(referenceFromSums([], "TOP")).toEqual({ games: 0, kda: 0, cs: 0, damage: 0, gold: 0 });
   });
 });

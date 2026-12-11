@@ -8,7 +8,7 @@ import type { Collector } from "./collector";
 import type { Store } from "./store";
 import { ClientLimiter } from "./clientLimit";
 import { toOverview } from "./overview";
-import { pickReference, toPlayerRadar } from "./radar";
+import { pickReference, referenceFromSums, toPlayerRadar } from "./radar";
 import { HISTORY_GAMES, roleCounts } from "./liveRoleHistory";
 import { toLiveGame, toRecap, toMastery, toMatchDetail, toMatchSummary, toSummoner, perGame, roleOf, type PerGame } from "./mapping";
 import { apexCutoffs } from "./cutoffs";
@@ -87,6 +87,9 @@ export async function buildApp(deps: Deps) {
   };
   /** M.3b: radar and recap reference averages move very slowly but each scan blocks the whole server for seconds, so they live 6 hours (not 10 minutes). */
   const REFERENCE_TTL = 6 * 60 * MIN;
+  /** M.3d: every radar reference (all roles and rank brackets) from ONE scan of the games, kept 6 hours; `/v1/radar-reference` lets the server warm it. */
+  const radarTable = () => memoScan("radartable", () => store.radarTable(), REFERENCE_TTL);
+  app.get("/v1/radar-reference", async () => ({ pairs: radarTable().length }));
   const REGIONS = ["europe", "americas", "asia", "sea"];
   function parseRiotId(raw: string): [string, string] {
     const i = raw.lastIndexOf("#");
@@ -222,7 +225,7 @@ export async function buildApp(deps: Deps) {
     if (req.query.role && !roleOfQuery(req.query.role)) throw new HttpError(400, "Unknown role (TOP, JUNGLE, MID, ADC or SUPPORT)");
     const acct = await identity(req.params.riotId), platform = await homePlatform(acct.puuid), games = await latestGames(acct.puuid, regionOf(platform), filter, OVERVIEW_MAX_GAMES);
     const tier = (await cached(`league:${platform}:${acct.puuid}`, 10 * MIN, () => riot.league(acct.puuid, platform)).catch(() => [])).find((e) => e.queueType === "RANKED_SOLO_5x5")?.tier;
-    return toPlayerRadar(games, acct.puuid, roleOfQuery(req.query.role), (role) => pickReference(role, tier, (bracket) => memoScan(`radar:${role}:${bracket ?? ""}`, () => store.radarReference({ role, ...(bracket ? { bracket } : {}) }), REFERENCE_TTL)));
+    return toPlayerRadar(games, acct.puuid, roleOfQuery(req.query.role), (role) => pickReference(role, tier, (bracket) => referenceFromSums(radarTable(), role, bracket)));
   });
 
   app.get<{ Params: { id: string }; Querystring: { riotId?: string } }>("/v1/matches/:id", async (req) => {

@@ -6,16 +6,16 @@ import { fakeDD, fakeRiot, idleCollector, memoryCache, seededStore } from "./tes
 describe("reference averages cache (M.4)", () => {
   const make = async (clock: { t: number }) => {
     const store = seededStore(), riot = fakeRiot();
-    const radar = vi.spyOn(store, "radarReference"), averages = vi.spyOn(store, "averages");
+    const radar = vi.spyOn(store, "radarTable"), averages = vi.spyOn(store, "averages");
     const app = await buildApp({ riot, cache: memoryCache(), dd: fakeDD, store, collector: idleCollector(riot, store), defaultPlatform: "euw1", now: () => clock.t });
     return { get: (url: string) => app.inject({ method: "GET", url }), radar, averages };
   };
 
-  it("computes the radar reference once, and again after 6 hours", async () => {
+  it("scans for the radar references once for ALL roles and ranks, and again after 6 hours", async () => {
     const clock = { t: Date.now() }, { get, radar } = await make(clock);
     const first = await get("/v1/players/Test%23EUW/radar"), calls = radar.mock.calls.length;
     expect(first.statusCode).toBe(200);
-    expect(calls).toBeGreaterThan(0);
+    expect(calls).toBe(1);   // M.3d: one grouped scan, not one per role and rank
     expect((await get("/v1/players/Test%23EUW/radar")).json()).toEqual(first.json());
     expect(radar.mock.calls.length).toBe(calls);
     clock.t += 11 * 60_000;   // still cached after the old 10 minute limit
@@ -23,7 +23,7 @@ describe("reference averages cache (M.4)", () => {
     expect(radar.mock.calls.length).toBe(calls);
     clock.t += 6 * 60 * 60_000;
     await get("/v1/players/Test%23EUW/radar");
-    expect(radar.mock.calls.length).toBe(calls * 2);
+    expect(radar.mock.calls.length).toBe(2);
   });
 
   it("computes the recap baseline once", async () => {
