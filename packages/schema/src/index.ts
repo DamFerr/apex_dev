@@ -169,7 +169,8 @@ export interface DraftStats {
 export interface StatsFilter { platform: string; patch: string; rank: string }
 export interface FilterOption { id: string; matches: number }
 /** What the collected data actually contains, so the UI only offers filters that have data. `patches` is at most the 5 newest, newest first. Each list counts games under the OTHER two active filters. */
-export interface FilterOptions { platforms: FilterOption[]; ranks: FilterOption[]; patches: FilterOption[] }
+/** `latestPatches` (O.2): the patches the default "latest" covers: the newest alone, or the newest 2 while the newest has too few games. */
+export interface FilterOptions { platforms: FilterOption[]; ranks: FilterOption[]; patches: FilterOption[]; latestPatches?: string[] }
 
 /** Post-game recap: one finished game compared with collected averages, the player's own recent games, and the lobby. */
 export interface RecapMetric {

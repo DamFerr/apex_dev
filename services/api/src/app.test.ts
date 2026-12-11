@@ -255,6 +255,15 @@ describe("filters API", () => {
     // ranks are cumulative: Emerald = Emerald and above
     expect([count(f.ranks, "IRON"), count(f.ranks, "EMERALD"), count(f.ranks, "DIAMOND"), count(f.ranks, "MASTER")]).toEqual([60, 60, 20, 0]);
   });
+  it("O.2: a thin newest patch widens the default \"latest\" to 2 patches, with the filter options saying so", async () => {
+    const wide = await buildApp({ riot, cache: memoryCache(), dd: fakeDD, store: diverse, collector: idleCollector(riot, diverse), defaultPlatform: "euw1", latestMinGames: 100 }); // 26.22 has 40 games
+    const w = (await wide.inject({ method: "GET", url: "/v1/filters" })).json();
+    expect(w.latestPatches).toEqual(["26.22", "26.21"]);
+    expect((await wide.inject({ method: "GET", url: "/v1/champions" })).json().patch).toBe("26.22+26.21");
+    expect((await wide.inject({ method: "GET", url: "/v1/champions?patch=26.22" })).json().patch).toBe("26.22");   // an explicit patch is never widened
+    const enough = await buildApp({ riot, cache: memoryCache(), dd: fakeDD, store: diverse, collector: idleCollector(riot, diverse), defaultPlatform: "euw1", latestMinGames: 40 });
+    expect((await enough.inject({ method: "GET", url: "/v1/filters" })).json().latestPatches).toEqual(["26.22"]);
+  });
   it("counts every menu under the other two active filters (the latest patch by default)", async () => {
     const count = (list: { id: string; matches: number }[], id: string) => list.find((x) => x.id === id)?.matches;
     const latest = (await fget("/v1/filters")).json();                              // latest patch 26.22: only euw1 Emerald games (40)

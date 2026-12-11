@@ -70,15 +70,17 @@ export function FilterBar() {
   useEffect(() => {
     if (o?.patches.length && f.patch !== "latest" && f.patch !== "all" && !o.patches.some((p) => p.id === f.patch)) patch({ statsFilter: { ...f, patch: "latest" } });
   }, [o, f, patch]);
-  const patches: Opt[] = [{ value: "latest", name: "Latest patch", count: o?.patches.length ? o.patches[0].matches : undefined }, { value: "all", name: "Last 5 patches", count: o ? sum(o.patches) : undefined }, ...(o?.patches ?? []).map((p) => ({ value: p.id, name: `Patch ${p.id}`, count: p.matches }))];
+  const patches: Opt[] = [{ value: "latest", name: "Latest patch", count: o?.patches.length ? o.patches.filter((p) => (o.latestPatches ?? [o.patches[0].id]).includes(p.id)).reduce((n, p) => n + p.matches, 0) : undefined }, { value: "all", name: "Last 5 patches", count: o ? sum(o.patches) : undefined }, ...(o?.patches ?? []).map((p) => ({ value: p.id, name: `Patch ${p.id}`, count: p.matches }))];
   // "All ranks" is Iron and above, so Iron has no separate entry.
   const ranks: Opt[] = [{ value: "all", name: "All ranks (Iron+)", count: o ? o.ranks.find((r) => r.id === "IRON")?.matches ?? 0 : undefined }, ...TIERS.slice(1).map((t) => ({ value: t, name: rankLabel(t), count: o?.ranks.find((r) => r.id === t)?.matches ?? 0 }))];
   const current = (key: "platform" | "patch" | "rank") => (key === "rank" ? f.rank.replace("+", "").replace(/^IRON$/, "all") : f[key]); // older saved values
   const field = (label: string, key: Key, opts: Opt[]) => {
     const value = current(key), options = opts.some((x) => x.value === value) ? opts : [...opts, { value, name: `${value} (no data)` }];
     // The pill names the newest patch ("Patch 26.23") instead of "Latest patch"; the tooltip keeps the meaning.
-    const face = key === "patch" && value === "latest" && o?.patches.length ? `Patch ${o.patches[0].id}` : options.find((x) => x.value === value)!.name;
-    const tip = key === "rank" ? "A rank always means that rank and everything above it" : key === "patch" && value === "latest" ? "Latest patch" : undefined;
+    // O.2: while the newest patch has too few games the API widens "latest" to 2 patches; the pill then reads "Patches 26.24 + 26.23".
+    const widened = key === "patch" && value === "latest" && (o?.latestPatches?.length ?? 0) > 1 ? o!.latestPatches!.join(" + ") : undefined;
+    const face = widened ? `Patches ${widened}` : key === "patch" && value === "latest" && o?.patches.length ? `Patch ${o.patches[0].id}` : options.find((x) => x.value === value)!.name;
+    const tip = key === "rank" ? "A rank always means that rank and everything above it" : widened ? `The newest patch has few games, so Latest covers ${widened}` : key === "patch" && value === "latest" ? "Latest patch" : undefined;
     return <FilterField key={key} label={label} k={key} value={value} options={options} face={face} tip={tip} onChange={(v) => patch({ statsFilter: { ...f, [key]: v } })} />;
   };
   return (

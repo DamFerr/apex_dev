@@ -20,12 +20,13 @@ import { TIERS } from "./collector";
 import { computeBuild, isFinished, itemWpas } from "./build";
 import { buildBlocks } from "./buildView";
 import { canonicalChampionId } from "./champions";
+import { latestPatches } from "./latestPatches";
 import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./players";
 import type { Filter } from "./store";
 import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
 import { poolGames } from "./poolWindow";
 
-export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; /** M.7: where the heavy read queries run (the server passes worker threads; default: this thread, as the tests do). */ read?: Read; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean; slowLogMs?: number; log?: (line: string) => void }
+export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; /** M.7: where the heavy read queries run (the server passes worker threads; default: this thread, as the tests do). */ read?: Read; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean; slowLogMs?: number; /** O.2: the newest patch needs this many games for "latest" to mean it alone (0 = never widen; the server passes LATEST_MIN_GAMES). */ latestMinGames?: number; log?: (line: string) => void }
 const ROLE_IDS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
 const MIN = 60_000, DAY = 24 * 60 * MIN;
 /** `?fresh=1` may skip the 5 minute profile cache, but never more often than every 30 s per player: a client cannot turn it into a Riot-call machine (S.5b). */
@@ -259,10 +260,20 @@ export async function buildApp(deps: Deps) {
    * patch: latest (default) | all | 26.22. "all" means the last 5 patches, the only ones Apex keeps. region: all | euw1 ... rank: all | EMERALD.
    * A rank always means that tier AND ABOVE ("EMERALD+" is accepted too). `label` is what the response reports as its patch ("all" or one patch).
    */
+  /** O.2: games of one patch (all regions and ranks), kept 5 minutes so resolving "latest" costs no query per request. */
+  const patchGameMemo = new Map<string, { n: number; at: number }>();
+  const patchGames = (patch: string): number => {
+    const hit = patchGameMemo.get(patch);
+    if (hit && now() - hit.at < 5 * MIN) return hit.n;
+    const n = store.matchCount({ patches: [patch] });
+    patchGameMemo.set(patch, { n, at: now() });
+    return n;
+  };
   function filterOf(q: { patch?: string; region?: string; rank?: string }): Filter & { label: string } {
     const recent = store.recentPatches();
-    const patches = q.patch === "all" ? recent : q.patch && q.patch !== "latest" ? [q.patch] : recent.slice(0, 1);
-    const label = q.patch === "all" ? "all" : q.patch && q.patch !== "latest" ? q.patch : recent[0] ?? "all";
+    const isLatest = !q.patch || q.patch === "latest", wide = isLatest ? latestPatches(recent, patchGames, deps.latestMinGames ?? 0) : undefined; // O.2: a thin newest patch widens "latest" to 2 patches
+    const patches = q.patch === "all" ? recent : !isLatest ? [q.patch!] : wide!.patches;
+    const label = q.patch === "all" ? "all" : !isLatest ? q.patch! : wide!.patches.join("+") || "all";
     const platform = q.region && q.region !== "all" ? q.region.toLowerCase() : undefined;
     let brackets: string[] | undefined;
     if (q.rank && q.rank !== "all") {
@@ -426,7 +437,8 @@ export async function buildApp(deps: Deps) {
   /** Counts follow the active filters (patch, region, rank as on every stats route): each menu shows the games its options would give with the other two filters applied. */
   app.get<{ Querystring: { patch?: string; region?: string; rank?: string } }>("/v1/filters", async (req): Promise<FilterOptions> => {
     const f = store.facets(filterOf(req.query)), count = (list: { id: string; matches: number }[], id: string) => list.find((x) => x.id === id)?.matches ?? 0;
-    return { platforms: PLATFORM_IDS.map((id) => ({ id, matches: count(f.platforms, id) })), patches: f.patches,
+    const latest = latestPatches(store.recentPatches(), patchGames, deps.latestMinGames ?? 0);
+    return { platforms: PLATFORM_IDS.map((id) => ({ id, matches: count(f.platforms, id) })), patches: f.patches, latestPatches: latest.patches,
       ranks: TIERS.map((id, i) => ({ id, matches: TIERS.slice(i).reduce((s, t) => s + count(f.ranks, t), 0) })) };
   });
   app.get<{ Querystring: { patch?: string; region?: string; rank?: string } }>("/v1/draft/data", async (req) => {

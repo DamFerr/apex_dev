@@ -1,3 +1,4 @@
+import { LATEST_MIN_GAMES } from "./latestPatches";
 import { watchEventLoop } from "./slowLog";
 import { buildApp } from "./app";
 import { ALL_PLATFORMS, Collector, TIERS } from "./collector";
@@ -35,7 +36,7 @@ const collector = new Collector(riot, store, { platforms: config.collectPlatform
 // M.7: heavy queries run on 2 worker threads with their own read-only connections, so /health and cached answers keep working while one runs.
 // The workers start on the first query, which is after the cleanup and shrinking above.
 const reads = workerReads(config.dbPath);
-const app = await buildApp({ read: reads.read, riot, cache, dd: ddLoader(), store, collector, defaultPlatform: config.platform, accessToken: config.accessToken, adminToken: config.adminToken, clientRatePerMin: config.clientRatePerMin, trustProxy: config.trustProxy });
+const app = await buildApp({ read: reads.read, riot, cache, dd: ddLoader(), store, collector, defaultPlatform: config.platform, accessToken: config.accessToken, adminToken: config.adminToken, clientRatePerMin: config.clientRatePerMin, trustProxy: config.trustProxy, latestMinGames: LATEST_MIN_GAMES });
 await app.listen({ host: config.host, port: config.port }); // default 127.0.0.1 = this computer only; HOST=0.0.0.0 on a server
 // M.1 warm-up: the stats answers are cached for 10 minutes, so ask for the default views (latest patch AND all patches, the app uses both) right after start and again just after each expiry; the app then rarely hits a cold (slow) request.
 const warm = () => { for (const url of ["/v1/filters", "/v1/champions", "/v1/draft/data", "/v1/champions?patch=all", "/v1/draft/data?patch=all", "/v1/radar-reference", ...["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"].map((r) => `/v1/patch-trends?role=${r}`)]) void app.inject({ method: "GET", url, ...(config.accessToken ? { headers: { authorization: `Bearer ${config.accessToken}` } } : {}) }).catch(() => undefined); };
