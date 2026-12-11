@@ -124,6 +124,10 @@ export type BuildArchetype = (typeof PURE_ARCHETYPES)[number] | (typeof MIXED_AR
 export interface MasteryEntry { champion: string; name: string; level: number; points: number }
 
 /** One champion of your pool. `games`/`wins`: your last 20 games on it; `points`: mastery. `byRole`: those games split by role (games whose role is unknown are only in `games`); absent on older backends. */
+/** How often a champion was banned by ONE player in their latest games (a ban is attributed through its pick turn, so this is an estimate). */
+export interface OwnBan { champion: string; count: number }
+/** Your own ban habits over `games` latest games that had a known ban of yours: all roles together, and per role. */
+export interface OwnBans { games: number; all: OwnBan[]; byRole: { role: Role; games: number; bans: OwnBan[] }[] }
 export interface PoolEntry { champion: string; games: number; wins: number; points: number; byRole?: { role: Role; games: number; wins: number }[] }
 
 /** A teammate seen in 2+ of the player's games. `riotId` (`Name#TAG`) is absent when Riot did not send the tag; `name` is always set. */
@@ -209,7 +213,8 @@ export interface LiveRoleHistory { players: { riotId: string; games: number; rol
 /** Every screen talks to this interface only; the local backend implements it over HTTP. */
 export interface ApexApi {
   getSummoner(riotId: string): Promise<Summoner>;
-  getRecentMatches(riotId: string, limit?: number, queue?: QueueFilter, filter?: MatchFilter): Promise<MatchSummary[]>;
+  /** `onPage` gets everything read so far after each page, so a screen can fill up while the rest loads. */
+  getRecentMatches(riotId: string, limit?: number, queue?: QueueFilter, filter?: MatchFilter, onPage?: (soFar: MatchSummary[]) => void): Promise<MatchSummary[]>;
   /** Teammates seen twice over the latest games of one queue group (default 50, the backend's maximum). */
   getOverview(riotId: string, limit?: number, queue?: QueueFilter): Promise<PlayerOverview>;
   /** Skill radar of the latest games in one role (default: the most played) against the collected Ranked Solo average; `queue` default all. */
@@ -226,6 +231,8 @@ export interface ApexApi {
   /** riotId marks which participant is "you" in the scoreboard (real backend only). */
   getMatchDetail(matchId: string, riotId?: string): Promise<MatchDetail>;
   getChampionPool(riotId: string): Promise<PoolEntry[]>;
+  /** What this player usually bans (latest 20 games, any role and per role). */
+  getOwnBans(riotId: string): Promise<OwnBans>;
   getMastery(riotId: string): Promise<MasteryEntry[]>;
   /** Rank snapshots Apex recorded for this player, oldest first. History starts the first time Apex looked the player up. */
   /** `fresh`: skip the backend's 5 minute profile cache, so a rank change right after a game is seen. */

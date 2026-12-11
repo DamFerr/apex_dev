@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { ApexApi, LadderQueue, LadderTier, MatchFilter, QueueFilter, Role, StatsFilter } from "@apex/schema";
 import { createHttpApi } from "./http";
 import { useUi } from "../store";
@@ -27,6 +27,15 @@ export const useSummoner = (id: string) => useQuery({ queryKey: [useScope(), "su
 export const useMatches = (id: string, limit = 10, queue: QueueFilter = "all", filter: MatchFilter = {}) => {
   const s = useScope();
   return useQuery({ queryKey: [s, "matches", id, limit, queue, filter.champion ?? "", filter.role ?? ""], queryFn: () => api.getRecentMatches(id, limit, queue, filter), enabled: !!id, placeholderData: keepSameId(s, id) });
+};
+/**
+ * Like `useMatches`, but the data is filled in page by page: every page the API client reads is written into the cache at once, so the
+ * profile sidebar shows the first 20 games while the rest still load. `isFilling` is true until the last page arrived.
+ */
+export const useMatchesFilling = (id: string, limit = 50, queue: QueueFilter = "all") => {
+  const s = useScope(), qc = useQueryClient(), key = [s, "matches", id, limit, queue, "", ""];
+  const q = useQuery({ queryKey: key, queryFn: () => api.getRecentMatches(id, limit, queue, {}, (soFar) => qc.setQueryData(key, soFar)), enabled: !!id, placeholderData: keepSameId(s, id) });
+  return { ...q, isFilling: q.isFetching && !q.isPlaceholderData && !!q.data?.length };
 };
 export const useOverview = (id: string, limit = 50, queue: QueueFilter = "all") => {
   const s = useScope();
@@ -95,6 +104,8 @@ const NO_FILTER = { platform: "all", patch: "all", rank: "all" };
 export const useFilterOptions = (scoped = true) => { const active = useFilter(), f = scoped ? active : NO_FILTER; return useQuery({ queryKey: [useScope(), "filters", f], queryFn: () => api.getFilterOptions(f), staleTime: 10_000, placeholderData: keepPreviousData }); };
 export const useMastery = (id: string) => useQuery({ queryKey: [useScope(), "mastery", id], queryFn: () => api.getMastery(id), enabled: !!id });
 export const useRankHistory = (id: string) => useQuery({ queryKey: [useScope(), "lphistory", id], queryFn: () => api.getRankHistory(id), enabled: !!id });
+/** What you usually ban (latest 20 games), for ban suggestions. Same games as the pool, so the backend reads no extra matches. */
+export const useOwnBans = (id: string) => useQuery({ queryKey: [useScope(), "ownBans", id], queryFn: () => api.getOwnBans(id), enabled: !!id });
 export const usePool = (id: string) => useQuery({ queryKey: [useScope(), "pool", id], queryFn: () => api.getChampionPool(id), enabled: !!id });
 const draftQuery = (scope: string, f: StatsFilter) => queryOptions({ queryKey: [scope, "draftstats", f], queryFn: () => api.getDraftStats(f), staleTime: STATS_STALE_MS });
 export const useDraftStats = () => { const s = useScope(), f = useFilter(); return useQuery({ ...draftQuery(s, f), placeholderData: keepSameScope(s) }); };

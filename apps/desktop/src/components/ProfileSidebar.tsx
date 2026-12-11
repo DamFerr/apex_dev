@@ -7,7 +7,7 @@ import { ROLE_LABEL, RoleIcon } from "./RoleIcon";
 import { SkillRadarChart } from "./SkillRadar";
 import { WinRateCell, LowChip, rate } from "./StatRows";
 import { Chip, Skeleton, spring } from "./ui";
-import { useMatches, useOverview, usePool, useRadar } from "../lib/api";
+import { useMatchesFilling, useOverview, usePool, useRadar } from "../lib/api";
 import { profilePath } from "../lib/nav";
 import { useChampName } from "../lib/ddragon";
 import { poolInsight, type PoolShape } from "../lib/poolInsight";
@@ -107,7 +107,7 @@ function PoolChips({ id }: { id: string }) {
  * Computed from the match list the backend already serves, for the queue chosen on the match history. `stacked` = two columns, for the Overview tab on narrow windows.
  */
 export function ProfileSidebar({ id, queue, stacked = false }: { id: string; queue: QueueFilter; stacked?: boolean }) {
-  const q = useMatches(id, OVERVIEW_GAMES, queue), o = useOverview(id, OVERVIEW_GAMES, queue), champName = useChampName();
+  const q = useMatchesFilling(id, OVERVIEW_GAMES, queue), o = useOverview(id, OVERVIEW_GAMES, queue), champName = useChampName();
   const { champs, roles, n } = useMemo(() => {
     const ms = q.data ?? [];
     return { champs: championPerformance(ms).slice(0, 6), roles: rolePerformance(ms), n: ms.length };
@@ -115,7 +115,7 @@ export function ProfileSidebar({ id, queue, stacked = false }: { id: string; que
   const queueLabel = QUEUE_FILTERS.find((f) => f.key === queue)?.label ?? "";
   const top = Math.max(1, ...roles.map((r) => r.games));
   return (
-    <aside aria-label="Performance overview" aria-busy={q.isPlaceholderData} className={`transition-opacity ${q.isPlaceholderData ? "opacity-60" : ""} ${stacked ? "grid grid-cols-2 gap-4 mt-4 items-start" : "space-y-4"}`}>
+    <aside aria-label="Performance overview" aria-busy={q.isPlaceholderData || q.isFilling} className={`transition-opacity ${q.isPlaceholderData ? "opacity-60" : ""} ${stacked ? "grid grid-cols-2 gap-4 mt-4 items-start" : "space-y-4"}`}>
       {q.isLoading && <><Skeleton className="h-64" /><Skeleton className="h-48" /></>}
       {q.isError && <div role="alert" className="glass rounded-lg p-4 text-sm text-bad">{(q.error as Error).message}</div>}
       {q.isSuccess && !q.isPlaceholderData && n === 0 && <div className="glass rounded-lg p-4 text-sm text-muted">No {queueLabel} games in the latest history to summarise.</div>}
@@ -169,7 +169,7 @@ export function ProfileSidebar({ id, queue, stacked = false }: { id: string; que
                 </li>))}
             </ul>
           </Panel>)}
-        <p className={`text-xs text-muted ${stacked ? "col-span-2" : ""}`}>Latest {n} {queueLabel} games, the queue chosen under Match history. Win rates are adjusted for small samples; hover one for the raw rate and its range.</p>
+        <p className={`text-xs text-muted ${stacked ? "col-span-2" : ""}`}>Latest {n}{q.isFilling ? ` of ${OVERVIEW_GAMES}` : ""} {queueLabel} games{q.isFilling ? ", still loading" : ", the queue chosen under Match history"}. Win rates are adjusted for small samples; hover one for the raw rate and its range.</p>
       </>}
     </aside>);
 }

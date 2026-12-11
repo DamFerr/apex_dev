@@ -24,11 +24,12 @@ export function createHttpApi(base: () => string): ApexApi {
   return {
     getSummoner: (id) => get(player(id)),
     getMatchPage: page,
-    getRecentMatches: async (id, limit = 10, queue, f) => {
+    getRecentMatches: async (id, limit = 10, queue, f, onPage) => {
       const items: MatchSummary[] = []; let cursor = 0;
       for (let i = 0; i < MAX_PAGES && items.length < limit; i++) {
         const p = await page(id, cursor, Math.min(PAGE_CAP, limit - items.length), queue, f);
         items.push(...p.items);
+        onPage?.(items.slice(0, limit));
         if (p.nextCursor === null) break;
         cursor = p.nextCursor;
       }
@@ -58,5 +59,6 @@ export function createHttpApi(base: () => string): ApexApi {
     getLiveGame: (id) => get(`/v1/live/${encodeURIComponent(id)}`),
     getLiveRoleHistory: (id) => get(`/v1/live/${encodeURIComponent(id)}/roles`),
     getChampionPool: (id) => get(`${player(id)}/pool`),
+    getOwnBans: (id) => get(`${player(id)}/bans`),
   };
 }

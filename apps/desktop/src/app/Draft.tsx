@@ -12,7 +12,7 @@ import { RiotIdPrompt } from "../components/RiotIdPrompt";
 import { LiveGameView } from "./LiveGameView";
 import { familiarity, poolForRole, poolNote, poolZ, recommend, recommendBans, type PoolChampion } from "@apex/draft-engine";
 import { FilterBar } from "../components/FilterBar";
-import { usePool } from "../lib/api";
+import { useOwnBans, usePool } from "../lib/api";
 import { filterCandidates, usePickable } from "../lib/pickable";
 import { BanSuggestions, Recommendations } from "./DraftPanels";
 import { DraftBoard, DraftInsights, useDraftData, useLockedPicks } from "./DraftContext";
@@ -30,7 +30,7 @@ export function Draft() {
   const d = useDraftData(), { champsQ, champs, stats, data, source } = d, myId = useUi((s) => s.myRiotId);
   const poolSource = "your mastery and recent games";
   const { draft, autoImport, setAutoImport, spells, setSpells, items, setItems, clickActions, setClickActions } = useDraft();
-  const compact = useUi((s) => s.compact), ignoreStrength = useUi((s) => s.ignoreStrength), patchUi = useUi((s) => s.patch);
+  const compact = useUi((s) => s.compact), ignoreStrength = useUi((s) => s.ignoreStrength), patchUi = useUi((s) => s.patch), useHovers = useUi((s) => s.useHovers);
   const canClick = isTauri && clickActions && draft.connected;
   // Champ select first, then the live game of the same match. The tab follows the League client's phase; you can still click the other one.
   const gameOn = draft.gameflow === "GameStart" || isInGame(draft.gameflow);
@@ -53,23 +53,34 @@ export function Draft() {
   }, [poolQ.data, champs]);
   // ... cut down to the role you are playing now: a champion you only play in another role (your top-lane Irelia in a jungle game) is not part of it.
   const pool = useMemo(() => (data && poolAll && me?.role ? new Map(poolForRole(poolAll, me.role, data.roles).map((p) => [p.champion, p] as const)) : null), [data, poolAll, me?.role]);
-  const picks = useLockedPicks(draft.slots);
+  const picks = useLockedPicks(draft.slots, useHovers);
+  // Your own ban habit (latest 20 games): ban suggestions lean on what you usually ban, in general and in this role.
+  const bansQ = useOwnBans(myId);
+  const habit = useMemo(() => {
+    const b = bansQ.data;
+    if (!b || !champs || !me?.role || b.games === 0) return undefined;
+    const key = new Map(champs.map((c) => [c.id, c.key])), mine = b.byRole.find((r) => r.role === me.role);
+    const count = (list: { champion: string; count: number }[] | undefined) => new Map((list ?? []).flatMap((x) => (key.has(x.champion) ? [[key.get(x.champion)!, x.count] as const] : [])));
+    const all = count(b.all), inRole = count(mine?.bans);
+    return { bans: [...all].map(([champion, n]) => ({ champion, all: n, role: inRole.get(champion) ?? 0 })), totals: { games: b.games, roleGames: mine?.games ?? 0 } };
+  }, [bansQ.data, champs, me?.role]);
   const recs = useMemo(() => {
     if (!data || !champs || !draft.active || !me?.role || me.locked) return [];
     const t0 = performance.now();
     const exclude = takenChampions(draft);
+    if (useHovers) for (const s of draft.slots) if (s.team === "ally" && !s.locked && !s.isLocal && s.hoverId > 0) exclude.add(s.hoverId); // a teammate is already on it
     const r = recommend(picks.ally, picks.enemy, me.role, filterCandidates(champs.map((c) => c.key), pickable, pickableOnly), data, {
       exclude, ignoreStrength, limit: 100, // the whole ranked list for the role; the panel shows the top 10 and expands
       personal: (c) => { const p = personalize ? pool?.get(c) : null; return p && (p.points > 0 || p.games > 0) ? { z: poolZ(data.strength(c), p), note: `You: ${poolNote(p)}` } : null; },
     });
     if (import.meta.env.DEV) console.info(`[perf] draft eval ${(performance.now() - t0).toFixed(1)} ms (budget 150)`);
     return r;
-  }, [data, champs, draft.active, draft.slots, draft.bans, picks, me, pool, personalize, pickable, pickableOnly, ignoreStrength]);
+  }, [data, champs, draft.active, draft.slots, draft.bans, picks, me, pool, personalize, pickable, pickableOnly, ignoreStrength, useHovers]);
   const banSuggestions = useMemo(() => {
     if (!data || !champs || !draft.banning || !me?.role) return [];
     const exclude = takenChampions(draft);
-    return recommendBans(me.role, champs.map((c) => c.key), data, personalize && pool ? [...pool.values()].map((p) => ({ champion: p.champion, games: p.games, weight: familiarity(p.points, p.games) })).filter((p) => p.weight > 0) : [], { exclude, limit: 5 });
-  }, [data, champs, draft.banning, draft.slots, draft.bans, me, pool, personalize]);
+    return recommendBans(me.role, champs.map((c) => c.key), data, personalize && pool ? [...pool.values()].map((p) => ({ champion: p.champion, games: p.games, weight: familiarity(p.points, p.games) })).filter((p) => p.weight > 0) : [], { exclude, limit: 5, habit: habit && personalize ? habit : undefined });
+  }, [data, champs, draft.banning, draft.slots, draft.bans, me, pool, personalize, habit]);
   return (<>
     <div className="flex items-center justify-between gap-3 mb-5">
       <h1 className="font-display text-3xl font-semibold tracking-tight">Draft</h1>
@@ -89,6 +100,7 @@ export function Draft() {
       <Toggle checked={personalize} onChange={setPersonalize} label="Use my champion pool" disabled={poolMissing !== null} hint={poolMissing ?? "Favours champions you have mastery on and play in this role. Mastery counts more than recent games."} />
       <Toggle checked={pickableOnly} onChange={setPickableOnly} label="Only champions I can pick" disabled={!pickable} hint={pickable ? "Hides champions you do not own (free rotation counts as owned), so every suggestion can be locked in." : "The League client has not reported which champions you can pick yet, so all champions are shown."} />
       <Toggle checked={ignoreStrength} onChange={(v) => patchUi({ ignoreStrength: v })} label="Ignore champion win rates" hint={`Ranks by matchups, synergies and team composition only, like DraftGap's option of the same name. Strong champions no longer win just for being strong. The percentages then mean "better than an even draft", not a real win chance.`} />
+      <Toggle checked={useHovers} onChange={(v) => patchUi({ useHovers: v })} label="Count hovered champions" hint="Also counts the champions teammates and opponents are hovering, not only locked picks, in the win bar, composition and suggestions. A hover can change any second, so treat it as a preview. Your own hover is never counted." />
       <Toggle checked={spells} onChange={setSpells} label="Also set summoner spells" />
       <Toggle checked={items} onChange={setItems} label="Also import item sets" />
       <Toggle checked={autoImport} onChange={setAutoImport} label="Auto-import on lock-in" hint="Imports as soon as you lock in." />

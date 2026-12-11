@@ -30,11 +30,19 @@ export function useDraftData() {
 export type DraftData = ReturnType<typeof useDraftData>;
 
 /** Locked picks per team (the engine only evaluates locked champions). */
-export function useLockedPicks(slots: Slot[]) {
+/**
+ * The picks the draft model works with: locked champions, and with `includeHovers` also the champions other players are hovering.
+ * Your own hover is never counted (the suggestions are what you choose from); a locked slot always counts with its locked champion.
+ */
+export function useLockedPicks(slots: Slot[], includeHovers = false) {
   return useMemo(() => {
-    const locked = (t: Slot["team"]) => slots.filter((s) => s.team === t && s.locked).map((s) => ({ champion: s.championId, role: s.role }));
-    return { ally: locked("ally"), enemy: locked("enemy") };
-  }, [slots]);
+    const taken = (t: Slot["team"]) => slots.flatMap((s) => {
+      if (s.team !== t) return [];
+      if (s.locked) return [{ champion: s.championId, role: s.role }];
+      return includeHovers && !s.isLocal && s.hoverId > 0 ? [{ champion: s.hoverId, role: s.role }] : [];
+    });
+    return { ally: taken("ally"), enemy: taken("enemy") };
+  }, [slots, includeHovers]);
 }
 
 export function SlotCard({ s, dense }: { s: Slot; dense?: boolean }) {
@@ -66,7 +74,7 @@ export function DraftBoard({ layout = "wide" }: { layout?: "wide" | "stacked" | 
 
 /** Win probability and team composition for the locked picks. Same data and components as the Draft page; `children` (the Draft page's suggestions) sit between the two. */
 export function DraftInsights({ d, slots, active, children }: { d: DraftData; slots: Slot[]; active: boolean; children?: ReactNode }) {
-  const { data, champsQ, statsQ, stats, source } = d, picks = useLockedPicks(slots), ignoreStrength = useUi((s) => s.ignoreStrength);
+  const { data, champsQ, statsQ, stats, source } = d, useHovers = useUi((s) => s.useHovers), picks = useLockedPicks(slots, useHovers), ignoreStrength = useUi((s) => s.ignoreStrength);
   const ev = useMemo(() => (data && active ? evaluate(picks.ally, picks.enemy, data, { ignoreStrength }) : null), [data, active, picks, ignoreStrength]);
   const comps = useMemo(() => {
     if (!data || !active) return null;

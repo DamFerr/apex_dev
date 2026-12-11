@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import cors from "@fastify/cors";
 import Fastify from "fastify";
-import type { LadderPage, LadderPlayer, LadderQueue, LadderRow, MasteryEntry, LiveRoleHistory, ChampionLengths, ChampionPatches, PatchPoint, PatchTrends, PatchTrendRow, ChampionBuild, ChampionDetail, ChampionRelations, RelationLine, ChampionList, FilterOptions, LiveResult, PostGameRecap, ApexCutoffs, PoolEntry, ChampionSummary, MatchPage, RankHistory, Role, StatLine, Summoner } from "@apex/schema";
+import type { LadderPage, LadderPlayer, LadderQueue, LadderRow, MasteryEntry, LiveRoleHistory, ChampionLengths, ChampionPatches, PatchPoint, PatchTrends, PatchTrendRow, ChampionBuild, ChampionDetail, ChampionRelations, RelationLine, ChampionList, FilterOptions, LiveResult, PostGameRecap, ApexCutoffs, PoolEntry, OwnBans, ChampionSummary, MatchPage, RankHistory, Role, StatLine, Summoner } from "@apex/schema";
 import type { Cache } from "./db";
 import type { DD } from "./ddragon";
 import type { Collector } from "./collector";
@@ -23,6 +23,7 @@ import { canonicalChampionId } from "./champions";
 import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./players";
 import type { Filter } from "./store";
 import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
+import { summariseOwnBans } from "./ownBans";
 
 export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; /** M.7: where the heavy read queries run (the server passes worker threads; default: this thread, as the tests do). */ read?: Read; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean; slowLogMs?: number; log?: (line: string) => void }
 const ROLE_IDS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
@@ -493,6 +494,14 @@ export async function buildApp(deps: Deps) {
       const e = pool.get(m.champion) ?? { champion: m.champion, games: 0, wins: 0, points: 0 }; e.points = m.points; pool.set(m.champion, e);
     }
     return [...pool.values()].sort((x, y) => y.games - x.games || y.points - x.points);
+  });
+
+  /** What you usually ban: the latest 20 games (the same cached matches as the pool, so no extra Riot calls), all roles and per role. An estimate: see `ownBanIn`. */
+  app.get<{ Params: { riotId: string } }>("/v1/players/:riotId/bans", async (req): Promise<OwnBans> => {
+    const acct = await identity(req.params.riotId), platform = await homePlatform(acct.puuid), region = regionOf(platform), data = await dd();
+    const ids = await cached<string[]>(`ids:${acct.puuid}:0:20`, 2 * MIN, () => riot.matchIds(acct.puuid, region, 0, 20));
+    const games = await Promise.all(ids.map((id) => matchOf(id, region)));
+    return summariseOwnBans(games, acct.puuid, (key) => data.champs.get(key)?.id);
   });
 
 

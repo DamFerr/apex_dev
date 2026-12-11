@@ -51,23 +51,36 @@ export function poolZ(population: number, e: RolePoolEntry): number {
   return POOL_SCALE * (MASTERY_WEIGHT * MASTERY_MAX_Z * mastery + RECENT_WEIGHT * personalZ(population, e.wins, e.games));
 }
 
-export interface BanSuggestion { champion: number; score: number; pp: number; against?: number }
+/** How often one champion was banned by you: in every role (`all`) and in the role you play now (`role`), plus the games behind each count. */
+export interface BanHabit { champion: number; all: number; role: number }
+export interface BanHabitTotals { games: number; roleGames: number }
+/** Log-odds a champion you ban in EVERY game gains. A usual ban (say a quarter of your games) gains about 1.5, as much as a clearly strong champion's lead. */
+export const HABIT_Z = 6;
+/** 0..1: share of your games with this ban. Games in the current role count double, so a ban you make in this role beats one you make elsewhere. */
+export const habitShare = (h: BanHabit | undefined, t: BanHabitTotals): number => {
+  const denom = 2 * t.roleGames + t.games;
+  return h && denom > 0 ? Math.min(1, (2 * h.role + h.all) / denom) : 0;
+};
+export interface BanSuggestion { champion: number; score: number; pp: number; against?: number; /** Times you banned it in your latest games (any role). */ usual?: number; /** ... and in the role you play now. */ usualInRole?: number }
 /**
  * Who to ban for `role`: champions that are strong in general and, above all, that beat the champions you
  * actually play (weighted by `weight`, e.g. `familiarity`, else by games). Synthetic data for now, same interface for real data later.
  */
 export function recommendBans(role: Role, candidates: number[], data: DraftData, pool: { champion: number; games: number; weight?: number }[],
-  opts: { exclude?: Set<number>; limit?: number } = {}): BanSuggestion[] {
+  opts: { exclude?: Set<number>; limit?: number; /** What you usually ban: adds `HABIT_Z * habitShare` to the score, so your usual bans come first. */ habit?: { bans: BanHabit[]; totals: BanHabitTotals } } = {}): BanSuggestion[] {
+  const habitOf = new Map((opts.habit?.bans ?? []).map((h) => [h.champion, h] as const)), totals = opts.habit?.totals ?? { games: 0, roleGames: 0 };
   const weightOf = (p: { games: number; weight?: number }) => p.weight ?? p.games, total = pool.reduce((s, p) => s + weightOf(p), 0), out: BanSuggestion[] = [];
   for (const c of candidates) {
-    if (opts.exclude?.has(c) || !data.roles(c).includes(role)) continue;
-    let z = logit(data.strength(c, role)), best = 0, against: number | undefined;
+    const h = habitOf.get(c), share = habitShare(h, totals);
+    // A champion you ban is kept even when it is not played in your role (bans are often off-role threats).
+    if (opts.exclude?.has(c) || (share === 0 && !data.roles(c).includes(role))) continue;
+    let z = logit(data.strength(c, role)) + HABIT_Z * share, best = 0, against: number | undefined;
     for (const p of pool) {
       const contribution = 2 * (weightOf(p) / total) * data.matchup(c, p.champion, role);
       z += contribution;
       if (contribution > best) { best = contribution; against = p.champion; }
     }
-    out.push({ champion: c, score: z, pp: toPP(z), against });
+    out.push({ champion: c, score: z, pp: toPP(z), against, ...(h && share > 0 ? { usual: h.all, usualInRole: h.role } : {}) });
   }
   return out.sort((a, b) => b.score - a.score).slice(0, opts.limit ?? 5);
 }
