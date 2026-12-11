@@ -14,7 +14,7 @@ export const DUSTY_MIN_POINTS = 20000;
 export type PoolShape = "focused" | "balanced" | "wide";
 
 export interface PoolInsight {
-  /** Recent games the pool was counted over (the API counts the latest 20). */
+  /** Recent games the pool was counted over (the API counts 20, or 50 on the profile sidebar). */
   games: number;
   champions: number;
   /** Share (0..1) of those games on the 3 most played champions. */

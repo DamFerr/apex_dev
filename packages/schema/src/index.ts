@@ -230,7 +230,8 @@ export interface ApexApi {
   getMatchPage(riotId: string, cursor: number, limit: number, queue?: QueueFilter, filter?: MatchFilter): Promise<MatchPage>;
   /** riotId marks which participant is "you" in the scoreboard (real backend only). */
   getMatchDetail(matchId: string, riotId?: string): Promise<MatchDetail>;
-  getChampionPool(riotId: string): Promise<PoolEntry[]>;
+  /** `games` = how many latest games the pool counts (20 default, up to 50). */
+  getChampionPool(riotId: string, games?: number): Promise<PoolEntry[]>;
   /** What this player usually bans (latest 20 games, any role and per role). */
   getOwnBans(riotId: string): Promise<OwnBans>;
   getMastery(riotId: string): Promise<MasteryEntry[]>;

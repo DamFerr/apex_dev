@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ownBanIn, summariseOwnBans } from "./ownBans";
+import { ownBanIn, poolGames, summariseOwnBans } from "./ownBans";
 import type { RiotMatch } from "./riot";
 
 const match = (me: { id: number; pos: string }, bans: { championId: number; pickTurn?: number }[]): RiotMatch => ({
@@ -34,5 +34,11 @@ describe("summariseOwnBans", () => {
   });
   it("skips games without a known ban or champion", () => {
     expect(summariseOwnBans([match({ id: 3, pos: "TOP" }, [{ championId: 99, pickTurn: 3 }])], "me", idOf).games).toBe(0);
+  });
+});
+
+describe("poolGames", () => {
+  it("defaults to 20 and keeps the value between 20 and 50", () => {
+    expect([undefined, "", "abc", "5", "30", "50", "500"].map(poolGames)).toEqual([20, 20, 20, 20, 30, 50, 50]);
   });
 });

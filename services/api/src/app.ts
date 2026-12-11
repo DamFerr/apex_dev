@@ -23,7 +23,7 @@ import { canonicalChampionId } from "./champions";
 import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./players";
 import type { Filter } from "./store";
 import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
-import { summariseOwnBans } from "./ownBans";
+import { summariseOwnBans, poolGames } from "./ownBans";
 
 export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; /** M.7: where the heavy read queries run (the server passes worker threads; default: this thread, as the tests do). */ read?: Read; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean; slowLogMs?: number; log?: (line: string) => void }
 const ROLE_IDS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
@@ -478,9 +478,10 @@ export async function buildApp(deps: Deps) {
     return { puuid, riotId, champions };
   });
   /** Your own recent champion pool (last 20 games, split by role) plus your top 30 mastery champions, for personalised draft suggestions. */
-  app.get<{ Params: { riotId: string } }>("/v1/players/:riotId/pool", async (req): Promise<PoolEntry[]> => {
+  app.get<{ Params: { riotId: string }; Querystring: { games?: string } }>("/v1/players/:riotId/pool", async (req): Promise<PoolEntry[]> => {
     const acct = await identity(req.params.riotId), platform = await homePlatform(acct.puuid), region = regionOf(platform), data = await dd();
-    const ids = await cached<string[]>(`ids:${acct.puuid}:0:20`, 2 * MIN, () => riot.matchIds(acct.puuid, region, 0, 20));
+    const n = poolGames(req.query.games);   // 20 for the draft; the profile sidebar asks for 50 (the window of its other panels)
+    const ids = await cached<string[]>(`ids:${acct.puuid}:0:${n}`, 2 * MIN, () => riot.matchIds(acct.puuid, region, 0, n));
     const pool = new Map<string, PoolEntry>();
     const games = await Promise.all(ids.map((id) => matchOf(id, region)));   // M.3a: all at once (a cold lookup was 20 Riot calls one after another)
     for (const m of games) {

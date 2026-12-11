@@ -30,3 +30,6 @@ export function summariseOwnBans(games: RiotMatch[], puuid: string, idOf: (key: 
   }
   return { games: n, all: top(all), byRole: [...roles].map(([role, r]) => ({ role, games: r.games, bans: top(r.bans) })) };
 }
+
+/** Games the pool endpoint counts: `?games=` between 20 (default, the draft) and 50 (the profile sidebar). */
+export const poolGames = (raw: string | undefined): number => { const n = Math.floor(Number(raw)); return Number.isFinite(n) ? Math.min(50, Math.max(20, n)) : 20; };

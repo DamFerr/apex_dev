@@ -71,11 +71,11 @@ const kPoints = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(
 
 /**
  * Champion pool chips (P3.1) for the top of Champion performance. All text is visible (no hover needed: the sidebar sits at the window edge and clips tooltips):
- * the spread of the latest 20 games of any queue (`usePool`, not the queue filter), a one-trick flag, and high-mastery champions not played in those games.
+ * the spread of the latest 50 games of any queue (`usePool`, not the queue filter), a one-trick flag, and high-mastery champions not played in those games.
  * Describes what is played, not what is best. Renders nothing under 10 games (see `poolInsight`).
  */
 function PoolChips({ id }: { id: string }) {
-  const pool = usePool(id), champName = useChampName();
+  const pool = usePool(id, OVERVIEW_GAMES), champName = useChampName();
   const p = useMemo(() => poolInsight(pool.data ?? []), [pool.data]);
   if (!p) return null;
   const share = Math.round(p.topShare * 100), top = Math.min(3, p.champions);
