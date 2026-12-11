@@ -1,4 +1,5 @@
 import type { DraftStats, Role } from "@apex/schema";
+import { botLaneTerm, buildCross, crossEdges } from "./botlane";
 import { teamComp } from "./comp";
 import { compTerms, matchupTerms, scalingTerms, strengthTerm, synergyTerms, type Pick } from "./engine";
 import { PAIR_PRIOR, PP, TERM_WEIGHTS, sigmoid } from "./model";
@@ -10,8 +11,8 @@ import { createRealData } from "./real";
  *
  * Method: games are sorted by time and cut into TRAIN (oldest, builds the statistics exactly like `store.draftStats`), FIT (finds term weights)
  * and TEST (reports). Every game's terms come from the engine's own `strengthTerm`, `matchupTerms` and `synergyTerms` using ONLY the TRAIN
- * statistics, so no game ever predicts itself. Composition, scaling and mastery are not tested: they need per-game damage profiles, length
- * buckets or pool data that this backtest does not rebuild.
+ * statistics, so no game ever predicts itself. Composition and scaling are tested from profiles and length buckets rebuilt from TRAIN (J.5c),
+ * the bot-lane cross matchups (O.4) in `botLaneReport`. Mastery is not tested: there is no pool data.
  */
 
 /** Damage to champions by type, damage taken and CC time of one player in one game (the `dmg_p`, `dmg_m`, `dmg_t`, `taken`, `cc` columns); absent on older stored games. */
@@ -179,7 +180,41 @@ export interface BacktestReport { games: { usable: number; train: number; fit: n
    * strength only (what composition adds, paired, negative = helps); `asNow`: the shipped engine plus composition at the engine's own weight 1, minus the shipped engine
    * (negative = the hand-set penalties help, positive = they hurt). `importance`: effect of one sd of each term with the fitted strength + composition weights.
    */
-  composition: { coverage: number; gain: { mean: number; se: number }; asNow: { mean: number; se: number }; importance: { feature: FeatureName; weight: number; sd: number; logOdds: number; pp: number }[] } }
+  composition: { coverage: number; gain: { mean: number; se: number }; asNow: { mean: number; se: number }; importance: { feature: FeatureName; weight: number; sd: number; logOdds: number; pp: number }[] };
+  botLane: BotLaneReport }
+
+/**
+ * O.4: fitted strength + matchup + synergy + bot lane against the fitted model without it, on the test games.
+ * `prior` is the one of `BOT_PRIORS` with the lowest FIT loss; `coverage` = share of test games where the term is not 0;
+ * `gain` = log loss with minus without (negative = helps); `keep` = positive weight AND a gain of more than 2 x se.
+ */
+export interface BotLaneReport { prior: number; weights: { strength: number; matchup: number; synergy: number; botlane: number }; sd: number; pp: number; coverage: number;
+  gain: { mean: number; se: number }; keep: boolean }
+export const BOT_PRIORS = [PAIR_PRIOR, 100, 300, 1000];
+
+function botLaneReport(train: GameRow[], fit: GameRow[], test: GameRow[], stats: DraftStats, fitS: Sample[], testS: Sample[], without: Partial<Record<FeatureName, number>>, min: number, l2: number): BotLaneReport {
+  const keyOf = new Map(stats.champions.map((c, i) => [c.id, i + 1] as const)), data = createRealData(stats, keyOf, () => []);
+  const rows = buildCross(train, min), yF = fitS.map((s) => s.y), yT = testS.map((s) => s.y);
+  const base = (s: Sample) => FEATURES.map((f) => s[f]);
+  const tries = BOT_PRIORS.map((prior) => {
+    const edge = crossEdges(rows, (c, role) => data.strength(keyOf.get(c) ?? -1, role), prior);
+    const term = (games: GameRow[]) => games.map((g) => { // same point of view as `samplesOf`: the team with the lower number
+      const first = Math.min(...g.players.map((p) => p.team));
+      return botLaneTerm(g.players.filter((p) => p.team === first), g.players.filter((p) => p.team !== first), edge);
+    });
+    const X = term(fit).map((b, i) => [...base(fitS[i]), b]), w = fitLogistic(X, yF, l2);
+    const fitLoss = mean(lossesOf(X.map((x) => sigmoid(x.reduce((z, v, j) => z + v * w[j], 0))), yF));
+    return { prior, w, fitLoss, testTerm: term(test) };
+  });
+  const best = tries.reduce((a, b) => (b.fitLoss < a.fitLoss ? b : a));
+  const z = (s: Sample) => FEATURES.reduce((sum, f) => sum + (without[f] ?? 0) * s[f], 0);
+  const lossWithout = lossesOf(testS.map((s) => sigmoid(z(s))), yT);
+  const lossWith = lossesOf(testS.map((s, i) => sigmoid([...base(s), best.testTerm[i]].reduce((sum, v, j) => sum + v * best.w[j], 0))), yT);
+  const d = lossWith.map((l, i) => l - lossWithout[i]), gain = { mean: mean(d), se: sd(d) / Math.sqrt(d.length) };
+  const [strength, matchup, synergy, botlane] = best.w, spread = sd(best.testTerm);
+  return { prior: best.prior, weights: { strength, matchup, synergy, botlane }, sd: spread, pp: botlane * spread * PP,
+    coverage: mean(best.testTerm.map((t) => (t !== 0 ? 1 : 0))), gain, keep: botlane > 0 && gain.mean < -2 * gain.se };
+}
 
 export interface BacktestOptions { trainFrac?: number; fitFrac?: number; min?: number; l2?: number; /** Pair shrinkage prior (default `PAIR_PRIOR`). */ pairPrior?: number }
 
@@ -225,7 +260,8 @@ export function runBacktest(rowsIn: GameRow[], opts: BacktestOptions = {}): Back
   const lossOf = (i: number) => lossesOf(predict(specs[i].weights), yT), cw = specs[9].weights;
   const compImportance = ["strength" as FeatureName, ...COMP_FEATURES].map((feature) => { const s = sd(testS.map((x) => x[feature])), w = cw[feature] ?? 0; return { feature, weight: w, sd: s, logOdds: w * s, pp: w * s * PP }; });
   return { games: { usable: rows.length, train: train.length, fit: fit.length, test: test.length }, models, importance, pairGain: { mean: mean(dPair), se: sd(dPair) / Math.sqrt(dPair.length) },
-    composition: { coverage: mean(testS.map((s) => (s.compOk ? 1 : 0))), gain: paired(lossOf(9), lossStrOnly), asNow: paired(lossOf(8), lossOf(6)), importance: compImportance } };
+    composition: { coverage: mean(testS.map((s) => (s.compOk ? 1 : 0))), gain: paired(lossOf(9), lossStrOnly), asNow: paired(lossOf(8), lossOf(6)), importance: compImportance },
+    botLane: botLaneReport(train, fit, test, stats, fitS, testS, specs[4].weights, min, l2) };
 }
 
 // ---- J.5: how strongly to shrink the pair terms ------------------------------------------------------------------------------------
@@ -275,6 +311,11 @@ export function formatReport(r: BacktestReport): string {
     `  fitted strength + composition vs fitted strength only: log loss ${sg(c.gain)}, ${verdict(c.gain)}.`,
     `  the engine's hand-set penalties (weight 1) added to the shipped engine: log loss ${sg(c.asNow)}, ${verdict(c.asNow)}.`);
   for (const i of c.importance) L.push(`  ${i.feature.padEnd(9)} weight ${i.weight.toFixed(3)}  sd ${i.sd.toFixed(3)}  = ${i.logOdds.toFixed(3)} log-odds, about ${i.pp.toFixed(2)} pp`);
+  const b = r.botLane;
+  L.push("", `Bot-lane 2v2 (O.4: each ADC against the enemy support, on top of strength + matchup + synergy; prior ${b.prior} chosen on the fit games; the term is not 0 in ${pc(b.coverage)} of the test games):`,
+    `  weights: strength ${b.weights.strength.toFixed(3)}, matchup ${b.weights.matchup.toFixed(3)}, synergy ${b.weights.synergy.toFixed(3)}, botlane ${b.weights.botlane.toFixed(3)}  (one sd ${b.sd.toFixed(3)}, about ${b.pp.toFixed(2)} pp)`,
+    `  log loss with the term minus without: ${sg(b.gain)}, ${verdict(b.gain)}.`,
+    `  VERDICT: ${b.keep ? "KEEP the bot-lane term" : "DROP the bot-lane term"}`);
   L.push("", "Weights near 1 mean the engine's scale is right; well under 1 means the term is noisier than it looks (damp it); over 1 means it is under-used.");
   return L.join("\n");
 }
