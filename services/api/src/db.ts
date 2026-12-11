@@ -1,8 +1,16 @@
 import { DatabaseSync } from "./sqlite";
 
 import { timeSql } from "./slowLog";
-/** `log` (the server passes console.warn) turns on the M.5 log of every SQL statement slower than 1 s. */
-export const openDatabase = (path: string, log?: (line: string) => void) => (log ? timeSql(new DatabaseSync(path), log) : new DatabaseSync(path));
+/**
+ * `log` (the server passes console.warn) turns on the M.5 log of every SQL statement slower than 1 s.
+ * M.7: the database runs in WAL mode, so the read-only worker connections (`readOnly`) and the collector's writes do not block each other.
+ */
+export const openDatabase = (path: string, log?: (line: string) => void, readOnly = false) => {
+  const db = new DatabaseSync(path, { readOnly });
+  db.exec("PRAGMA busy_timeout = 5000");
+  if (!readOnly) db.exec("PRAGMA journal_mode = WAL; PRAGMA journal_size_limit = 67108864"); // the -wal file is cut back to 64 MB after a checkpoint
+  return log ? timeSql(db, log) : db;
+};
 /** Tiny key-value cache on SQLite (built into Node, nothing to compile). */
 export interface CacheRow { key: string; value: string; at: number }
 export interface Cache {

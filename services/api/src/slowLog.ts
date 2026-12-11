@@ -1,7 +1,7 @@
 /**
  * M.5 diagnostics: names whatever freezes the server. Node runs the whole API (and the collector's database writes) on ONE thread, and the SQLite scans are synchronous,
  * so one slow query makes every other request, including /health, wait. Two kinds of log line (docker compose logs api):
- *   SLOW handler 53.2 s GET /v1/...   a request whose own handler ran this long (queued requests are NOT counted: only the handler time)
+ *   SLOW handler 53.2 s GET /v1/...   a request that took this long (M.7: including the wait for a free query worker)
  *   LOOP BLOCKED 53.4 s               the server did nothing else for this long (the cause is the SLOW line just before, or the collector / a cleanup)
  */
 export const SLOW_HANDLER_MS = 2000, LOOP_BLOCKED_MS = 3000;

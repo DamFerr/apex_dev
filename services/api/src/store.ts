@@ -40,7 +40,7 @@ export function perksJson(p: RiotMatch["info"]["participants"][number]): string 
 export const LENGTH_EARLY_SEC = 1500, LENGTH_LATE_SEC = 1980;
 /** Bucket edges (seconds) of the win-rate-by-length curve: under 20, 20-25, 25-30, 30-35 and 35+ minutes. */
 export const LENGTH_CURVE_SEC = [1200, 1500, 1800, 2100];
-export function makeStore(db: DatabaseSync) {
+function migrate(db: DatabaseSync): void {
   db.exec(`CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, patch TEXT NOT NULL, bracket TEXT, platform TEXT, ended_at INTEGER NOT NULL, duration INTEGER NOT NULL, blue_win INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS participants (match_id TEXT NOT NULL, puuid TEXT, team INTEGER NOT NULL, champion TEXT NOT NULL, role TEXT, win INTEGER NOT NULL, keystone INTEGER,
       items TEXT NOT NULL, spell1 INTEGER, spell2 INTEGER, kills INTEGER, deaths INTEGER, assists INTEGER, cs INTEGER, damage INTEGER, gold INTEGER);
@@ -82,6 +82,11 @@ export function makeStore(db: DatabaseSync) {
   db.exec("CREATE INDEX IF NOT EXISTS b_match ON bans(match_id)");
   // Games stored before champion ids were canonicalised (e.g. "FiddleSticks") are renamed to the Data Dragon spelling, so one champion is never split in two. Safe to repeat.
   for (const [riot, dd] of Object.entries(RIOT_CHAMPION_ALIASES)) db.prepare("UPDATE participants SET champion = ? WHERE champion = ?").run(dd, riot);
+}
+
+/** `readOnly` (the M.7 worker connections) skips creating and migrating the schema: the main connection has already done that. */
+export function makeStore(db: DatabaseSync, opts: { readOnly?: boolean } = {}) {
+  if (!opts.readOnly) migrate(db);
   const q = <T,>(sql: string, ...args: (string | number)[]) => db.prepare(sql).all(...args) as T[];
   const filt = (f: Filter) => { const c: string[] = [], a: string[] = []; if (f.patches) { if (f.patches.length) { c.push(`m.patch IN (${f.patches.map(() => "?").join(",")})`); a.push(...f.patches); } else c.push("1 = 0"); } if (f.platform) { c.push("m.platform = ?"); a.push(f.platform); } if (f.brackets?.length) { c.push(`m.bracket IN (${f.brackets.map(() => "?").join(",")})`); a.push(...f.brackets); } return { sql: c.map((x) => ` AND ${x}`).join(""), args: a }; };
   const insM = db.prepare("INSERT OR IGNORE INTO matches (id, patch, bracket, platform, ended_at, duration, blue_win, tl_bucket) VALUES (?,?,?,?,?,?,?,?)"), insP = db.prepare("INSERT INTO participants (match_id, puuid, team, champion, role, win, keystone, items, spell1, spell2, kills, deaths, assists, cs, damage, gold, perks, dmg_p, dmg_m, dmg_t, taken, cc, heal, shield) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"), insB = db.prepare("INSERT INTO bans VALUES (?,?)");
@@ -118,7 +123,7 @@ export function makeStore(db: DatabaseSync) {
      * never while the collector writes (server start, before the collector runs). Returns false (and changes nothing) if it cannot run.
      */
     compact(): boolean {
-      try { db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); db.exec("VACUUM"); return true; } catch { return false; }
+      try { db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); db.exec("VACUUM"); db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); return true; } catch { return false; }
     },
     /**
      * Remembers a player's Ranked Solo rank (LP history). A snapshot identical to the latest one is not stored again, so the history only

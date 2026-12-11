@@ -37,4 +37,14 @@ describe("champion page scan reuse (M.6)", () => {
     await get(`/v1/champions/${a}/lengths?patch=all`);
     expect(rows.mock.calls.length).toBe(2);
   });
+
+  it("keeps the all-patches draft stats for 6 hours too", async () => {
+    const store = diverseStore(), riot = fakeRiot(), clock = { t: Date.now() }, draft = vi.spyOn(store, "draftStats");
+    const app = await buildApp({ riot, cache: memoryCache(), dd: fakeDD, store, collector: idleCollector(riot, store), defaultPlatform: "euw1", now: () => clock.t });
+    const get = () => app.inject({ method: "GET", url: "/v1/draft/data?patch=all" });
+    expect((await get()).statusCode).toBe(200);
+    clock.t += 11 * 60_000;
+    await get();
+    expect(draft.mock.calls.length).toBe(1);
+  });
 });

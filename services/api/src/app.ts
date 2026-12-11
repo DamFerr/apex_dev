@@ -10,6 +10,7 @@ import { ClientLimiter } from "./clientLimit";
 import { toOverview } from "./overview";
 import { pickReference, referenceFromSums, toPlayerRadar } from "./radar";
 import { slowHandlerLine } from "./slowLog";
+import { directRead, type Read } from "./reads";
 import { HISTORY_GAMES, roleCounts } from "./liveRoleHistory";
 import { toLiveGame, toRecap, toMastery, toMatchDetail, toMatchSummary, toSummoner, perGame, roleOf, type PerGame } from "./mapping";
 import { apexCutoffs } from "./cutoffs";
@@ -23,7 +24,7 @@ import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./player
 import type { Filter } from "./store";
 import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
 
-export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean; slowLogMs?: number; log?: (line: string) => void }
+export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; /** M.7: where the heavy read queries run (the server passes worker threads; default: this thread, as the tests do). */ read?: Read; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean; slowLogMs?: number; log?: (line: string) => void }
 const ROLE_IDS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
 const MIN = 60_000, DAY = 24 * 60 * MIN;
 /** `?fresh=1` may skip the 5 minute profile cache, but never more often than every 30 s per player: a client cannot turn it into a Riot-call machine (S.5b). */
@@ -34,6 +35,8 @@ const QUEUE_SCAN_PAGE = 20, QUEUE_SCAN_MAX = 40, OVERVIEW_MAX_GAMES = 50, OVERVI
 export async function buildApp(deps: Deps) {
   const { riot, cache, store, collector } = deps,
     dd = async () => { try { return await deps.dd(); } catch { throw new HttpError(502, "Could not load game data from Riot's Data Dragon (offline?)"); } }, now = deps.now ?? (() => Date.now());
+  // M.7: every heavy query goes through `read`, never `store` directly, so the server can run it on a worker thread.
+  const read: Read = deps.read ?? directRead(deps.store);
   const app = Fastify({ logger: false, trustProxy: deps.trustProxy ?? false });
   // Only the app itself (browser dev server or the Tauri window) may call this service.
   await app.register(cors, { origin: [/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^(https?|tauri):\/\/tauri\.localhost$/, "tauri://localhost"] });
@@ -81,16 +84,18 @@ export async function buildApp(deps: Deps) {
   const cachedScan = <T,>(key: string, fn: () => Promise<T>, ttl = 10 * MIN) => cached<T>(`${key}|${store.recentPatches().join(",")}`, ttl, fn);
   /** M.4: the same 10 minutes for the two synchronous reference averages (profile radar, recap), which each scan every game row. In memory only. */
   const memo = new Map<string, { at: number; value: unknown }>();
-  const memoScan = <T,>(key: string, fn: () => T, ttl = 10 * MIN): T => {
+  const memoScan = <T,>(key: string, fn: () => Promise<T>, ttl = 10 * MIN): Promise<T> => {
     const k = `${key}|${store.recentPatches().join(",")}`, hit = memo.get(k);
-    if (hit && now() - hit.at < ttl) return hit.value as T;
-    const value = fn(); memo.set(k, { at: now(), value }); return value;
+    if (hit && now() - hit.at < ttl) return hit.value as Promise<T>;
+    const value = fn(); memo.set(k, { at: now(), value });   // the promise is kept, so requests arriving meanwhile share it
+    value.catch(() => memo.delete(k));
+    return value;
   };
   /** M.3b: radar and recap reference averages move very slowly but each scan blocks the whole server for seconds, so they live 6 hours (not 10 minutes). */
   const REFERENCE_TTL = 6 * 60 * MIN;
   /** M.3d: every radar reference (all roles and rank brackets) from ONE scan of the games, kept 6 hours; `/v1/radar-reference` lets the server warm it. */
-  const radarTable = () => memoScan("radartable", () => store.radarTable(), REFERENCE_TTL);
-  app.get("/v1/radar-reference", async () => ({ pairs: radarTable().length }));
+  const radarTable = () => memoScan("radartable", () => read("radarTable"), REFERENCE_TTL);
+  app.get("/v1/radar-reference", async () => ({ pairs: (await radarTable()).length }));
   const REGIONS = ["europe", "americas", "asia", "sea"];
   function parseRiotId(raw: string): [string, string] {
     const i = raw.lastIndexOf("#");
@@ -229,8 +234,8 @@ export async function buildApp(deps: Deps) {
     const filter = req.query.queue ?? "all"; if (!isQueueFilter(filter)) throw new HttpError(400, "Unknown queue filter");
     if (req.query.role && !roleOfQuery(req.query.role)) throw new HttpError(400, "Unknown role (TOP, JUNGLE, MID, ADC or SUPPORT)");
     const acct = await identity(req.params.riotId), platform = await homePlatform(acct.puuid), games = await latestGames(acct.puuid, regionOf(platform), filter, OVERVIEW_MAX_GAMES);
-    const tier = (await cached(`league:${platform}:${acct.puuid}`, 10 * MIN, () => riot.league(acct.puuid, platform)).catch(() => [])).find((e) => e.queueType === "RANKED_SOLO_5x5")?.tier;
-    return toPlayerRadar(games, acct.puuid, roleOfQuery(req.query.role), (role) => pickReference(role, tier, (bracket) => referenceFromSums(radarTable(), role, bracket)));
+    const tier = (await cached(`league:${platform}:${acct.puuid}`, 10 * MIN, () => riot.league(acct.puuid, platform)).catch(() => [])).find((e) => e.queueType === "RANKED_SOLO_5x5")?.tier, table = await radarTable();
+    return toPlayerRadar(games, acct.puuid, roleOfQuery(req.query.role), (role) => pickReference(role, tier, (bracket) => referenceFromSums(table, role, bracket)));
   });
 
   app.get<{ Params: { id: string }; Querystring: { riotId?: string } }>("/v1/matches/:id", async (req) => {
@@ -272,7 +277,10 @@ export async function buildApp(deps: Deps) {
   const isRealRole = (roleGames: number, champGames: number) => roleGames >= Math.max(2, champGames * 0.1);
 
   /** M.1: the one heavy part (every game row grouped by champion and role, the bans, the match count), cached 10 minutes with single-flight and shared by every role view of the same filters. */
-  const scanOf = (f: ReturnType<typeof filterOf>) => cachedScan(`scan:${JSON.stringify(f)}`, async () => ({ rows: store.championRows(f), bans: store.bans(f), total: store.matchCount(f) }), ttlOf(f));
+  const scanOf = (f: ReturnType<typeof filterOf>) => cachedScan(`scan:${JSON.stringify(f)}`, async () => {
+    const [rows, bans, total] = await Promise.all([read("championRows", f), read("bans", f), read("matchCount", f)]);
+    return { rows, bans, total };
+  }, ttlOf(f));
   /** M.6: views over several patches ("All patches") block the server for many seconds and barely move, so they live 6 hours; one-patch views stay 10 minutes. */
   const ttlOf = (f: { patches?: string[] }) => ((f.patches?.length ?? 0) > 1 ? REFERENCE_TTL : 10 * MIN);
   async function summaries(f: ReturnType<typeof filterOf>, role?: Role): Promise<{ list: ChampionSummary[]; total: number }> {
@@ -309,12 +317,12 @@ export async function buildApp(deps: Deps) {
     if (req.query.lite === "1") return { ...me, totalGames: total, builds: [], runes: [], matchups: [] };
     const data = await dd(), line = (name: string, r: { games: number; wins: number }, id?: number | string): StatLine => ({ name, games: r.games, wins: r.wins, ...(id !== undefined ? { id } : {}) });
     const nameOf = (id: string) => [...data.champs.values()].find((c) => c.id === id)?.name ?? id;
-    const completed = store.items(req.params.id, f).filter((i) => isFinished(data.items.get(i.id))); // finished items only: the one shared rule, which also counts the five support upgrades
-    const wpas = itemWpas(store.buildRows(req.params.id, f), data.items);   // Win Probability Added per item (all roles of this champion)
+    const completed = (await read("items", req.params.id, f)).filter((i) => isFinished(data.items.get(i.id))); // finished items only: the one shared rule, which also counts the five support upgrades
+    const wpas = itemWpas(await read("buildRows", req.params.id, f), data.items);   // Win Probability Added per item (all roles of this champion)
     return { ...me, totalGames: total,
       builds: completed.slice(0, 6).map((i) => ({ ...line(data.items.get(i.id)!.name, i, i.id), ...(wpas.has(i.id) ? { wpa: wpas.get(i.id) } : {}) })),
-      runes: store.keystones(req.params.id, f).map((k) => line(data.runes.get(k.id) ?? `Rune ${k.id}`, k, k.id)),
-      matchups: store.matchups(req.params.id, f).map((m) => line(nameOf(m.name), m, m.name)) };
+      runes: (await read("keystones", req.params.id, f)).map((k) => line(data.runes.get(k.id) ?? `Rune ${k.id}`, k, k.id)),
+      matchups: (await read("matchups", req.params.id, f)).map((m) => line(nameOf(m.name), m, m.name)) };
   }));
 
   /**
@@ -331,7 +339,7 @@ export async function buildApp(deps: Deps) {
     const nameOf = (id: string) => [...data.champs.values()].find((c) => c.id === id)?.name ?? id;
     const line = (r: { champion: string; role: string; games: number; wins: number }): RelationLine => { const b = base.get(`${r.champion}|${r.role}`) ?? { games: r.games, wins: 0 };
       return { champion: r.champion, name: nameOf(r.champion), role: r.role as Role, games: r.games, wins: r.wins, baseGames: b.games, baseWins: b.wins }; };
-    const rel = store.relations(champion, role, f), lane = store.laneDiffs(champion, role, f);
+    const [rel, lane] = await Promise.all([read("relations", champion, role, f), read("laneDiffs", champion, role, f)]);
     return { champion, role, base: own, matchups: rel.matchups.map((r) => { const l = line(r), d = lane.get(r.champion); return d ? { ...l, lane: d } : l; }), synergies: rel.synergies.map(line) };
   }, ttlOf(filterOf(req.query))));
 
@@ -344,7 +352,7 @@ export async function buildApp(deps: Deps) {
     const mine = (await scanOf(f)).rows.filter((r) => r.champion === champion && r.role).sort((a, b) => b.games - a.games);
     const role = roleOfQuery(req.query.role) ?? (mine[0]?.role as Role | undefined);
     if (!role) return { champion, role: null, buckets: [] };
-    return { champion, role, buckets: store.championLengths(champion, role, f) };
+    return { champion, role, buckets: await read("championLengths", champion, role, f) };
   }, ttlOf(filterOf(req.query))));
 
   /** Patch comparisons always span every kept patch (newest first): the patch filter is ignored, region and rank still apply. */
@@ -356,12 +364,12 @@ export async function buildApp(deps: Deps) {
    */
   app.get<{ Params: { id: string }; Querystring: { role?: string; region?: string; rank?: string } }>("/v1/champions/:id/patches", async (req): Promise<ChampionPatches> => cachedScan(`patches:${req.params.id}:${JSON.stringify(req.query)}`, async () => {
     const f = patchScope(req.query), data = await dd(), champion = req.params.id, key = [...data.champs].find(([, c]) => c.id === champion)?.[0];
-    const rows = store.championRowsByPatch(f, champion), perRole = new Map<string, number>();
+    const rows = await read("championRowsByPatch", f, champion), perRole = new Map<string, number>();
     for (const r of rows) if (r.role) perRole.set(r.role, (perRole.get(r.role) ?? 0) + r.games);
     const role = roleOfQuery(req.query.role) ?? ([...perRole].sort((a, b) => b[1] - a[1])[0]?.[0] as Role | undefined);
     if (!role) return { champion, role: null, patches: [] };
     // M.6: the same for every champion, so counted once (it was 3 s per champion opened).
-    const { matches, bans } = memoScan(`patchtotals:${JSON.stringify(f)}`, () => ({ matches: store.matchesByPatch(f), bans: store.bansByPatch(f) }), ttlOf(f));
+    const { matches, bans } = await memoScan(`patchtotals:${JSON.stringify(f)}`, async () => { const [matches, bans] = await Promise.all([read("matchesByPatch", f), read("bansByPatch", f)]); return { matches, bans }; }, ttlOf(f));
     const patches = (f.patches ?? []).map((patch): PatchPoint => { const r = rows.find((x) => x.patch === patch && x.role === role);
       return { patch, games: r?.games ?? 0, wins: r?.wins ?? 0, bans: key !== undefined ? bans.get(`${patch}|${key}`) ?? 0 : 0, matches: matches.get(patch) ?? 0 }; });
     return { champion, role, patches };
@@ -378,17 +386,16 @@ export async function buildApp(deps: Deps) {
   });
   /**
    * M.3c: champion rows of ONE patch, cached per patch. An older patch hardly changes (the collector only adds late games), so it lives 24 hours and is read from the
-   * persistent cache after a restart; only the newest patch is rescanned every 10 minutes (small). Each scan is synchronous and blocks the server, so the loop yields in between.
+   * persistent cache after a restart; only the newest patch is rescanned every 10 minutes (small).
    */
   async function patchRows(f: ReturnType<typeof patchScope>, patch: string) {
-    await new Promise((r) => setImmediate(r));
-    return cached(`prows:${patch}:${JSON.stringify({ platform: f.platform, brackets: f.brackets })}`, patch === store.latestPatch() ? 10 * MIN : 24 * 60 * MIN, async () => store.championRowsByPatch({ ...f, patches: [patch] }));
+    return cached(`prows:${patch}:${JSON.stringify({ platform: f.platform, brackets: f.brackets })}`, patch === store.latestPatch() ? 10 * MIN : 24 * 60 * MIN, () => read("championRowsByPatch", { ...f, patches: [patch] }));
   }
   async function patchTrends(role: Role, query: { region?: string; rank?: string }): Promise<PatchTrends> {
     const f = patchScope(query), [patch, previous] = f.patches ?? [];
     if (!patch || !previous) return { patch: patch ?? null, previous: null, role, rows: [] };
     const two = { ...f, patches: [patch, previous] };   // M.3c: only these two patches are compared, so only they are scanned (the scan used to cover all 5 and took 53 s)
-    const data = await dd(), { matches, bans } = memoScan(`trendscan:${JSON.stringify({ region: query.region, rank: query.rank })}`, () => ({ matches: store.matchesByPatch(two), bans: store.bansByPatch(two) })),
+    const data = await dd(), { matches, bans } = await memoScan(`trendscan:${JSON.stringify({ region: query.region, rank: query.rank })}`, async () => { const [matches, bans] = await Promise.all([read("matchesByPatch", two), read("bansByPatch", two)]); return { matches, bans }; }),
       scanRows = [...(await patchRows(two, patch)), ...(await patchRows(two, previous))], byId = new Map([...data.champs].map(([key, c]) => [c.id, { key, name: c.name }]));
     type Acc = { all: number; role: Record<string, { games: number; wins: number }> };
     const per = new Map<string, Acc>();
@@ -410,7 +417,7 @@ export async function buildApp(deps: Deps) {
   /** Rune pages, summoner spells and final items of collected games for one champion. role is optional; an empty result means no collected games with these filters. */
   app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/build", async (req): Promise<ChampionBuild> => cachedScan(`build:${req.params.id}:${JSON.stringify(req.query)}`, async () => {
     const f = filterOf(req.query), role = roleOfQuery(req.query.role), data = await dd();
-    const rows = store.buildRows(req.params.id, f, role), blocks = buildBlocks(rows, data.items, role ?? null);
+    const rows = await read("buildRows", req.params.id, f, role), blocks = buildBlocks(rows, data.items, role ?? null);
     return { ...computeBuild(req.params.id, role ?? null, rows), ...(blocks.types.length ? { blocks } : {}) };
   }, ttlOf(filterOf(req.query))));
 
@@ -423,7 +430,7 @@ export async function buildApp(deps: Deps) {
   });
   app.get<{ Querystring: { patch?: string; region?: string; rank?: string } }>("/v1/draft/data", async (req) => {
     const f = filterOf(req.query);
-    return cached(`draft:${JSON.stringify(f)}`, 10 * MIN, async () => ({ ...store.draftStats(f), patch: f.label }));
+    return cached(`draft:${JSON.stringify(f)}`, ttlOf(f), async () => ({ ...(await read("draftStats", f)), patch: f.label }));
   });
   /**
    * Today's Master+ cut-offs on one platform (RC.1, RC.4): LP of the last Challenger and Grandmaster seat of the pooled Master+ ladder, so the client can
@@ -510,7 +517,7 @@ export async function buildApp(deps: Deps) {
       const tries = [...(tier ? [{ champion: myChamp, bracket: tier, label: `${tierLabel(tier)} ${champ} ${roleLabel(role)}` }] : []), { champion: myChamp, bracket: undefined, label: `${champ} ${roleLabel(role)}, all ranks` },
         ...(tier ? [{ champion: undefined, bracket: tier, label: `${tierLabel(tier)} ${roleLabel(role)}` }] : []), { champion: undefined, bracket: undefined, label: `${roleLabel(role)}, all ranks` }];
       for (const t of tries) {
-        const a = memoScan(`avg:${role}:${t.champion ?? ""}:${t.bracket ?? ""}`, () => store.averages({ role, champion: t.champion, bracket: t.bracket }), REFERENCE_TTL);
+        const a = await memoScan(`avg:${role}:${t.champion ?? ""}:${t.bracket ?? ""}`, () => read("averages", { role, champion: t.champion, bracket: t.bracket }), REFERENCE_TTL);
         if (a.games >= MIN_BASELINE) { baseline = { label: `${t.label} (Ranked Solo)`, avg: a, games: a.games }; break; }
       }
     }
@@ -538,7 +545,7 @@ export async function buildApp(deps: Deps) {
         entries.set(puuid, await cached(`league:${platform}:${puuid}`, 10 * MIN, () => riot.league(puuid, platform)).catch(() => []));
       }));
       const pop = new Map<string, { games: number; wins: number }>();
-      for (const r of store.championRows({ patches: store.recentPatches(1) })) { const e = pop.get(r.champion) ?? { games: 0, wins: 0 }; e.games += r.games; e.wins += r.wins; pop.set(r.champion, e); }
+      for (const r of await read("championRows", { patches: store.recentPatches(1) })) { const e = pop.get(r.champion) ?? { games: 0, wins: 0 }; e.games += r.games; e.wins += r.wins; pop.set(r.champion, e); }
       return toLiveGame(game, { youPuuid: acct.puuid, champs: data.champs, entries, pop });
     });
   });

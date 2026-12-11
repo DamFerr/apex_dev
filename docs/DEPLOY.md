@@ -72,6 +72,7 @@ The backups are on the same server: they protect against a bad update or a delet
 cd ~/apex_dev
 docker compose stop api
 gunzip -k ~/apex-backups/apex-<date>.db.gz
+docker compose run --rm --no-deps api rm -f /data/apex.db-wal /data/apex.db-shm   # M.7: leftovers of the OLD database would corrupt the restored one
 docker compose cp ~/apex-backups/apex-<date>.db api:/data/apex.db
 docker compose start api
 ```
