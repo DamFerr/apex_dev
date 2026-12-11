@@ -13,7 +13,8 @@ const Heading = ({ children }: { children: ReactNode }) => <div className="text-
 /** One rune (or shard) among the others of its row: the chosen one is lit, the rest are dimmed, like in the game's rune editor. */
 function Pick({ on, children, onClick, label, keystone = false, tip }: { on: boolean; children: ReactNode; onClick?: () => void; label?: string; keystone?: boolean; tip?: string | null }) {
   // inline-flex + shrink-0: the ring hugs the icon exactly (a plain span as a flex item got line-height space below the icon and the ring turned into a tall oval)
-  const cls = `inline-flex shrink-0 rounded-full transition-[opacity,filter] ${on ? (keystone ? "ring-2 ring-gold shadow-[0_0_18px_-2px_rgb(var(--gold)/.7)]" : "ring-2 ring-gold/60 shadow-[0_0_10px_-3px_rgb(var(--gold)/.5)]") : onClick ? "opacity-[.35] grayscale hover:opacity-100 hover:grayscale-0" : "opacity-25 grayscale"}`;
+  // With a tip, the icon box inside (`GameIcon` sets its own `title` = the name, and the innermost title wins) ignores the mouse, so THIS tooltip shows; clicks still reach the button.
+  const cls = `inline-flex shrink-0 rounded-full transition-[opacity,filter] ${tip ? "[&>span]:pointer-events-none " : ""}${on ? (keystone ? "ring-2 ring-gold shadow-[0_0_18px_-2px_rgb(var(--gold)/.7)]" : "ring-2 ring-gold/60 shadow-[0_0_10px_-3px_rgb(var(--gold)/.5)]") : onClick ? "opacity-[.35] grayscale hover:opacity-100 hover:grayscale-0" : "opacity-25 grayscale"}`;
   // With `onClick` (setup page, K.6b) the rune is a button: click it to put it in your own rune page.
   // `tip` (O.3b): pick rate and win rate of this rune in the tooltip, and as text for screen readers (button: in the label; plain icon: a hidden sibling).
   const title = tip ? (label ? `${label}\n${tip}` : tip) : label;
