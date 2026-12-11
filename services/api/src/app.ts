@@ -78,7 +78,7 @@ export async function buildApp(deps: Deps) {
    * collector adds games all the time, so a number is at most 10 minutes old). The key carries the kept patches, so a new patch (or the
    * removal of the oldest one) never serves an answer built for the old window.
    */
-  const cachedScan = <T,>(key: string, fn: () => Promise<T>) => cached<T>(`${key}|${store.recentPatches().join(",")}`, 10 * MIN, fn);
+  const cachedScan = <T,>(key: string, fn: () => Promise<T>, ttl = 10 * MIN) => cached<T>(`${key}|${store.recentPatches().join(",")}`, ttl, fn);
   /** M.4: the same 10 minutes for the two synchronous reference averages (profile radar, recap), which each scan every game row. In memory only. */
   const memo = new Map<string, { at: number; value: unknown }>();
   const memoScan = <T,>(key: string, fn: () => T, ttl = 10 * MIN): T => {
@@ -272,7 +272,9 @@ export async function buildApp(deps: Deps) {
   const isRealRole = (roleGames: number, champGames: number) => roleGames >= Math.max(2, champGames * 0.1);
 
   /** M.1: the one heavy part (every game row grouped by champion and role, the bans, the match count), cached 10 minutes with single-flight and shared by every role view of the same filters. */
-  const scanOf = (f: ReturnType<typeof filterOf>) => cachedScan(`scan:${JSON.stringify(f)}`, async () => ({ rows: store.championRows(f), bans: store.bans(f), total: store.matchCount(f) }));
+  const scanOf = (f: ReturnType<typeof filterOf>) => cachedScan(`scan:${JSON.stringify(f)}`, async () => ({ rows: store.championRows(f), bans: store.bans(f), total: store.matchCount(f) }), ttlOf(f));
+  /** M.6: views over several patches ("All patches") block the server for many seconds and barely move, so they live 6 hours; one-patch views stay 10 minutes. */
+  const ttlOf = (f: { patches?: string[] }) => ((f.patches?.length ?? 0) > 1 ? REFERENCE_TTL : 10 * MIN);
   async function summaries(f: ReturnType<typeof filterOf>, role?: Role): Promise<{ list: ChampionSummary[]; total: number }> {
     const { champs } = await dd(), scan = await scanOf(f), byId = new Map([...champs].map(([key, c]) => [c.id, { key, ...c }])), bans = new Map(scan.bans.map((b) => [b.k, b.n]));
     // Always read every role, so a champion's share in each role is known. Asking for one role then keeps only champions that really play it:
@@ -320,7 +322,7 @@ export async function buildApp(deps: Deps) {
    * games in its role, so the client can compare the pairing with what the two win rates predict. Empty lists = no collected games.
    */
   app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/relations", async (req): Promise<ChampionRelations> => cachedScan(`relations:${req.params.id}:${JSON.stringify(req.query)}`, async () => {
-    const f = filterOf(req.query), data = await dd(), rows = store.championRows(f), champion = req.params.id;
+    const f = filterOf(req.query), data = await dd(), { rows } = await scanOf(f), champion = req.params.id; // M.6: the shared scan, never its own
     const base = new Map(rows.filter((r) => r.role).map((r) => [`${r.champion}|${r.role}`, { games: r.games, wins: r.wins }]));
     const mine = rows.filter((r) => r.champion === champion && r.role).sort((a, b) => b.games - a.games);
     const role = roleOfQuery(req.query.role) ?? (mine[0]?.role as Role | undefined);
@@ -331,7 +333,7 @@ export async function buildApp(deps: Deps) {
       return { champion: r.champion, name: nameOf(r.champion), role: r.role as Role, games: r.games, wins: r.wins, baseGames: b.games, baseWins: b.wins }; };
     const rel = store.relations(champion, role, f), lane = store.laneDiffs(champion, role, f);
     return { champion, role, base: own, matchups: rel.matchups.map((r) => { const l = line(r), d = lane.get(r.champion); return d ? { ...l, lane: d } : l; }), synergies: rel.synergies.map(line) };
-  }));
+  }, ttlOf(filterOf(req.query))));
 
   /**
    * One champion's games and wins per game-length bucket (under 20, 20-25, 25-30, 30-35, 35+ minutes) in one role (default: its busiest). Counts only:
@@ -339,11 +341,11 @@ export async function buildApp(deps: Deps) {
    */
   app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/lengths", async (req): Promise<ChampionLengths> => cachedScan(`lengths:${req.params.id}:${JSON.stringify(req.query)}`, async () => {
     const f = filterOf(req.query), champion = req.params.id;
-    const mine = store.championRows(f).filter((r) => r.champion === champion && r.role).sort((a, b) => b.games - a.games);
+    const mine = (await scanOf(f)).rows.filter((r) => r.champion === champion && r.role).sort((a, b) => b.games - a.games);
     const role = roleOfQuery(req.query.role) ?? (mine[0]?.role as Role | undefined);
     if (!role) return { champion, role: null, buckets: [] };
     return { champion, role, buckets: store.championLengths(champion, role, f) };
-  }));
+  }, ttlOf(filterOf(req.query))));
 
   /** Patch comparisons always span every kept patch (newest first): the patch filter is ignored, region and rank still apply. */
   const patchScope = (q: { region?: string; rank?: string }) => filterOf({ region: q.region, rank: q.rank, patch: "all" });
@@ -358,7 +360,8 @@ export async function buildApp(deps: Deps) {
     for (const r of rows) if (r.role) perRole.set(r.role, (perRole.get(r.role) ?? 0) + r.games);
     const role = roleOfQuery(req.query.role) ?? ([...perRole].sort((a, b) => b[1] - a[1])[0]?.[0] as Role | undefined);
     if (!role) return { champion, role: null, patches: [] };
-    const matches = store.matchesByPatch(f), bans = store.bansByPatch(f);
+    // M.6: the same for every champion, so counted once (it was 3 s per champion opened).
+    const { matches, bans } = memoScan(`patchtotals:${JSON.stringify(f)}`, () => ({ matches: store.matchesByPatch(f), bans: store.bansByPatch(f) }), ttlOf(f));
     const patches = (f.patches ?? []).map((patch): PatchPoint => { const r = rows.find((x) => x.patch === patch && x.role === role);
       return { patch, games: r?.games ?? 0, wins: r?.wins ?? 0, bans: key !== undefined ? bans.get(`${patch}|${key}`) ?? 0 : 0, matches: matches.get(patch) ?? 0 }; });
     return { champion, role, patches };
@@ -409,7 +412,7 @@ export async function buildApp(deps: Deps) {
     const f = filterOf(req.query), role = roleOfQuery(req.query.role), data = await dd();
     const rows = store.buildRows(req.params.id, f, role), blocks = buildBlocks(rows, data.items, role ?? null);
     return { ...computeBuild(req.params.id, role ?? null, rows), ...(blocks.types.length ? { blocks } : {}) };
-  }));
+  }, ttlOf(filterOf(req.query))));
 
   /** Every region and rank is always offered (counts may be zero while the collector fills in). Ranks are cumulative: Emerald = Emerald and above. */
   /** Counts follow the active filters (patch, region, rank as on every stats route): each menu shows the games its options would give with the other two filters applied. */

@@ -278,7 +278,9 @@ Context: the Dec 8-9 build work was reverted (tree = `c8ba331`), so the repo sti
 - [x] **M.2b** DONE Dec 10 2026 (desktop typecheck, 201 unit, web build; e2e not run). `useChampionList` keeps the previous list (dimmed) on Champions and Tier List; hover/focus prefetch on their rows and chips (`useChampionPrefetch`). No redeploy.
 - [x] **M.4** DONE Dec 10 2026 (owner: apply the speed fix everywhere; more than 4 files on purpose). 30 min query cache, startup prefetch, previous answer kept (dimmed) on matches/profile/radar/patch changes/draft, radar and recap averages cached 10 min. Desktop 203 unit, API 442, e2e 82 of 83 (the old TH2/PH2 region count fails). Needs redeploy.
 - [x] **M.3** CLOSED Dec 11 (M.3a DONE Dec 11: pool/recap parallel, patch-trends warmed. M.3b DONE Dec 11: 5 roles share one patch scan, radar/recap references cached 6 h, `scripts/explain-scans.mjs`; M.3c DONE Dec 11: per-patch cached scans, two patches only, `b_match` index; M.3d DONE Dec 11: one grouped radar scan + warm-up; M.3e = recap baseline, only if slow) If still slow after M.1/M.2: Node SQLite (`DatabaseSync`) is synchronous and blocks the whole server while a query runs, so one slow query delays every other request; options: indexes on `participants` for the filter columns (check `EXPLAIN QUERY PLAN`), pre-aggregated tables updated by the collector, or a worker thread for scans.
-- [ ] **M.5** Dec 11 (owner: VPS unreachable about 2 min, often): `slowLog.ts` logs slow handlers and event loop blocks; M.6 = fix the cause the log names.
+- [x] **M.5** Dec 11 (owner: VPS unreachable about 2 min, often): `slowLog.ts` logs slow handlers and event loop blocks; M.6 = fix the cause the log names.
+- [x] **M.6** Dec 11: champion relations/lengths share the cached all-champion scan; multi-patch views cached 6 h.
+- [ ] **M.7** Heavy read queries in a worker thread (WAL + busy_timeout) so one query cannot freeze the server.
 - Backlog: a champion opened from a Tier List role still shows its main role; pass the role along.
 - Backlog: update the e2e region count in `backend.spec.ts` (16 options since TH2/PH2 were removed).
 
