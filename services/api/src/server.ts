@@ -1,3 +1,4 @@
+import { watchEventLoop } from "./slowLog";
 import { buildApp } from "./app";
 import { ALL_PLATFORMS, Collector, TIERS } from "./collector";
 import { config } from "./config";
@@ -34,6 +35,7 @@ const app = await buildApp({ riot, cache, dd: ddLoader(), store, collector, defa
 await app.listen({ host: config.host, port: config.port }); // default 127.0.0.1 = this computer only; HOST=0.0.0.0 on a server
 // M.1 warm-up: the stats answers are cached for 10 minutes, so ask for the default views right after start and again just after each expiry; the app then rarely hits a cold (slow) request.
 const warm = () => { for (const url of ["/v1/filters", "/v1/champions", "/v1/draft/data", "/v1/radar-reference", ...["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"].map((r) => `/v1/patch-trends?role=${r}`)]) void app.inject({ method: "GET", url, ...(config.accessToken ? { headers: { authorization: `Bearer ${config.accessToken}` } } : {}) }).catch(() => undefined); };
+watchEventLoop((line) => console.warn(line));   // M.5: say so in the log whenever the server was frozen for 3 s or more
 warm(); setInterval(warm, 10 * 60_000 + 5_000).unref();
 console.log(`Apex API running on http://${config.host}:${config.port}${config.accessToken ? " (access token required)" : ""}${config.adminToken ? " (admin token for collector start/stop)" : ""} (platform ${config.platform}, limits ${config.ratePerSecond}/s and ${config.ratePer2Min}/2min). The API key is not printed.`);
 if (config.autoCollect) { collector.start(); console.log(`Collector started: ${collector.cfg.platforms.length} regions x ${collector.cfg.tiers.length} ranks, ${collector.cfg.concurrency} workers. Pause it any time from Settings.`); }

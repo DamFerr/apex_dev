@@ -9,6 +9,7 @@ import type { Store } from "./store";
 import { ClientLimiter } from "./clientLimit";
 import { toOverview } from "./overview";
 import { pickReference, referenceFromSums, toPlayerRadar } from "./radar";
+import { slowHandlerLine } from "./slowLog";
 import { HISTORY_GAMES, roleCounts } from "./liveRoleHistory";
 import { toLiveGame, toRecap, toMastery, toMatchDetail, toMatchSummary, toSummoner, perGame, roleOf, type PerGame } from "./mapping";
 import { apexCutoffs } from "./cutoffs";
@@ -22,7 +23,7 @@ import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./player
 import type { Filter } from "./store";
 import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
 
-export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean }
+export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean; slowLogMs?: number; log?: (line: string) => void }
 const ROLE_IDS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
 const MIN = 60_000, DAY = 24 * 60 * MIN;
 /** `?fresh=1` may skip the 5 minute profile cache, but never more often than every 30 s per player: a client cannot turn it into a Riot-call machine (S.5b). */
@@ -126,6 +127,10 @@ export async function buildApp(deps: Deps) {
   }
   const matchOf = (id: string, region: string) => cached<RiotMatch>(`match:${id}`, Infinity, () => riot.match(id, region)); // matches never change
 
+  // M.5: log every handler that ran longer than 2 s (preHandler to send = the handler's own time, without the wait in the queue), so a freeze names its cause.
+  const slowLog = deps.log ?? ((line: string) => console.warn(line)), handlerStart = new WeakMap<object, number>();
+  app.addHook("preHandler", async (req) => { handlerStart.set(req, performance.now()); });
+  app.addHook("onSend", async (req, _reply, payload) => { const t = handlerStart.get(req); const line = t === undefined ? undefined : slowHandlerLine(req.method, req.url, performance.now() - t, deps.slowLogMs); if (line) slowLog(line); return payload; });
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message });
     console.error("Unexpected error:", err instanceof Error ? err.message : err);
