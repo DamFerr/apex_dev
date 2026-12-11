@@ -2,7 +2,7 @@
 
 ## Current State
 - **O.4 CLOSED (Dec 11): bot-lane term DROPPED** (owner's run, 449,292 games, test 89,859: log loss change -0.0000, se 0.0001). No app change; the backtest still reports it. Fitted weights 0.790 / 0.180 / 0.106 vs shipped 0.68 / 0.17 / 0.04: log loss 0.6888 vs 0.6889, left as is. Two old strict `tsc` errors in `backtest.ts` (`SweepRow.weights`).
-- **S.7 DONE (Dec 11):** `scripts/backup-db.sh` keeps 3, streams into gzip (peak about 1.5x DB), refuses to start without that plus 2 GB, `flock`, cleans up on failure. Tested with a fake `docker` (success, failed copy, low disk); NOT run on the VPS. `git pull` only, no rebuild. VPS: 38 GB, 12 GB free, DB 3.7 GB and growing.
+- **S.7 DONE and RUN ON THE VPS (Dec 11, owner):** `scripts/backup-db.sh` keeps 3, streams into gzip, refuses to start without 1.5x DB + 2 GB, `flock`, cleans up on failure. Real run after `git pull`: `Backup ok`, 1.4G file (about 38% of the 3.7 GB DB), disk now 38 GB, 14 GB used, 22 GB free (was 12 free). Only the SQLite ExperimentalWarning shows, harmless. Not seen: the failure paths on the VPS (tested only with a fake `docker`).
 - **Reverted (Dec 9, owner):** `0df7f23`..`7a18c60` (transform merge, purchase order, 5-item build, layout, direct components). Games without a timeline (~75%) only know inventory slot order: never use it as purchase order. No hand-kept item name lists. Build win rates (games of the group) are fine.
 - **Backend is the VPS** (`https://apex-api.damferr.online`, `DEFAULT_BACKEND` in `apps/desktop/src/lib/backend.ts`): `services/api` changes need a redeploy (`docs/DEPLOY.md`). ~25% of games get a timeline; run `scripts/reset-timelines.mjs` after deploy (backup first) if not yet done. Personal Riot key: do NOT make the server public with it.
 - **Needs redeploy if not done:** O.2 (default patch widens under 500 games), O.3a (`runeStats`; O.3b tooltips need it), N.1 (`?games=`), SEA leaderboard fix, champion role fix. M.9 deployed and checked.
@@ -15,7 +15,7 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-Owner: pull on the VPS, run the backup once, report the output. Then pick the next step. Options: limit old patches in the DB (deletes data, needs an OK); refit `TERM_WEIGHTS` (gain only about 0.0001 log loss); K.7 owner check.
+Owner picks one (S.7 is closed). Options: limit old patches in the DB (deletes data, needs an explicit OK; the fresh 1.4G backup exists); refit `TERM_WEIGHTS` (gain only about 0.0001 log loss, not worth it); K.7 owner check (PLAN.md line 263).
 
 ## Files to Read Next
 1. Only `PLAN.md`, the section for the step the owner picks.
