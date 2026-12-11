@@ -78,13 +78,16 @@ function migrate(db: DatabaseSync): void {
   }
   db.exec("CREATE INDEX IF NOT EXISTS m_tl ON matches(tl_state, ended_at)");
   // M.3c: ban counts join bans to matches by match id; without this index every join scanned all bans (about 6 million rows). The first start after the update builds it once (several seconds).
-  db.exec("CREATE INDEX IF NOT EXISTS b_match ON bans(match_id)");
+  // M.9: covers the ban counts (match id -> champion), so the 6 million ban rows are read from the index alone.
+  db.exec("CREATE INDEX IF NOT EXISTS b_cover ON bans(match_id, champion_key)");
   // M.8: covering indexes, so the stats scans and joins are answered from the index instead of reading the wide rows (rune, item and purchase JSON) from disk.
   // They replace the three single-column indexes, which are dropped afterwards. The first start after the update builds them once (minutes on a big database).
   db.exec("CREATE INDEX IF NOT EXISTS p_match_cover ON participants(match_id, team, role, champion, win)");
   db.exec("CREATE INDEX IF NOT EXISTS p_champ_cover ON participants(champion, role, match_id, team, win)");
   db.exec("CREATE INDEX IF NOT EXISTS m_filter ON matches(patch, bracket, platform, id, duration)");
-  db.exec("DROP INDEX IF EXISTS p_match; DROP INDEX IF EXISTS p_champ; DROP INDEX IF EXISTS m_patch");
+  // M.9: compProfiles read the wide participant rows from the table (190 s cold on the 2.9 GB server); this index holds just the columns it sums.
+  db.exec("CREATE INDEX IF NOT EXISTS p_comp_cover ON participants(champion, role, dmg_p, dmg_m, dmg_t, taken, cc, heal, shield, match_id)");
+  db.exec("DROP INDEX IF EXISTS p_match; DROP INDEX IF EXISTS p_champ; DROP INDEX IF EXISTS m_patch; DROP INDEX IF EXISTS b_match");
   // Games stored before champion ids were canonicalised (e.g. "FiddleSticks") are renamed to the Data Dragon spelling, so one champion is never split in two. Safe to repeat.
   for (const [riot, dd] of Object.entries(RIOT_CHAMPION_ALIASES)) db.prepare("UPDATE participants SET champion = ? WHERE champion = ?").run(dd, riot);
 }
@@ -233,7 +236,7 @@ export function makeStore(db: DatabaseSync, opts: { readOnly?: boolean } = {}) {
       return q<{ id: string; role: string | null; games: number; phys: number; magic: number; trueDmg: number; taken: number; cc: number; seconds: number; peelGames: number; heals: number; shields: number; peelSeconds: number }>(
         `SELECT p.champion id, p.role role, COUNT(*) games, SUM(p.dmg_p) phys, SUM(p.dmg_m) magic, SUM(p.dmg_t) trueDmg, SUM(COALESCE(p.taken, 0)) taken, SUM(COALESCE(p.cc, 0)) cc, SUM(m.duration) seconds,
            SUM(CASE WHEN ${peel} THEN 1 ELSE 0 END) peelGames, SUM(CASE WHEN ${peel} THEN p.heal ELSE 0 END) heals, SUM(CASE WHEN ${peel} THEN p.shield ELSE 0 END) shields, SUM(CASE WHEN ${peel} THEN m.duration ELSE 0 END) peelSeconds
-         FROM participants p JOIN matches m ON m.id = p.match_id WHERE p.dmg_p IS NOT NULL AND p.dmg_m IS NOT NULL AND p.dmg_t IS NOT NULL${w.sql} GROUP BY p.champion, p.role`, ...w.args)
+         FROM participants p INDEXED BY p_comp_cover JOIN matches m ON m.id = p.match_id WHERE p.dmg_p IS NOT NULL AND p.dmg_m IS NOT NULL AND p.dmg_t IS NOT NULL${w.sql} GROUP BY p.champion, p.role`, ...w.args)
         .map(({ peelGames, heals, shields, peelSeconds, ...r }) => (peelGames > 0 ? { ...r, peelGames, heals, shields, peelSeconds } : r));   // no game with Peel data: the fields stay absent
     },
     /**
@@ -260,15 +263,20 @@ export function makeStore(db: DatabaseSync, opts: { readOnly?: boolean } = {}) {
       const w = filt(f);
       const champions = this.championRows(f), per = new Map<string, { games: number; wins: number; roles: Map<string, number> }>();
       for (const r of champions) { const e = per.get(r.champion) ?? { games: 0, wins: 0, roles: new Map() }; e.games += r.games; e.wins += r.wins; if (r.role) e.roles.set(r.role, r.games); per.set(r.champion, e); }
-      const pairs = (sameTeam: boolean) => q<[string, string, number, number]>(`SELECT a.champion x, b.champion y, COUNT(*) g, SUM(a.win) w FROM participants a JOIN participants b ON a.match_id = b.match_id AND a.champion < b.champion
-        AND ${sameTeam ? "a.team = b.team" : "a.team <> b.team AND a.role IS NOT NULL AND a.role = b.role"} JOIN matches m ON m.id = a.match_id WHERE 1=1${w.sql} GROUP BY a.champion, b.champion HAVING g >= ${min}`, ...w.args)
+      // Same-team pairs (synergy).
+      const synergies = () => q<[string, string, number, number]>(`SELECT a.champion x, b.champion y, COUNT(*) g, SUM(a.win) w FROM participants a JOIN participants b ON a.match_id = b.match_id AND a.champion < b.champion
+        AND a.team = b.team JOIN matches m ON m.id = a.match_id WHERE 1=1${w.sql} GROUP BY a.champion, b.champion HAVING g >= ${min}`, ...w.args)
         .map((r) => { const o = r as unknown as { x: string; y: string; g: number; w: number }; return [o.x, o.y, o.g, o.w] as [string, string, number, number]; });
-      // Same lane pairs split by the role both played, so a top-lane record never feeds a jungle number.
-      const roleMatchups = q<{ x: string; y: string; r: string; g: number; w: number }>(`SELECT a.champion x, b.champion y, a.role r, COUNT(*) g, SUM(a.win) w FROM participants a JOIN participants b ON a.match_id = b.match_id AND a.champion < b.champion
-        AND a.team <> b.team AND a.role IS NOT NULL AND a.role = b.role JOIN matches m ON m.id = a.match_id WHERE 1=1${w.sql} GROUP BY a.champion, b.champion, a.role HAVING g >= ${min}`, ...w.args)
-        .map((o) => [o.x, o.y, o.r, o.g, o.w] as [string, string, string, number, number]);
+      // Same lane pairs split by the role both played, so a top-lane record never feeds a jungle number. M.9: ONE pair join (about 15 s cold) serves both
+      // this list and `matchups` (the same pairs added up over the roles), where it used to run twice.
+      const lanePairs = q<{ x: string; y: string; r: string; g: number; w: number }>(`SELECT a.champion x, b.champion y, a.role r, COUNT(*) g, SUM(a.win) w FROM participants a JOIN participants b ON a.match_id = b.match_id AND a.champion < b.champion
+        AND a.team <> b.team AND a.role IS NOT NULL AND a.role = b.role JOIN matches m ON m.id = a.match_id WHERE 1=1${w.sql} GROUP BY a.champion, b.champion, a.role`, ...w.args);
+      const roleMatchups = lanePairs.filter((o) => o.g >= min).map((o) => [o.x, o.y, o.r, o.g, o.w] as [string, string, string, number, number]);
+      const sums = new Map<string, [string, string, number, number]>();
+      for (const o of lanePairs) { const k = `${o.x}\u0000${o.y}`, e = sums.get(k) ?? [o.x, o.y, 0, 0]; e[2] += o.g; e[3] += o.w; sums.set(k, e); }
+      const matchups = [...sums.values()].filter((e) => e[2] >= min);
       const roleChampions = champions.filter((r) => r.role).map((r) => ({ id: r.champion, role: r.role as string, games: r.games, wins: r.wins }));
-      return { roleChampions, roleMatchups, games: this.matchCount(f), champions: [...per].map(([id, e]) => ({ id, games: e.games, wins: e.wins, roles: [...e.roles].filter(([, g]) => g >= Math.max(2, e.games * 0.1)).map(([r]) => r) })), matchups: pairs(false), synergies: pairs(true), profiles: this.compProfiles(f), lengthBuckets: this.lengthBuckets(f) };
+      return { roleChampions, roleMatchups, games: this.matchCount(f), champions: [...per].map(([id, e]) => ({ id, games: e.games, wins: e.wins, roles: [...e.roles].filter(([, g]) => g >= Math.max(2, e.games * 0.1)).map(([r]) => r) })), matchups, synergies: synergies(), profiles: this.compProfiles(f), lengthBuckets: this.lengthBuckets(f) };
     },
     /** Which slice of this player's match history the next crawl reads (0 = the newest games; back to 0 once the history is done). */
     setSeedDepth: (puuid: string, depth: number) => void db.prepare("UPDATE seeds SET depth = ? WHERE puuid = ?").run(depth, puuid),

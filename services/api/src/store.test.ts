@@ -52,7 +52,7 @@ describe("store", () => {
   });
   it("adds the damage columns to a database created by an earlier version", () => {
     const db = new DatabaseSync(":memory:");
-    makeStore(db); db.exec("ALTER TABLE participants DROP COLUMN dmg_p; ALTER TABLE participants DROP COLUMN dmg_m; ALTER TABLE participants DROP COLUMN dmg_t; ALTER TABLE participants DROP COLUMN taken; ALTER TABLE participants DROP COLUMN cc;");
+    makeStore(db); db.exec("DROP INDEX p_comp_cover; ALTER TABLE participants DROP COLUMN dmg_p; ALTER TABLE participants DROP COLUMN dmg_m; ALTER TABLE participants DROP COLUMN dmg_t; ALTER TABLE participants DROP COLUMN taken; ALTER TABLE participants DROP COLUMN cc;");
     const s = makeStore(db);                                                 // the second start migrates
     expect(s.saveMatch(matchFixture("A"), "EMERALD", "euw1")).toBe(true);
     expect(s.compProfiles({})).toEqual([]);

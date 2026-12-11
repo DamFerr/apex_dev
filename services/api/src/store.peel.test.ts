@@ -28,7 +28,7 @@ describe("Peel data (E.2e)", () => {
   it("adds the two columns to a database created by an earlier version and keeps its games readable", () => {
     const db = new DatabaseSync(":memory:");
     makeStore(db).saveMatch(game("OLD"), "EMERALD", "euw1");
-    db.exec("ALTER TABLE participants DROP COLUMN heal; ALTER TABLE participants DROP COLUMN shield;");
+    db.exec("DROP INDEX p_comp_cover; ALTER TABLE participants DROP COLUMN heal; ALTER TABLE participants DROP COLUMN shield;");
     const s = makeStore(db);                                                  // the second start migrates
     expect(s.saveMatch(game("NEW", { heal: 400, shield: 100 }), "EMERALD", "euw1")).toBe(true);
     expect(s.compProfiles({}).find((r) => r.id === "Ahri")).toMatchObject({ games: 2, peelGames: 1, heals: 400, shields: 100 });

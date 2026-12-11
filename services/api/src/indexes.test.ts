@@ -6,8 +6,8 @@ import { makeStore } from "./store";
 describe("covering indexes (M.8)", () => {
   const names = (db: DatabaseSync) => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as { name: string }[]).map((r) => r.name);
   const check = (db: DatabaseSync) => {
-    expect(names(db)).toEqual(expect.arrayContaining(["p_match_cover", "p_champ_cover", "m_filter", "b_match"]));
-    for (const old of ["p_match", "p_champ", "m_patch"]) expect(names(db)).not.toContain(old);
+    expect(names(db)).toEqual(expect.arrayContaining(["p_match_cover", "p_champ_cover", "m_filter", "b_cover", "p_comp_cover"]));
+    for (const old of ["p_match", "p_champ", "m_patch", "b_match"]) expect(names(db)).not.toContain(old);
   };
 
   it("creates them on a new database", () => {
