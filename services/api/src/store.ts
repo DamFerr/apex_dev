@@ -44,7 +44,6 @@ function migrate(db: DatabaseSync): void {
   db.exec(`CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, patch TEXT NOT NULL, bracket TEXT, platform TEXT, ended_at INTEGER NOT NULL, duration INTEGER NOT NULL, blue_win INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS participants (match_id TEXT NOT NULL, puuid TEXT, team INTEGER NOT NULL, champion TEXT NOT NULL, role TEXT, win INTEGER NOT NULL, keystone INTEGER,
       items TEXT NOT NULL, spell1 INTEGER, spell2 INTEGER, kills INTEGER, deaths INTEGER, assists INTEGER, cs INTEGER, damage INTEGER, gold INTEGER);
-    CREATE INDEX IF NOT EXISTS p_champ ON participants(champion); CREATE INDEX IF NOT EXISTS p_match ON participants(match_id); CREATE INDEX IF NOT EXISTS m_patch ON matches(patch);
     CREATE TABLE IF NOT EXISTS bans (match_id TEXT NOT NULL, champion_key INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS seeds (puuid TEXT PRIMARY KEY, tier TEXT NOT NULL, platform TEXT, crawled_at INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS rank_snapshots (puuid TEXT NOT NULL, at INTEGER NOT NULL, tier TEXT NOT NULL, division TEXT NOT NULL, lp INTEGER NOT NULL, wins INTEGER NOT NULL, losses INTEGER NOT NULL, PRIMARY KEY (puuid, at));
@@ -80,6 +79,12 @@ function migrate(db: DatabaseSync): void {
   db.exec("CREATE INDEX IF NOT EXISTS m_tl ON matches(tl_state, ended_at)");
   // M.3c: ban counts join bans to matches by match id; without this index every join scanned all bans (about 6 million rows). The first start after the update builds it once (several seconds).
   db.exec("CREATE INDEX IF NOT EXISTS b_match ON bans(match_id)");
+  // M.8: covering indexes, so the stats scans and joins are answered from the index instead of reading the wide rows (rune, item and purchase JSON) from disk.
+  // They replace the three single-column indexes, which are dropped afterwards. The first start after the update builds them once (minutes on a big database).
+  db.exec("CREATE INDEX IF NOT EXISTS p_match_cover ON participants(match_id, team, role, champion, win)");
+  db.exec("CREATE INDEX IF NOT EXISTS p_champ_cover ON participants(champion, role, match_id, team, win)");
+  db.exec("CREATE INDEX IF NOT EXISTS m_filter ON matches(patch, bracket, platform, id, duration)");
+  db.exec("DROP INDEX IF EXISTS p_match; DROP INDEX IF EXISTS p_champ; DROP INDEX IF EXISTS m_patch");
   // Games stored before champion ids were canonicalised (e.g. "FiddleSticks") are renamed to the Data Dragon spelling, so one champion is never split in two. Safe to repeat.
   for (const [riot, dd] of Object.entries(RIOT_CHAMPION_ALIASES)) db.prepare("UPDATE participants SET champion = ? WHERE champion = ?").run(dd, riot);
 }

@@ -281,7 +281,8 @@ Context: the Dec 8-9 build work was reverted (tree = `c8ba331`), so the repo sti
 - [x] **M.5** Dec 11 (owner: VPS unreachable about 2 min, often): `slowLog.ts` logs slow handlers and event loop blocks; M.6 = fix the cause the log names.
 - [x] **M.6** Dec 11: champion relations/lengths share the cached all-champion scan; multi-patch views cached 6 h.
 - [x] **M.7** Heavy read queries in a worker thread (WAL + busy_timeout) so one query cannot freeze the server.
-- [ ] **M.8** Faster cold champion queries (covering index, measured first).
+- [x] **M.8** Faster cold champion queries (covering indexes).
+- [ ] **M.9** Faster draft stats, only if the owner still sees it.
 - Backlog: a champion opened from a Tier List role still shows its main role; pass the role along.
 - Backlog: update the e2e region count in `backend.spec.ts` (16 options since TH2/PH2 were removed).
 
