@@ -84,6 +84,17 @@ export type AbilitySlot = "P" | "Q" | "W" | "E" | "R";
 export interface AbilityIcon { name: string; image: string; passive: boolean; desc?: string; cooldown?: string; cost?: string; range?: string }
 type DdSpell = { name: string; description?: string; image: { full: string }; cooldownBurn?: string; costBurn?: string; costType?: string; rangeBurn?: string };
 const ranks = (burn?: string) => burn && burn !== "0" ? burn.split("/").join(" / ") : undefined;
+/**
+ * "55 / 60 Mana". Newer champions have a template instead of the resource name in `costType` ("{{ abilityresourcename }}"): then the champion's own
+ * resource (`partype`) is used. No cost when the number is 0 or the type says "No Cost"; the number alone when no usable name is left.
+ */
+export function abilityCost(costBurn?: string, costType?: string, partype?: string): string | undefined {
+  const n = ranks(costBurn), clean = (t?: string) => { const x = t?.trim(); return x && !x.includes("{{") ? x : undefined; };
+  if (!n) return undefined;
+  const type = clean(costType) ?? clean(partype);
+  if (type && /^(no cost|none|no resource)$/i.test(type)) return undefined;
+  return type ? `${n} ${type}` : n;
+}
 /** The five abilities of one champion (passive + QWER) from its Data Dragon champion file. Loaded per champion, only when an ability icon is shown. */
 export const useChampionAbilities = (champion: string, enabled = true) => useQuery({
   queryKey: ["ddragon-abilities", champion], staleTime: Infinity, retry: 1, enabled,
@@ -91,10 +102,10 @@ export const useChampionAbilities = (champion: string, enabled = true) => useQue
     const vs = await fetch(`${BASE}/api/versions.json`); if (!vs.ok) throw new Error("Data Dragon unavailable");
     const v = (await vs.json())[0] as string;
     const r = await fetch(`${BASE}/cdn/${v}/data/en_US/champion/${encodeURIComponent(champion)}.json`); if (!r.ok) throw new Error("Data Dragon unavailable");
-    const c = (await r.json()).data?.[champion] as { passive: { name: string; description?: string; image: { full: string } }; spells: DdSpell[] } | undefined;
+    const c = (await r.json()).data?.[champion] as { partype?: string; passive: { name: string; description?: string; image: { full: string } }; spells: DdSpell[] } | undefined;
     if (!c || c.spells?.length < 4) throw new Error("Champion data incomplete");
     const sp = (i: number): AbilityIcon => {
-      const x = c.spells[i], cost = x.costBurn && x.costBurn !== "0" && x.costType?.trim() && x.costType.trim() !== "No Cost" ? `${ranks(x.costBurn)} ${x.costType.trim()}` : undefined;
+      const x = c.spells[i], cost = abilityCost(x.costBurn, x.costType, c.partype);
       const range = x.rangeBurn && Number(x.rangeBurn) > 0 && Number(x.rangeBurn) < 25000 ? x.rangeBurn.split("/").join(" / ") : undefined;
       return { name: x.name, image: x.image.full, passive: false, desc: x.description, cooldown: ranks(x.cooldownBurn), cost, range };
     };
