@@ -43,7 +43,7 @@ function ItemGrid({ items, limit = Infinity }: { items: BlockItem[]; limit?: num
   const base = solid.length ? solid : items, collapsed = base.slice(0, limit), shown = all ? items : collapsed;
   const hidden = items.length - collapsed.length, capped = base.length > collapsed.length;   // capped: solid items were cut off, not only rare ones
   return (<div className="flex flex-wrap items-start gap-x-2 gap-y-3">{shown.map((it) =>
-    <div key={it.id} className="flex flex-col items-center gap-1 w-[58px] text-[11px] leading-none" title={`${it.name}: ${it.games} games`}>
+    <div key={it.id} className="flex flex-col items-center gap-1 w-[58px] text-[11px] leading-none">
       <GameIcon kind="item" id={it.id} name={it.name} size={34} />
       <WinRate wins={it.wins} games={it.games} />{it.wpa && <Wpa w={it.wpa} />}<span className="text-muted">{it.games.toLocaleString()}</span><LowBadge games={it.games} compact />
     </div>)}
@@ -60,7 +60,7 @@ function ItemsColumn({ t }: { t: BuildBlockType }) {
     {order && <Section title="Build order" hint="Components (small) and finished items in the order they are usually bought. Under each finished item: win rate, WPA, games of this build" stat={order}>
       <ol className="flex flex-wrap items-start gap-x-0.5 gap-y-3">{order.steps.map((s, i) => <li key={i} data-kind={s.kind} className="inline-flex items-start gap-0.5">
         {s.kind === "item"
-          ? <div className="flex flex-col items-center gap-1 w-[58px] text-[11px] leading-none" title={s.stat ? `${s.name}: ${s.stat.games} games of this build` : s.name}>
+          ? <div className="flex flex-col items-center gap-1 w-[58px] text-[11px] leading-none">
             <span className="inline-flex rounded-md ring-1 ring-gold/70"><GameIcon kind="item" id={s.shownId ?? s.id} name={s.name} count={s.count} size={36} /></span>
             {s.stat && <><WinRate wins={s.stat.wins} games={s.stat.games} />{s.stat.wpa && <Wpa w={s.stat.wpa} />}<span className="text-muted">{s.stat.games.toLocaleString()}</span><LowBadge games={s.stat.games} compact /></>}</div>
           : <span className="inline-flex mt-[5px]"><GameIcon kind="item" id={s.shownId ?? s.id} name={s.name} count={s.count} size={26} /></span>}
@@ -94,8 +94,8 @@ function Spells({ t, pick }: { t: BuildBlockType; pick?: BlockPick }) {
 /** The icons that tell build types apart at a glance: keystone and the ordered items. */
 function TypeIcons({ t }: { t: BuildBlockType }) {
   const key = t.runePages[0]?.perkIds[0] ?? t.keystones[0]?.id;
-  return (<span className="flex flex-wrap items-center gap-1">{key && <GameIcon kind="rune" id={key} size={22} />}
-    {t.order?.slots.slice(0, 4).map((s) => <GameIcon key={s.id} kind="item" id={s.shownId ?? s.id} name={s.name} size={22} />)}</span>);
+  return (<span className="flex flex-wrap items-center gap-1">{key && <GameIcon kind="rune" id={key} size={22} tooltip={false} />}
+    {t.order?.slots.slice(0, 4).map((s) => <GameIcon key={s.id} kind="item" id={s.shownId ?? s.id} name={s.name} size={22} tooltip={false} />)}</span>);
 }
 
 const SORTS = [["common", "Common"], ["winrate", "Win rate"]] as const;

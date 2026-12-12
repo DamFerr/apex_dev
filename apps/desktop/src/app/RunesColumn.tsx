@@ -70,7 +70,7 @@ export function RunesColumn({ b, choose, compact = false, wide = false }: { b: P
   const sel = choose ? (custom ? null : choose.index) : shown;   // a custom page is lit instead of any collected page
   const chips = (b.runePages.length > 1 || (choose && b.runePages.length > 0)) && <div className={`flex flex-wrap gap-2 ${wide ? "justify-start" : "justify-center"}`}>{b.runePages.map((p, i) =>
       <button key={i} onClick={() => (choose ? choose.onPick(i) : setShown(i))} aria-pressed={sel === i} aria-label={choose ? `Rune page ${i + 1}, ${p.games} games` : undefined} className={`focus-ring rounded-lg border px-3 py-2 flex items-center gap-2.5 text-sm transition-colors ${sel === i ? "border-accent/60 bg-accent/15" : "border-line/10 hover:bg-raised/60"}`} title={`${names.get(p.perkIds[0])?.name ?? "Page"}: ${p.games} games`}>
-        <GameIcon kind="rune" id={p.perkIds[0]} size={32} /><span className="text-left leading-tight"><span className="block">{wr(p.wins, p.games)}</span><span className="block text-muted">{p.games.toLocaleString()} games</span></span></button>)}</div>;
+        <GameIcon kind="rune" id={p.perkIds[0]} size={32} tooltip={false} /><span className="text-left leading-tight"><span className="block">{wr(p.wins, p.games)}</span><span className="block text-muted">{p.games.toLocaleString()} games</span></span></button>)}</div>;
   return (<div className={wide ? "w-full space-y-4" : `mx-auto w-full ${compact ? "space-y-3 max-w-[520px]" : "space-y-5 max-w-[640px]"}`}>
     {wide ? <div className="flex flex-wrap items-center gap-x-5 gap-y-2"><Heading>Runes</Heading>{chips}</div> : <><Heading>Runes</Heading>{chips}</>}
     {page && choose && choose.index === null && !custom && <div className="text-xs text-center text-muted" title="Pick a page to write it anyway.">Too few games for a default: Apex writes its own rune page unless you pick one.</div>}
@@ -89,7 +89,7 @@ export function RunesColumn({ b, choose, compact = false, wide = false }: { b: P
     {!page && (b.keystones.length > 0
       ? <div className="space-y-2">
           <div className="flex flex-wrap gap-4">{b.keystones.map((k) => <div key={k.id} className="flex items-center gap-2" title={`${names.get(k.id)?.name ?? "Keystone"}: ${k.games} games`}>
-            <GameIcon kind="rune" id={k.id} size={40} /><div className="text-xs leading-tight"><div>{wr(k.wins, k.games)}</div><div className="text-muted">{k.games.toLocaleString()} games</div></div></div>)}</div>
+            <GameIcon kind="rune" id={k.id} size={40} tooltip={false} /><div className="text-xs leading-tight"><div>{wr(k.wins, k.games)}</div><div className="text-muted">{k.games.toLocaleString()} games</div></div></div>)}</div>
           <div className="text-xs text-muted" title={KEYSTONE_TIP}>Keystones only<span className="sr-only">. {KEYSTONE_TIP}</span></div>
         </div>
       : <div className="text-xs text-muted">No rune data for these filters yet.</div>)}

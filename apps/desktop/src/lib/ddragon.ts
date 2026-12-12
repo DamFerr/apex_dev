@@ -80,7 +80,10 @@ export const useSummonerSpells = () => useQuery({
 });
 
 export type AbilitySlot = "P" | "Q" | "W" | "E" | "R";
-export interface AbilityIcon { name: string; image: string; passive: boolean }
+/** One ability. `desc` is Data Dragon's description (markup, see `GameText`); `cooldown`, `cost` ("55 Mana") and `range` are the per-rank texts ("7 / 6.5 / 6"), absent when the ability has none. */
+export interface AbilityIcon { name: string; image: string; passive: boolean; desc?: string; cooldown?: string; cost?: string; range?: string }
+type DdSpell = { name: string; description?: string; image: { full: string }; cooldownBurn?: string; costBurn?: string; costType?: string; rangeBurn?: string };
+const ranks = (burn?: string) => burn && burn !== "0" ? burn.split("/").join(" / ") : undefined;
 /** The five abilities of one champion (passive + QWER) from its Data Dragon champion file. Loaded per champion, only when an ability icon is shown. */
 export const useChampionAbilities = (champion: string, enabled = true) => useQuery({
   queryKey: ["ddragon-abilities", champion], staleTime: Infinity, retry: 1, enabled,
@@ -88,24 +91,34 @@ export const useChampionAbilities = (champion: string, enabled = true) => useQue
     const vs = await fetch(`${BASE}/api/versions.json`); if (!vs.ok) throw new Error("Data Dragon unavailable");
     const v = (await vs.json())[0] as string;
     const r = await fetch(`${BASE}/cdn/${v}/data/en_US/champion/${encodeURIComponent(champion)}.json`); if (!r.ok) throw new Error("Data Dragon unavailable");
-    const c = (await r.json()).data?.[champion] as { passive: { name: string; image: { full: string } }; spells: { name: string; image: { full: string } }[] } | undefined;
+    const c = (await r.json()).data?.[champion] as { passive: { name: string; description?: string; image: { full: string } }; spells: DdSpell[] } | undefined;
     if (!c || c.spells?.length < 4) throw new Error("Champion data incomplete");
-    const sp = (i: number): AbilityIcon => ({ name: c.spells[i].name, image: c.spells[i].image.full, passive: false });
-    return { P: { name: c.passive.name, image: c.passive.image.full, passive: true }, Q: sp(0), W: sp(1), E: sp(2), R: sp(3) };
+    const sp = (i: number): AbilityIcon => {
+      const x = c.spells[i], cost = x.costBurn && x.costBurn !== "0" && x.costType?.trim() && x.costType.trim() !== "No Cost" ? `${ranks(x.costBurn)} ${x.costType.trim()}` : undefined;
+      const range = x.rangeBurn && Number(x.rangeBurn) > 0 && Number(x.rangeBurn) < 25000 ? x.rangeBurn.split("/").join(" / ") : undefined;
+      return { name: x.name, image: x.image.full, passive: false, desc: x.description, cooldown: ranks(x.cooldownBurn), cost, range };
+    };
+    return { P: { name: c.passive.name, image: c.passive.image.full, passive: true, desc: c.passive.description }, Q: sp(0), W: sp(1), E: sp(2), R: sp(3) };
   },
 });
 
-/** Item id to name, from Data Dragon's item.json (used where the backend sends only ids, like the match scoreboard). */
-export const useItemNames = () => useQuery({
-  queryKey: ["ddragon-items"], staleTime: Infinity, retry: 1,
-  queryFn: async (): Promise<Map<number, string>> => {
+/** One item from Data Dragon's item.json: `description` is markup (see `GameText`), `gold` the full price when it can be bought. */
+export interface ItemInfo { name: string; description: string; plaintext: string; gold?: number }
+const itemQuery = {
+  queryKey: ["ddragon-item-data"], staleTime: Infinity, retry: 1,
+  queryFn: async (): Promise<Map<number, ItemInfo>> => {
     const vs = await fetch(`${BASE}/api/versions.json`); if (!vs.ok) throw new Error("Data Dragon unavailable");
     const v = (await vs.json())[0] as string;
     const r = await fetch(`${BASE}/cdn/${v}/data/en_US/item.json`); if (!r.ok) throw new Error("Data Dragon unavailable");
-    const data = (await r.json()).data as Record<string, { name: string }>;
-    return new Map(Object.entries(data).map(([id, i]) => [Number(id), i.name] as const));
+    const data = (await r.json()).data as Record<string, { name: string; description?: string; plaintext?: string; gold?: { total?: number; purchasable?: boolean } }>;
+    return new Map(Object.entries(data).map(([id, i]) => [Number(id), { name: i.name, description: i.description ?? "", plaintext: i.plaintext ?? "", gold: i.gold?.purchasable && (i.gold.total ?? 0) > 0 ? i.gold.total : undefined }] as const));
   },
-});
+};
+/** Item id to name, description and price. One request for the whole list, shared by every item icon. */
+export const useItemData = () => useQuery(itemQuery);
+const namesOf = (m: Map<number, ItemInfo>) => new Map([...m].map(([id, i]) => [id, i.name] as const));
+/** Item id to name (used where the backend sends only ids, like the match scoreboard). Same cached request as `useItemData`. */
+export const useItemNames = () => useQuery({ ...itemQuery, select: namesOf });
 
 /** Rune or tree id to name, icon path and (runes only) the description, from runesReforged.json. Empty until loaded. `desc` is Data Dragon's own text (long form, else short), with markup: `runeParagraphs` turns it into plain paragraphs. */
 export type RuneInfo = { name: string; icon?: string; desc?: string };

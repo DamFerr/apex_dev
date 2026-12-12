@@ -38,18 +38,3 @@ export function runeTip(stats: RuneStats | undefined, row: RuneRow, id: number):
   if (d.low) parts.push("Low data: few games, treat with caution");
   return parts.join(" · ");
 }
-
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-/**
- * Data Dragon rune text is markup ("<br>", keyword and colour tags, "&nbsp;"). Returns it as plain paragraphs: line breaks and list items start a new
- * paragraph, every other tag is dropped, entities are decoded. The result is rendered as text, never as HTML.
- */
-export function runeParagraphs(markup: string | undefined): string[] {
-  if (!markup) return [];
-  return markup
-    .replace(/<\s*li\b[^>]*>/gi, "\n• ")
-    .replace(/<\s*(?:br|hr|\/p|\/li|\/ul)\b[^>]*>/gi, "\n")
-    .replace(/<[^>]*>/g, "")
-    .replace(/&(#\d+|[a-z]+);/gi, (m, e: string) => e[0] === "#" ? String.fromCodePoint(Number(e.slice(1))) : (ENTITIES[e.toLowerCase()] ?? m))
-    .split(/\n+/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
-}
