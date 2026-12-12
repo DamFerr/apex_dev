@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RuneStats } from "@apex/schema";
-import { runeStatOf, runeTip } from "./runeTip";
+import { runeParagraphs, runeStatOf, runeTip, runeTipData } from "./runeTip";
 
 const stats: RuneStats = {
   games: 1000,
@@ -40,5 +40,45 @@ describe("runeTip", () => {
   });
   it("says so for a rune nobody picked", () => {
     expect(runeTip(stats, 2, 5008)).toBe("Not picked in any of the 1,000 games with a full rune page");
+  });
+});
+
+describe("runeTipData", () => {
+  it("is null without runeStats or games", () => {
+    expect(runeTipData(undefined, "primary", 8005)).toBeNull();
+    expect(runeTipData({ ...stats, games: 0 }, "primary", 8005)).toBeNull();
+  });
+  it("gives the numbers of a picked rune", () => {
+    const d = runeTipData(stats, "primary", 8005)!;
+    expect(d.kind).toBe("picked");
+    if (d.kind !== "picked") return;
+    expect(d.pickRate).toBeCloseTo(0.6);
+    expect(d.raw).toBeCloseTo(0.55);
+    expect(d.games).toBe(600);
+    expect(d.lo).toBeLessThan(d.raw);
+    expect(d.hi).toBeGreaterThan(d.raw);
+    expect(d.low).toBe(false);
+  });
+  it("flags low data and the unpicked", () => {
+    expect(runeTipData(stats, "primary", 8010)).toMatchObject({ kind: "picked", low: true, games: 30 });
+    expect(runeTipData(stats, 2, 5008)).toEqual({ kind: "unpicked", total: 1000 });
+  });
+});
+
+describe("runeParagraphs", () => {
+  it("is empty without text", () => {
+    expect(runeParagraphs(undefined)).toEqual([]);
+    expect(runeParagraphs("")).toEqual([]);
+  });
+  it("splits at line breaks and drops keyword and colour tags", () => {
+    const t = "Hit a champion<br><br>Deals <lol-uikit-tooltipped-keyword key='x'><font color='#48C4B7'>adaptive damage</font></lol-uikit-tooltipped-keyword> to them.<hr><i>Cooldown: 4s</i>";
+    expect(runeParagraphs(t)).toEqual(["Hit a champion", "Deals adaptive damage to them.", "Cooldown: 4s"]);
+  });
+  it("starts a paragraph for each list item", () => {
+    expect(runeParagraphs("Gain:<ul><li>5 AD</li><li>10 AP</li></ul>")).toEqual(["Gain:", "• 5 AD", "• 10 AP"]);
+  });
+  it("decodes entities and collapses spaces, and never lets text turn into markup", () => {
+    expect(runeParagraphs("15&nbsp;-&nbsp;160 &amp; more &#8211; <b>bold</b>")).toEqual(["15 - 160 & more – bold"]);
+    expect(runeParagraphs("a &lt;b&gt;x&lt;/b&gt;")).toEqual(["a <b>x</b>"]);
   });
 });

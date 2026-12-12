@@ -4,22 +4,31 @@ import { customFromPage, customMissing, customPerkIds, pickPrimary, pickSecondar
 import { pct, rate, wrClass } from "../components/StatRows";
 import { useRuneLookup, useRunes } from "../lib/ddragon";
 import { GameIcon } from "../components/GameIcon";
-import { runeTip, type RuneRow } from "./runeTip";
+import { runeTip, runeTipData, type RuneRow } from "./runeTip";
+import { RuneTooltip, type RuneCard } from "./RuneTooltip";
 
 type Core = BuildBlockType;
 const wr = (wins: number, games: number) => { const s = rate(wins, games); return <span className={`tabular-nums font-medium ${wrClass(s.adj)}`} title={`Raw ${pct(s.raw)} · 95% ${pct(s.lo, 0)}–${pct(s.hi, 0)}`}>{pct(s.adj)}</span>; };
 const Heading = ({ children }: { children: ReactNode }) => <div className="text-[1rem] leading-6 font-semibold font-display">{children}</div>;
 
 /** One rune (or shard) among the others of its row: the chosen one is lit, the rest are dimmed, like in the game's rune editor. */
-function Pick({ on, children, onClick, label, keystone = false, tip }: { on: boolean; children: ReactNode; onClick?: () => void; label?: string; keystone?: boolean; tip?: string | null }) {
+function Pick({ on, children, onClick, label, keystone = false, tip, card }: { on: boolean; children: ReactNode; onClick?: () => void; label?: string; keystone?: boolean; tip?: string | null; card?: RuneCard | null }) {
   // inline-flex + shrink-0: the ring hugs the icon exactly (a plain span as a flex item got line-height space below the icon and the ring turned into a tall oval)
   // With a tip, the icon box inside (`GameIcon` sets its own `title` = the name, and the innermost title wins) ignores the mouse, so THIS tooltip shows; clicks still reach the button.
-  const cls = `inline-flex shrink-0 rounded-full transition-[opacity,filter] ${tip ? "[&>span]:pointer-events-none " : ""}${on ? (keystone ? "ring-2 ring-gold shadow-[0_0_18px_-2px_rgb(var(--gold)/.7)]" : "ring-2 ring-gold/60 shadow-[0_0_10px_-3px_rgb(var(--gold)/.5)]") : onClick ? "opacity-[.35] grayscale hover:opacity-100 hover:grayscale-0" : "opacity-25 grayscale"}`;
+  const cls = `inline-flex shrink-0 rounded-full transition-[opacity,filter] ${tip || card ? "[&>span]:pointer-events-none " : ""}${on ? (keystone ? "ring-2 ring-gold shadow-[0_0_18px_-2px_rgb(var(--gold)/.7)]" : "ring-2 ring-gold/60 shadow-[0_0_10px_-3px_rgb(var(--gold)/.5)]") : onClick ? "opacity-[.35] grayscale hover:opacity-100 hover:grayscale-0" : "opacity-25 grayscale"}`;
   // With `onClick` (setup page, K.6b) the rune is a button: click it to put it in your own rune page.
   // `tip` (O.3b): pick rate and win rate of this rune in the tooltip, and as text for screen readers (button: in the label; plain icon: a hidden sibling).
-  const title = tip ? (label ? `${label}\n${tip}` : tip) : label;
-  return onClick ? <button type="button" onClick={onClick} aria-pressed={on} aria-label={tip ? `${label ?? "Rune"}. ${tip}` : label} title={title} data-selected={on} className={`focus-ring ${cls}`}>{children}</button> : <span data-selected={on} title={title} className={cls}>{children}{tip && <span className="sr-only">{label ? `${label}. ` : ""}{tip}</span>}</span>;
+  // `card` (the rich tooltip, RuneTooltip) replaces the native title; the screen reader text stays.
+  const title = card ? undefined : tip ? (label ? `${label}\n${tip}` : tip) : label;
+  const el = onClick ? <button type="button" onClick={onClick} aria-pressed={on} aria-label={tip ? `${label ?? "Rune"}. ${tip}` : label} title={title} data-selected={on} className={`focus-ring ${cls}`}>{children}</button> : <span data-selected={on} title={title} className={cls}>{children}{tip && <span className="sr-only">{label ? `${label}. ` : ""}{tip}</span>}</span>;
+  return card ? <RuneTooltip card={card}>{el}</RuneTooltip> : el;
 }
+
+/** The tooltip card of one rune or shard: its description (runes only) and numbers. Null when there is neither, so the plain name tooltip stays. */
+const cardOf = (id: number, kind: "rune" | "shard", name: string | undefined, desc: string | undefined, stats: RuneStats | undefined, row: RuneRow): RuneCard | null => {
+  const data = runeTipData(stats, row, id);
+  return desc || data ? { id, kind, name: name ?? `${kind === "rune" ? "Rune" : "Shard"} ${id}`, desc, data } : null;
+};
 
 /** A rune tree with every rune of it, the chosen ones lit. Falls back to just the chosen runes when Data Dragon is unavailable. */
 function RuneTree({ styleId, chosen, primary, label, compact = false, wide = false, onStyle, onRune, lockedStyleId, stats }: { styleId: number; chosen: number[]; primary: boolean; label: string; compact?: boolean; wide?: boolean; onStyle?: (id: number) => void; onRune?: (id: number, row: number) => void; lockedStyleId?: number; stats?: RuneStats }) {
@@ -31,7 +40,7 @@ function RuneTree({ styleId, chosen, primary, label, compact = false, wide = fal
         ? <button key={s.id} type="button" onClick={() => onStyle(s.id)} disabled={s.id === lockedStyleId} aria-pressed={s.id === styleId} aria-label={`${s.name} tree`} title={s.name} className={`focus-ring rounded-full ${s.id === styleId ? "" : "opacity-30 grayscale hover:opacity-100 hover:grayscale-0 disabled:opacity-10 disabled:hover:grayscale disabled:hover:opacity-10"}`}><GameIcon kind="rune" id={s.id} size={22} /></button>
         : <span key={s.id} className={s.id === styleId ? "" : "opacity-30 grayscale"}><GameIcon kind="rune" id={s.id} size={22} /></span>)}
       {!styles && <GameIcon kind="rune" id={styleId} size={22} />}<span className="text-text text-sm font-medium">{names.get(styleId)?.name}</span></div>
-    {rows.map((ids, ri) => <div key={ri} className={`flex items-center ${wide ? "justify-around h-12" : `justify-center ${compact ? "gap-3 h-10" : "gap-4 h-14"}`}`}>{ids.map((id) => <Pick key={id} on={on.has(id)} keystone={primary && ri === 0} onClick={onRune && (() => onRune(id, ri))} label={names.get(id)?.name} tip={runeTip(stats, primary ? "primary" : "secondary", id)}><GameIcon kind="rune" id={id} size={primary && ri === 0 ? (wide ? 44 : compact ? 40 : 54) : wide ? 36 : compact ? 30 : 42} /></Pick>)}</div>)}
+    {rows.map((ids, ri) => <div key={ri} className={`flex items-center ${wide ? "justify-around h-12" : `justify-center ${compact ? "gap-3 h-10" : "gap-4 h-14"}`}`}>{ids.map((id) => <Pick key={id} on={on.has(id)} keystone={primary && ri === 0} onClick={onRune && (() => onRune(id, ri))} label={names.get(id)?.name} tip={runeTip(stats, primary ? "primary" : "secondary", id)} card={cardOf(id, "rune", names.get(id)?.name, names.get(id)?.desc, stats, primary ? "primary" : "secondary")}><GameIcon kind="rune" id={id} size={primary && ri === 0 ? (wide ? 44 : compact ? 40 : 54) : wide ? 36 : compact ? 30 : 42} /></Pick>)}</div>)}
   </div>);
 }
 
@@ -39,7 +48,7 @@ function Shards({ ids, compact = false, wide = false, onShard, stats }: { ids: (
   return (<div role="group" aria-label="Stat shards" className={wide ? "space-y-3" : compact ? "space-y-1.5" : "space-y-3"}>
     {wide && <div className="flex items-center h-[22px] text-sm font-medium">Stat shards</div>}
     {[0, 1, 2].map((row) => { const opts = ids[row] == null || SHARD_ROWS[row].includes(ids[row]!) ? SHARD_ROWS[row] : [...SHARD_ROWS[row], ids[row]!];
-      return <div key={row} className={`flex items-center ${wide ? "justify-around h-12" : "justify-center gap-4"}`}>{opts.map((id) => <Pick key={id} on={id === ids[row]} onClick={onShard && (() => onShard(row, id))} label={SHARD_NAMES[id]} tip={runeTip(stats, row as RuneRow, id)}><GameIcon kind="shard" id={id} size={wide ? 30 : compact ? 22 : 32} /></Pick>)}</div>; })}
+      return <div key={row} className={`flex items-center ${wide ? "justify-around h-12" : "justify-center gap-4"}`}>{opts.map((id) => <Pick key={id} on={id === ids[row]} onClick={onShard && (() => onShard(row, id))} label={SHARD_NAMES[id]} tip={runeTip(stats, row as RuneRow, id)} card={cardOf(id, "shard", SHARD_NAMES[id], undefined, stats, row as RuneRow)}><GameIcon kind="shard" id={id} size={wide ? 30 : compact ? 22 : 32} /></Pick>)}</div>; })}
   </div>);
 }
 

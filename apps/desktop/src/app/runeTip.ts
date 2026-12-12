@@ -12,20 +12,44 @@ export function runeStatOf(stats: RuneStats, row: RuneRow, id: number): RuneStat
   return list.find((r) => r.id === id);
 }
 
-/**
- * Tooltip (and screen reader) text for one rune: pick rate among the games with a full rune page, the Bayesian-shrunk win rate with the raw rate and
- * the 95% Wilson range, the games, and a low-data note under 50 games. Null without `runeStats` (old backend) or when no game has a rune page, so nothing is shown.
- */
-export function runeTip(stats: RuneStats | undefined, row: RuneRow, id: number): string | null {
+/** The numbers behind one rune's tooltip. `unpicked`: nobody in these games took it. */
+export type RuneTipData =
+  | { kind: "picked"; pickRate: number; wr: number; raw: number; lo: number; hi: number; games: number; low: boolean }
+  | { kind: "unpicked"; total: number };
+
+/** Pick rate among the games with a full rune page, Bayesian-shrunk win rate, raw rate, 95% Wilson range and games. Null without `runeStats` (old backend) or when no game has a rune page. */
+export function runeTipData(stats: RuneStats | undefined, row: RuneRow, id: number): RuneTipData | null {
   if (!stats || stats.games <= 0) return null;
   const s = runeStatOf(stats, row, id);
-  if (!s || s.games <= 0) return `Not picked in any of the ${stats.games.toLocaleString()} games with a full rune page`;
+  if (!s || s.games <= 0) return { kind: "unpicked", total: stats.games };
   const [lo, hi] = wilson(s.wins, s.games);
-  const parts = [
-    `Pick rate ${pc(s.games / stats.games)}`,
-    `Win rate ${pc(shrink(s.wins, s.games, 0.5, 50))} (raw ${pc(s.wins / s.games)}, 95% range ${pc(lo, 0)}–${pc(hi, 0)})`,
-    `${s.games.toLocaleString()} games`,
-  ];
-  if (sampleBadge(s.games) === "low") parts.push("Low data: few games, treat with caution");
+  return { kind: "picked", pickRate: s.games / stats.games, wr: shrink(s.wins, s.games, 0.5, 50), raw: s.wins / s.games, lo, hi, games: s.games, low: sampleBadge(s.games) === "low" };
+}
+
+/**
+ * Screen reader text for one rune (the visible tooltip is `RuneTooltip`): pick rate, the Bayesian-shrunk win rate with the raw rate and
+ * the 95% Wilson range, the games, and a low-data note under 50 games. Null without `runeStats` (old backend) or when no game has a rune page.
+ */
+export function runeTip(stats: RuneStats | undefined, row: RuneRow, id: number): string | null {
+  const d = runeTipData(stats, row, id);
+  if (!d) return null;
+  if (d.kind === "unpicked") return `Not picked in any of the ${d.total.toLocaleString()} games with a full rune page`;
+  const parts = [`Pick rate ${pc(d.pickRate)}`, `Win rate ${pc(d.wr)} (raw ${pc(d.raw)}, 95% range ${pc(d.lo, 0)}–${pc(d.hi, 0)})`, `${d.games.toLocaleString()} games`];
+  if (d.low) parts.push("Low data: few games, treat with caution");
   return parts.join(" · ");
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+/**
+ * Data Dragon rune text is markup ("<br>", keyword and colour tags, "&nbsp;"). Returns it as plain paragraphs: line breaks and list items start a new
+ * paragraph, every other tag is dropped, entities are decoded. The result is rendered as text, never as HTML.
+ */
+export function runeParagraphs(markup: string | undefined): string[] {
+  if (!markup) return [];
+  return markup
+    .replace(/<\s*li\b[^>]*>/gi, "\n• ")
+    .replace(/<\s*(?:br|hr|\/p|\/li|\/ul)\b[^>]*>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#\d+|[a-z]+);/gi, (m, e: string) => e[0] === "#" ? String.fromCodePoint(Number(e.slice(1))) : (ENTITIES[e.toLowerCase()] ?? m))
+    .split(/\n+/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
 }

@@ -1,6 +1,7 @@
 # STATUS
 
 ## Current State
+- **O.3c DONE (Dec 12), not seen in the app:** rune tooltip is now a styled card (icon, name, description from Data Dragon `longDesc`, WR / Games / PR footer with raw rate, 95% range, LOW DATA): `RuneTooltip.tsx` (portal, hover and focus), used by `RunesColumn`, so the champion page AND the draft setup page get it. Shards: name and numbers only (Data Dragon has no shard text). Works without `runeStats` (description only). Frontend only, no redeploy. Patch limit (5) was already in the repo.
 - **O.4 CLOSED (Dec 11): bot-lane term DROPPED** (owner's run, 449,292 games, test 89,859: log loss change -0.0000, se 0.0001). No app change; the backtest still reports it. Fitted weights 0.790 / 0.180 / 0.106 vs shipped 0.68 / 0.17 / 0.04: log loss 0.6888 vs 0.6889, left as is. Two old strict `tsc` errors in `backtest.ts` (`SweepRow.weights`).
 - **S.7 DONE and RUN ON THE VPS (Dec 11, owner):** `scripts/backup-db.sh` keeps 3, streams into gzip, refuses to start without 1.5x DB + 2 GB, `flock`, cleans up on failure. Real run after `git pull`: `Backup ok`, 1.4G file (about 38% of the 3.7 GB DB), disk now 38 GB, 14 GB used, 22 GB free (was 12 free). Only the SQLite ExperimentalWarning shows, harmless. Not seen: the failure paths on the VPS (tested only with a fake `docker`).
 - **Reverted (Dec 9, owner):** `0df7f23`..`7a18c60` (transform merge, purchase order, 5-item build, layout, direct components). Games without a timeline (~75%) only know inventory slot order: never use it as purchase order. No hand-kept item name lists. Build win rates (games of the group) are fine.
@@ -15,7 +16,7 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-Owner picks one. "Limit old patches" is ALREADY DONE: `KEEP_PATCHES = 5` (`store.ts`), `pruneOldPatches` runs on every server start (`server.ts`) and when a new patch appears, then `compact()` shrinks the file; README "Patch retention". The 3.7 GB DB is the 5 patches, so no code change. Options: K.7 owner check (PLAN.md line 263); off-server backups (backlog); refit `TERM_WEIGHTS` (not worth it).
+Owner checks O.3c in the app (hover runes on the champion page and in the draft setup page, near the window edges too), then picks one: K.7 owner check (PLAN.md line 263); off-server backups (backlog); refit `TERM_WEIGHTS` (not worth it).
 
 ## Files to Read Next
 1. Only `PLAN.md`, the section for the step the owner picks.

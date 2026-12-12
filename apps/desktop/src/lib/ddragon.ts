@@ -107,12 +107,16 @@ export const useItemNames = () => useQuery({
   },
 });
 
-/** Rune or tree id to name and icon path, from runesReforged.json (trees included). Empty until loaded. */
-export function useRuneLookup(): Map<number, { name: string; icon?: string }> {
+/** Rune or tree id to name, icon path and (runes only) the description, from runesReforged.json. Empty until loaded. `desc` is Data Dragon's own text (long form, else short), with markup: `runeParagraphs` turns it into plain paragraphs. */
+export type RuneInfo = { name: string; icon?: string; desc?: string };
+export function useRuneLookup(): Map<number, RuneInfo> {
   const styles = useRunes().data;
   return useMemo(() => {
-    const m = new Map<number, { name: string; icon?: string }>();
-    for (const st of styles ?? []) { m.set(st.id, { name: st.name, icon: st.icon }); for (const sl of st.slots) for (const r of sl.runes) m.set(r.id, { name: r.name, icon: r.icon }); }
+    const m = new Map<number, RuneInfo>();
+    for (const st of styles ?? []) {
+      m.set(st.id, { name: st.name, icon: st.icon });
+      for (const sl of st.slots) for (const r of sl.runes) { const d = r as { longDesc?: string; shortDesc?: string }; m.set(r.id, { name: r.name, icon: r.icon, desc: d.longDesc || d.shortDesc || undefined }); }
+    }
     return m;
   }, [styles]);
 }
