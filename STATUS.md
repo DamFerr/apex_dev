@@ -15,7 +15,7 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-Owner picks one (S.7 is closed). Options: limit old patches in the DB (deletes data, needs an explicit OK; the fresh 1.4G backup exists); refit `TERM_WEIGHTS` (gain only about 0.0001 log loss, not worth it); K.7 owner check (PLAN.md line 263).
+Owner picks one. "Limit old patches" is ALREADY DONE: `KEEP_PATCHES = 5` (`store.ts`), `pruneOldPatches` runs on every server start (`server.ts`) and when a new patch appears, then `compact()` shrinks the file; README "Patch retention". The 3.7 GB DB is the 5 patches, so no code change. Options: K.7 owner check (PLAN.md line 263); off-server backups (backlog); refit `TERM_WEIGHTS` (not worth it).
 
 ## Files to Read Next
 1. Only `PLAN.md`, the section for the step the owner picks.
