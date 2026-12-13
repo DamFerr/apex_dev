@@ -68,16 +68,32 @@ export const useRunes = () => useQuery({ queryKey: ["ddragon-runes"], queryFn: f
 export const spellIconUrl = (v: string, image: string) => `${BASE}/cdn/${v}/img/spell/${image}`;
 export const passiveIconUrl = (v: string, image: string) => `${BASE}/cdn/${v}/img/passive/${image}`;
 
-/** Numeric spell id (as the League client uses it) to name and icon file, from Data Dragon's summoner.json. */
-export const useSummonerSpells = () => useQuery({
+const summonerQuery = {
   queryKey: ["ddragon-summoner"], staleTime: Infinity, retry: 1,
-  queryFn: async (): Promise<Map<number, SpellIcon>> => {
+  queryFn: async (): Promise<unknown> => {
     const vs = await fetch(`${BASE}/api/versions.json`); if (!vs.ok) throw new Error("Data Dragon unavailable");
     const v = (await vs.json())[0] as string;
     const r = await fetch(`${BASE}/cdn/${v}/data/en_US/summoner.json`); if (!r.ok) throw new Error("Data Dragon unavailable");
-    return parseSummonerSpells(await r.json());
+    return r.json();
   },
-});
+};
+/** Numeric spell id (as the League client uses it) to name and icon file, from Data Dragon's summoner.json. */
+export const useSummonerSpells = () => useQuery({ ...summonerQuery, select: (j: unknown): Map<number, SpellIcon> => parseSummonerSpells(j) });
+
+/** What the card of a summoner spell shows besides its name: `description` (markup, see `GameText`) and `cooldown` in seconds. */
+export interface SpellInfo { description: string; cooldown?: string }
+/** Read from the raw summoner.json: spell id to description and cooldown. */
+export function parseSpellInfo(json: unknown): Map<number, SpellInfo> {
+  const out = new Map<number, SpellInfo>();
+  const data = (json as { data?: Record<string, { key?: string; description?: string; cooldownBurn?: string }> } | null)?.data ?? {};
+  for (const x of Object.values(data)) {
+    const id = Number(x?.key); if (!Number.isInteger(id) || !x.description) continue;
+    out.set(id, { description: x.description, cooldown: ranks(x.cooldownBurn) });
+  }
+  return out;
+}
+/** Summoner spell id to description and cooldown. Same cached request as `useSummonerSpells`. */
+export const useSpellInfo = () => useQuery({ ...summonerQuery, select: parseSpellInfo });
 
 export type AbilitySlot = "P" | "Q" | "W" | "E" | "R";
 /** One ability. `desc` is Data Dragon's description (markup, see `GameText`); `cooldown`, `cost` ("55 Mana") and `range` are the per-rank texts ("7 / 6.5 / 6"), absent when the ability has none. */

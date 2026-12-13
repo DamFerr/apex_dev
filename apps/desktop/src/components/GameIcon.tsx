@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { SHARD_ICONS, SHARD_NAMES, SPELL_NAMES } from "@apex/lcu-core";
-import { itemIconUrl, passiveIconUrl, runeIconUrl, spellIconUrl, useChampionAbilities, useDdVersion, useItemData, useRuneLookup, useSummonerSpells, type AbilityIcon, type AbilitySlot, type ItemInfo } from "../lib/ddragon";
+import { itemIconUrl, passiveIconUrl, runeIconUrl, spellIconUrl, useChampionAbilities, useDdVersion, useItemData, useRuneLookup, useSpellInfo, useSummonerSpells, type AbilityIcon, type AbilitySlot, type ItemInfo } from "../lib/ddragon";
 import { GameText } from "./GameText";
 import { CardBody, CardHead, CardStat, CardStats, HoverCard, useInCard } from "./HoverCard";
 
@@ -8,9 +8,9 @@ import { CardBody, CardHead, CardStat, CardStats, HoverCard, useInCard } from ".
  * One icon component for everything the game has a picture for: items, summoner spells, runes (and rune trees), stat shards and champion abilities.
  * Images come from Riot's Data Dragon CDN at runtime (never bundled, see docs/COMPLIANCE.md). The name is always the accessible name and the tooltip;
  * while the image loads a pulsing placeholder shows, and if the image or the lookup is unavailable (offline, unknown id) the name's initials show instead.
- * Items, abilities and runes also open a hover card with their description in the game's colours (`HoverCard`); `tooltip={false}` turns that off. Icons inside a card never open another.
+ * Items, abilities, runes and summoner spells also open a hover card with their description in the game's colours (`HoverCard`); `tooltip={false}` turns that off. Icons inside a card never open another.
  */
-export type GameIconProps = { size?: number; round?: boolean; /** Hover card with the description (items, abilities, runes). Default true. */ tooltip?: boolean; /** Small number badge, e.g. x2 for two potions. */ count?: number; className?: string } & (
+export type GameIconProps = { size?: number; round?: boolean; /** Hover card with the description (items, abilities, runes, spells). Default true. */ tooltip?: boolean; /** Small number badge, e.g. x2 for two potions. */ count?: number; className?: string } & (
   | { kind: "item"; id: number; /** Pass the name when you already have it (the backend sends it for builds); otherwise it is looked up in Data Dragon. */ name?: string }
   | { kind: "spell"; id: number }
   | { kind: "rune"; id: number }
@@ -58,9 +58,16 @@ function Item({ id, name, tip, ...rest }: { id: number; name?: string; tip: bool
   const icon = <IconBox {...rest} name={label} url={v.data ? itemIconUrl(v.data, id) : undefined} pending={v.isLoading} plain={!!card} />;
   return card ? <HoverCard card={card}>{icon}</HoverCard> : icon;
 }
-function Spell({ id, tip: _tip, ...rest }: { id: number; tip: boolean } & Rest) {
-  const v = useDdVersion(), spells = useSummonerSpells(), sp = spells.data?.get(id);
-  return <IconBox {...rest} name={sp?.name ?? SPELL_NAMES[id] ?? `Spell ${id}`} url={v.data && sp ? spellIconUrl(v.data, sp.image) : undefined} pending={v.isLoading || spells.isLoading} />;
+function Spell({ id, tip, ...rest }: { id: number; tip: boolean } & Rest) {
+  const v = useDdVersion(), spells = useSummonerSpells(), sp = spells.data?.get(id), info = useSpellInfo().data?.get(id);
+  const name = sp?.name ?? SPELL_NAMES[id] ?? `Spell ${id}`;
+  const card = tip && sp && info ? <>
+    <CardHead icon={<GameIcon kind="spell" id={id} size={40} />} title={name} />
+    <CardBody><GameText markup={info.description} /></CardBody>
+    {info.cooldown && <CardStats><CardStat label="Cooldown">{info.cooldown} s</CardStat></CardStats>}
+  </> : null;
+  const icon = <IconBox {...rest} name={name} url={v.data && sp ? spellIconUrl(v.data, sp.image) : undefined} pending={v.isLoading || spells.isLoading} plain={!!card} />;
+  return card ? <HoverCard card={card}>{icon}</HoverCard> : icon;
 }
 function Rune({ id, tip, ...rest }: { id: number; tip: boolean } & Rest) {
   const runes = useRuneLookup(), r = runes.get(id), loading = useDdVersion().isLoading;
