@@ -16,7 +16,8 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-Owner: redeploy `services/api` (Q.1, docs/DEPLOY.md), then check Twitch ADC (expect Crit, Crit / On-Hit, AP) and two or three other champions (`scripts/diag-builds.mts <Champion> <ROLE>` shows each name's share; no champion should get a cluttered list: the cap is 4 builds, 50 games minimum). Then pick one: item card with the build's games and win rate (backlog); off-server backups (backlog); another backlog item.
+**Q.3 open (owner, Dec 13):** after the 3% change, Twitch AP still does not show on "last 5 patches, Emerald+, all regions"; it shows only on patch 26.23 alone. Not understood yet: likely the AP share of Emerald+ ADC games is under 3% when the 5 patches are pooled (AP was strong on 26.23 only, or lower ranks play it more). The first diag ran on all ranks. Owner runs the extended script (rank filter, per-patch table; it also prints the build share the container really uses, so we see the redeploy took):
+`docker compose cp scripts/diag-builds.mts api:/app/scripts/diag-builds.mts` then `docker compose exec api pnpm --filter @apex/api exec tsx /app/scripts/diag-builds.mts Twitch ADC --rank Emerald` and sends the output. Then decide: leave (pooled share really is low), lower the share more (2%), or judge the share on the newest patch. No app change yet.
 
 ## Files to Read Next
 1. Only `PLAN.md`, the section for the step the owner picks.
