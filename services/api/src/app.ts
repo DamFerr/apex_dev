@@ -426,8 +426,14 @@ export async function buildApp(deps: Deps) {
     return { patch, previous, role, rows };
   }
 
+  /**
+   * The saved build responses live in the database (`kv`), so they SURVIVE a redeploy, and a multi-patch filter keeps them 6 hours. Raise this number
+   * whenever the build logic changes what a response contains (build types, their cut-offs, the block fields), so the new code is not hidden behind old answers.
+   * 2: build types need 3% of the games instead of 5% (Q.1, Q.3).
+   */
+  const BUILD_CACHE_VERSION = 2;
   /** Rune pages, summoner spells and final items of collected games for one champion. role is optional; an empty result means no collected games with these filters. */
-  app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/build", async (req): Promise<ChampionBuild> => cachedScan(`build:${req.params.id}:${JSON.stringify(req.query)}`, async () => {
+  app.get<{ Params: { id: string }; Querystring: { role?: string; patch?: string; region?: string; rank?: string } }>("/v1/champions/:id/build", async (req): Promise<ChampionBuild> => cachedScan(`build:${BUILD_CACHE_VERSION}:${req.params.id}:${JSON.stringify(req.query)}`, async () => {
     const f = filterOf(req.query), role = roleOfQuery(req.query.role), data = await dd();
     const rows = await read("buildRows", req.params.id, f, role), blocks = buildBlocks(rows, data.items, role ?? null);
     return { ...computeBuild(req.params.id, role ?? null, rows), ...(blocks.types.length ? { blocks } : {}) };
