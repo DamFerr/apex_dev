@@ -16,7 +16,16 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-Q.1 (Twitch has no AP build), owner output of Dec 13: ADC has 39,432 games; counting ALL games AP is 1,204 of 29,168 full-core games = 4.1%, the cut is 5.0%, so it just misses. Over all roles AP is 8.2% (shown), and over half of Twitch AP games are not on ADC. BUT the diag counted games without a timeline, which the app never uses to name builds (it shows only Crit, not Crit / On-Hit either), so the numbers are not final. Owner reruns the fixed `scripts/diag-builds.mts Twitch ADC` (timeline games only) and sends it; then decide: leave, lower `MIN_BUILD_SHARE` (all champions, so check a few more), or per-role handling. No app change yet. Also open: owner checks O.3c/O.5/O.5b in the app; K.7 owner check; off-server backups.
+**Owner check list (do it in one go, reply "all fine" or the numbers that are wrong):**
+1. Deployed: O.2, O.3a (`runeStats`), N.1, SEA leaderboard fix, champion role fix (docs/DEPLOY.md). Needed for the rune stats in the cards.
+2. Item card (champion page build, match detail, live game): icon, name, gold, description in colours; no second native tooltip on the build item cells.
+3. Skill card: description + cooldown / cost / range; cost shows "60 Mana", never `{{ abilityresourcename }}` (also a newer champion).
+4. Rune card in a rune page (champion page AND draft setup): coloured description + WR / Games / PR strip; shard card: name and numbers.
+5. Summoner spell card (champion page, draft setup, match rows, live game). Decision: in the draft setup the spell-pair buttons also open it while you click: keep or turn off?
+6. Card position: near the right / bottom window edge it stays inside and flips; Escape or scrolling closes it; light theme colours readable.
+7. Still not seen from earlier: K.11, L.1-L.7, O.1, O.3b looks; K.7 (Ezreal, an ADC with 6 items, a support, a jungler, a mid laner with tier 3 boots); item set import in a client; champ select with model J (win bar near 50%, "Ignore champion win rates"); account auto-detect on a real client.
+
+**Q.1 result (Twitch ADC, timeline games only, Dec 13):** only 9,807 of 39,440 ADC games (24.9%) have a timeline, 7,209 with a full core. Crit 89.1%, Crit / On-Hit 4.5% (327 games), AP 3.9% (278 games, win 52.9% vs Crit 57.6%); the cut is 5.0% = 361 games, so the page shows Crit only (8.4% of games hidden). Not a bug: the naming is right (Nashor's > Rabadon's > Zhonya's is AP). Over all roles AP is 8.2% but over half of Twitch AP is off ADC. **Owner decides:** (a) leave, (b) lower `MIN_BUILD_SHARE` 5% to 3% (recommended: Twitch ADC would show Crit, Crit / On-Hit, AP; the cap of 4 builds and the 50 game minimum stay; affects every champion, so I check two or three others with `diag-builds.mts` first).
 
 ## Files to Read Next
 1. Only `PLAN.md`, the section for the step the owner picks.
