@@ -189,7 +189,8 @@ export const ABUNDANT_GAMES = 200, NOISE_SHARE = 0.01, MAX_VARIANTS = 4;
  * With full-core games a build must have MIN_BUILD_GAMES games (the app's "low data" line) and MIN_BUILD_SHARE of them; with partial games a build needs
  * MIN_LOW_DATA_GAMES games and MIN_LOW_DATA_SHARE of them (the most played build always stays).
  */
-export const MIN_COMPLETE_GAMES = 30, MIN_BUILD_GAMES = 50, MIN_BUILD_SHARE = 0.05, MIN_LOW_DATA_GAMES = 2, MIN_LOW_DATA_SHARE = 0.1;
+/** MIN_BUILD_SHARE was 5% until Dec 13 2026: Twitch ADC hid AP (3.9%) and Crit / On-Hit (4.5%) behind a 89% Crit build. 3% keeps the cap (4 builds) and the 50 game minimum. */
+export const MIN_COMPLETE_GAMES = 30, MIN_BUILD_GAMES = 50, MIN_BUILD_SHARE = 0.03, MIN_LOW_DATA_GAMES = 2, MIN_LOW_DATA_SHARE = 0.1;
 
 /** Name of a build as a URL/file-safe id: "Heal & Shield / Tank" -> "heal-and-shield-tank". */
 export const archetypeId = (a: BuildArchetype): string => a.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
