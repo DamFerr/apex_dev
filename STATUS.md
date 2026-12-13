@@ -16,7 +16,7 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-Owner checks O.3c/O.5 in the app (items, skill icons, runes and summoner spells: champion page, draft setup, match detail, live game, overlay; cards near window edges; light theme colours), then picks one: summoner spell cards (same pattern, backlog); K.7 owner check (PLAN.md line 263); off-server backups (backlog).
+Open question (owner, Dec 13): Twitch shows only a Crit build, no AP build. Likely cause (not confirmed): a build needs at least 50 games AND 5% of the champion's full-core games (`buildKinds.ts` `MIN_BUILD_SHARE`), so a rare AP Twitch is cut by design. Owner runs `scripts/diag-builds.mts` on the VPS and sends the output; then decide: leave, lower the share, or fix the classification. Also still open: owner checks O.3c/O.5/O.5b in the app; then K.7 owner check, item card with the build's stats, off-server backups.
 
 ## Files to Read Next
 1. Only `PLAN.md`, the section for the step the owner picks.
