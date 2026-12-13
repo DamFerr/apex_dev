@@ -16,7 +16,7 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-Open question (owner, Dec 13): Twitch shows only a Crit build, no AP build. Likely cause (not confirmed): a build needs at least 50 games AND 5% of the champion's full-core games (`buildKinds.ts` `MIN_BUILD_SHARE`), so a rare AP Twitch is cut by design. Owner runs `scripts/diag-builds.mts` on the VPS and sends the output; then decide: leave, lower the share, or fix the classification. Also still open: owner checks O.3c/O.5/O.5b in the app; then K.7 owner check, item card with the build's stats, off-server backups.
+Q.1 (Twitch has no AP build), owner output of Dec 13: ADC has 39,432 games; counting ALL games AP is 1,204 of 29,168 full-core games = 4.1%, the cut is 5.0%, so it just misses. Over all roles AP is 8.2% (shown), and over half of Twitch AP games are not on ADC. BUT the diag counted games without a timeline, which the app never uses to name builds (it shows only Crit, not Crit / On-Hit either), so the numbers are not final. Owner reruns the fixed `scripts/diag-builds.mts Twitch ADC` (timeline games only) and sends it; then decide: leave, lower `MIN_BUILD_SHARE` (all champions, so check a few more), or per-role handling. No app change yet. Also open: owner checks O.3c/O.5/O.5b in the app; K.7 owner check; off-server backups.
 
 ## Files to Read Next
 1. Only `PLAN.md`, the section for the step the owner picks.

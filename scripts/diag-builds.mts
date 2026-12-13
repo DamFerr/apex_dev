@@ -6,6 +6,7 @@
 // It only reads the database. Item data comes from Data Dragon, like the API (needs internet).
 import { createRequire } from "node:module";
 import type { BuildRow } from "../services/api/src/build";
+import { ints } from "../services/api/src/buildItems";
 import { buildGroups, classifySignature, extractGame, itemKinds, MIN_BUILD_GAMES, MIN_BUILD_SHARE, MIN_COMPLETE_GAMES } from "../services/api/src/buildKinds";
 import { buildTypes } from "../services/api/src/buildTypes";
 import { ddLoader } from "../services/api/src/ddragon";
@@ -27,10 +28,13 @@ const rules = buildItemRules(items);
 console.log("== Build types the API shows (same code as the app) ==");
 for (const t of buildTypes(rows, items, rules)) console.log(`  ${t.label.padEnd(22)} ${String(t.rows.length).padStart(6)} games  ${pc(t.rows.length, rows.length)} of all`);
 
-const games = rows.map((r) => extractGame(r, items)).filter((g): g is NonNullable<typeof g> => !!g);
+// Like the app (buildTypes.ts): ONLY games with a purchase timeline name the build types; the others only join a type afterwards, by the items they own.
+const timedRows = rows.filter((r) => ints(r.buys).length);
+console.log(`\nGames with a purchase timeline: ${timedRows.length} of ${rows.length} (${pc(timedRows.length, rows.length)}). Everything below counts those only.`);
+const games = timedRows.map((r) => extractGame(r, items)).filter((g): g is NonNullable<typeof g> => !!g);
 const full = games.filter((g) => g.core.length >= 3), fullMode = full.length >= MIN_COMPLETE_GAMES, used = fullMode ? full : games;
 const need = fullMode ? Math.max(MIN_BUILD_GAMES, Math.ceil(used.length * MIN_BUILD_SHARE)) : 0;
-console.log(`\n== Name of every game before the cut (${used.length} ${fullMode ? "full-core" : "partial"} games; a build is kept with at least ${need || "a few"} games = ${need ? pc(need, used.length) : "?"}) ==`);
+console.log(`\n== Name of every timeline game before the cut (${used.length} ${fullMode ? "full-core" : "partial"} games; a build is kept with at least ${need || "a few"} games = ${need ? pc(need, used.length) : "?"}) ==`);
 const byName = new Map<string, typeof used>();
 for (const g of used) { const n = classifySignature(g, items); (byName.get(n) ?? byName.set(n, []).get(n)!).push(g); }
 for (const [name, gs] of [...byName].sort((a, b) => b[1].length - a[1].length)) {
@@ -40,7 +44,7 @@ for (const [name, gs] of [...byName].sort((a, b) => b[1].length - a[1].length)) 
   for (const [k, n] of [...cores].sort((a, b) => b[1] - a[1]).slice(0, 3)) console.log(`        ${String(n).padStart(5)}  ${k}`);
 }
 
-console.log("\n== AP items in the first three core items, whatever the name ==");
+console.log("\n== AP items in the first three core items of those games, whatever the name ==");
 const ap = used.map((g) => g.core.slice(0, 3).filter((id) => { const it = items.get(id); return !!it && itemKinds(it).ap; }).length);
 for (const k of [1, 2, 3]) console.log(`  at least ${k} AP item${k > 1 ? "s" : ""}: ${ap.filter((n) => n >= k).length} games (${pc(ap.filter((n) => n >= k).length, used.length)})`);
-console.log("\nAfter the buildGroups noise rules the API would keep:", buildGroups(rows, items).map((g) => `${g.label} (${g.games.length})`).join(", ") || "nothing");
+console.log("\nAfter the noise rules the naming step keeps:", buildGroups(timedRows, items).map((g) => `${g.label} (${g.games.length})`).join(", ") || "nothing");
