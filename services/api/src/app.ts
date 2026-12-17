@@ -26,7 +26,7 @@ import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./player
 import type { Filter } from "./store";
 import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerChampionStats, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
 import { poolGames } from "./poolWindow";
-import { makeHistorySync, SEASON, syncPlayerHistory, type SyncProgress } from "./playerHistory";
+import { makeHistorySync, pageStoredGames, SEASON, STORE_CURSOR, storedHistoryCurrent, syncPlayerHistory, type SyncProgress } from "./playerHistory";
 
 export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; /** M.7: where the heavy read queries run (the server passes worker threads; default: this thread, as the tests do). */ read?: Read; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean; slowLogMs?: number; /** O.2: the newest patch needs this many games for "latest" to mean it alone (0 = never widen; the server passes LATEST_MIN_GAMES). */ latestMinGames?: number; log?: (line: string) => void }
 const ROLE_IDS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
@@ -204,6 +204,14 @@ export async function buildApp(deps: Deps) {
     const acct = await identity(req.params.riotId), region = regionOf(await homePlatform(acct.puuid));
     const cursor = Math.max(0, Number(req.query.cursor ?? 0) || 0), limit = Math.min(20, Math.max(1, Number(req.query.limit ?? 10) || 10));
     const riotQueue = riotQueueOf(filter), summaries = async (ids: string[]) => (await Promise.all(ids.map(async (id) => { const m = await matchOf(id, region); return { m, s: toMatchSummary(m, acct.puuid) }; })));
+    // P.4d5: season games come from the stored rows (exact paging for every filter, no scan, no Riot id calls). Used when the store is current (see storedHistoryCurrent), and
+    // always for the later pages of a scroll that started there. Otherwise the old Riot path below runs (the sync is started by the champions / history routes, which the profile calls on open).
+    const stored = await read("playerGames", acct.puuid, SEASON.startSec * 1000), inStore = cursor >= STORE_CURSOR;
+    const newestRiotId = inStore ? undefined : await cached<string[]>(`ids:${acct.puuid}:all:0:1`, 2 * MIN, () => riot.matchIds(acct.puuid, region, 0, 1, undefined)).then((ids) => ids[0], () => undefined);
+    if (inStore || storedHistoryCurrent(stored, newestRiotId, history.status(acct.puuid).running)) {
+      const pg = pageStoredGames(stored, { queue: filter, champion, role }, inStore ? cursor - STORE_CURSOR : 0, limit);
+      return { items: (await summaries(pg.ids)).filter((x) => x.s).map((x) => x.s as MatchSummary), nextCursor: pg.nextCursor };
+    }
     const byGame = !!champion || !!role;   // champion / role are checked on each loaded match, so they need the scan below
     if (!byGame && (filter === "all" || riotQueue !== undefined)) {
       const ids = await cached<string[]>(`ids:${acct.puuid}:${filter}:${cursor}:${limit}`, 2 * MIN, () => riot.matchIds(acct.puuid, region, cursor, limit, riotQueue));

@@ -1,3 +1,4 @@
+import { matchesQueueFilter, type QueueFilter } from "@apex/schema";
 import { canonicalChampionId } from "./champions";
 import { roleOf } from "./mapping";
 import type { RiotMatch } from "./riot";
@@ -79,3 +80,24 @@ export function makeHistorySync(run: (puuid: string, onProgress: (p: SyncProgres
     status: (puuid: string): SyncProgress => { const { endedAt: _e, ...p } = get(puuid); return p; },
   };
 }
+
+/**
+ * P.4d5: match history from the stored season rows. A cursor at or above `STORE_CURSOR` is an offset into the player's stored games that match the
+ * filter (`STORE_CURSOR + offset`); a smaller cursor is the old raw Riot offset. The first request picks the source and every later page of that scroll stays
+ * on it, so a page never repeats or skips games when the source would change half way.
+ */
+export const STORE_CURSOR = 1_000_000;
+
+/** One page of ids from the stored rows (newest first), filtered like the Riot path: queue allow-list, champion, role. `nextCursor` is null at the last stored game. */
+export function pageStoredGames(rows: PlayerGame[], f: { queue: QueueFilter; champion?: string; role?: string }, offset: number, limit: number): { ids: string[]; nextCursor: number | null } {
+  const hit = rows.filter((r) => matchesQueueFilter(f.queue, r.queue) && (!f.champion || r.champion === f.champion) && (!f.role || r.role === f.role));
+  const end = offset + limit;
+  return { ids: hit.slice(offset, end).map((r) => r.matchId), nextCursor: end < hit.length ? STORE_CURSOR + end : null };
+}
+
+/**
+ * The stored rows can answer a fresh history request only when nothing newer exists on Riot's side: no sync is running (the first sync loads oldest first, so the
+ * newest games arrive last) and the newest Riot match id is stored. `newestRiotId` is undefined when Riot could not be asked: stored rows are then better than an error.
+ */
+export const storedHistoryCurrent = (rows: PlayerGame[], newestRiotId: string | undefined, syncRunning: boolean): boolean =>
+  !syncRunning && rows.length > 0 && (newestRiotId === undefined || rows.some((r) => r.matchId === newestRiotId));
