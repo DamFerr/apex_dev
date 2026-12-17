@@ -264,3 +264,8 @@ export interface ApexApi {
   /** Role history of the ten players of the live game (slow, so fetched after the game). Empty players when not in a game. */
   getLiveRoleHistory(riotId: string): Promise<LiveRoleHistory>;
 }
+
+/** One champion over the player's latest games. Rates are over all its games; `kp` is 0..1, or null when no game had a countable team kill. */
+export interface ChampionStatsEntry { champion: string; games: number; wins: number; kills: number; deaths: number; assists: number; kp: number | null; damagePerMin: number; csPerMin: number; /** Newest first, at most 5; true = win. */ last: boolean[] }
+/** `GET /v1/players/:riotId/champions`: champions of the latest `games` games of one queue group, most played first. Not a season total. */
+export interface PlayerChampionStats { games: number; champions: ChampionStatsEntry[] }

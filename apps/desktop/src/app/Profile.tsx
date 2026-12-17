@@ -34,19 +34,22 @@ function ProfileIcon({ iconId, level }: { iconId?: number; level?: number }) {
   </div>);
 }
 
-/** Ranked Flex card: emblem, rank, LP, record and win rate. Under 50 games the win rate carries a "low data" badge (statistical honesty). */
-function FlexCard({ flex }: { flex: RankInfo | null | undefined }) {
-  if (flex === undefined) return null; // older cached answer without the field
-  const games = flex ? flex.wins + flex.losses : 0, wr = games ? Math.round((flex!.wins / games) * 100) : 0;
-  // Same ring as Solo, but without the Master+ cut-offs: those are Solo-ladder numbers and would be wrong for Flex (Master+ = full gold ring).
-  const ring = flex ? lpRing(flex.tier, flex.lp) : null;
-  return (<div className="glass rounded-lg p-5 flex items-center gap-4 max-w-xs" aria-label="Ranked Flex">
-    {flex ? <><ProgressRing value={ring!.value} tone={ring!.apex ? "gold" : "accent"} aria={ring!.label} text={`${flex.lp} LP`} /><TierIcon tier={flex.tier} division={flex.division} size={36} /><div>
-      <div className="text-[0.6875rem] uppercase tracking-wide text-muted">Ranked Flex</div>
-      <div className="font-display text-lg font-semibold">{rankTitle(flex.tier, flex.division)}</div>
-      <div className="text-xs text-muted tabular-nums">{flex.wins}W {flex.losses}L · {wr}%{games < 50 && <span className="ml-1 rounded-full bg-raised px-1.5 py-0.5 text-[0.625rem]" title="Under 50 games: the win rate says little yet.">low data</span>}</div></div></>
-      : <div><div className="text-[0.6875rem] uppercase tracking-wide text-muted">Ranked Flex</div><div className="text-sm text-muted">Unranked</div></div>}
-  </div>);
+/**
+ * One card per ranked queue, the same layout for both: queue name, LP ring, emblem, rank, record and win rate.
+ * Under 50 games the win rate carries a "low data" badge. Unranked keeps the same shape with an empty ring, so the pair never looks lopsided.
+ */
+function RankCard({ label, rank, ring, gold }: { label: string; rank: RankInfo | null; ring: (ReturnType<typeof lpRing> & { note?: string | null }) | null; gold: boolean }) {
+  const games = rank ? rank.wins + rank.losses : 0, wr = games ? Math.round((rank!.wins / games) * 100) : 0;
+  return (<section className="glass rounded-lg p-5 flex items-center gap-4 min-w-0" aria-label={label}>
+    {rank && ring ? <><ProgressRing value={ring.value} tone={gold ? "gold" : "accent"} aria={ring.label} text={`${rank.lp} LP`} /><TierIcon tier={rank.tier} division={rank.division} size={44} /></>
+      : <ProgressRing value={0} tone="accent" aria="Unranked" text="—" />}
+    <div className="min-w-0">
+      <h2 className="text-xs text-muted">{label}</h2>
+      <div className="font-display text-xl font-semibold">{rank ? rankTitle(rank.tier, rank.division) : "Unranked"}</div>
+      {rank && <div className="text-xs text-muted tabular-nums">{rank.wins}W {rank.losses}L · {wr}%{games < 50 && <span className="ml-1 rounded-full bg-raised px-1.5 py-0.5 text-[0.625rem]" title="Under 50 games: the win rate says little yet.">low data</span>}</div>}
+      {ring?.note && <div className="text-xs text-muted" title={CUTOFF_HINT}>{ring.note}</div>}
+    </div>
+  </section>);
 }
 
 type ProfileTab = "matches" | "overview" | "lp" | "mastery" | "live";
@@ -85,6 +88,8 @@ export function Profile() {
     io.observe(el); return () => io.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, tab]);
   const r = sum.data?.rank, ring = useApexRing(r, sum.data?.platform);
+  const flex = sum.data?.flex, flexRing = flex ? lpRing(flex.tier, flex.lp) : null;
+  const account = sum.data ? [sum.data.level ? `Level ${sum.data.level}` : "", sum.data.platform?.toUpperCase() ?? ""].filter(Boolean).join(" · ") : "";
   if (!id) return (<>
     <h1 className="font-display text-3xl font-semibold tracking-tight mb-1">Profile</h1>
     <p className="text-sm text-muted mb-6">Press Ctrl+K to search any Name#TAG, or add your own Riot ID.</p>
@@ -93,17 +98,16 @@ export function Profile() {
   return (<div>
     <div className="flex items-start justify-between gap-6 mb-6">
       <div className="flex items-center gap-4"><ProfileIcon iconId={sum.data?.iconId} level={sum.data?.level} /><div><h1 className="font-display text-3xl font-semibold tracking-tight">{id}</h1>
-        <p className="text-sm text-muted mt-1">{riotId ? "Profile data." : "Showing your account, detected from the League client. Press Ctrl+K to search any Name#TAG."}</p></div></div>
+        <p className="text-sm text-muted mt-1">{account}{riotId ? "" : `${account ? ". " : ""}Showing your account, detected from the League client. Press Ctrl+K to search any Name#TAG.`}</p></div></div>
       <div>
         <div className="flex gap-2 flex-wrap justify-end">{recent.map((x) => <Chip key={x} onClick={() => nav(`/profile/${encodeURIComponent(x)}`)}>{x}</Chip>)}</div></div>
     </div>
     {sum.isError ? <div className="glass rounded-lg p-8 text-sm text-bad">{(sum.error as Error).message}</div> : <>
-      <div className="flex flex-wrap items-stretch gap-4"><div className="glass rounded-lg p-5 flex items-center gap-5 max-w-md">
-        {r ? <><ProgressRing value={ring!.value} tone={ring!.full ? "gold" : "accent"} aria={ring!.label} text={`${r.lp} LP`} /><TierIcon tier={r.tier} division={r.division} size={44} /><div>
-          <div className="font-display text-xl font-semibold">{rankTitle(r.tier, r.division)}</div>
-          <div className="text-xs text-muted">{r.lp} LP · {r.wins}W {r.losses}L · Level {sum.data!.level}{sum.data!.platform ? ` · ${sum.data!.platform.toUpperCase()}` : ""}</div>
-            {ring!.note && <div className="text-xs text-muted" title={CUTOFF_HINT}>{ring!.note}</div>}</div></> : sum.data ? <div className="text-sm text-muted">Unranked in Ranked Solo/Duo</div> : <Skeleton className="h-20 w-full" />}
-      </div><FlexCard flex={sum.data?.flex} /></div>
+      {sum.data ? <div className="grid grid-cols-2 gap-4 max-w-3xl">
+        <RankCard label="Ranked Solo/Duo" rank={r ?? null} ring={ring} gold={!!ring?.full} />
+        {/* Flex has no Master+ cut-offs: those are Solo-ladder numbers (Master+ = full gold ring). `undefined` = older cached answer without the field. */}
+        {sum.data.flex !== undefined && <RankCard label="Ranked Flex" rank={sum.data.flex} ring={flexRing} gold={!!flexRing?.apex} />}
+      </div> : <Skeleton className="h-28 max-w-3xl" />}
       <div className={wide ? "mt-6 grid grid-cols-[minmax(0,1fr)_20rem] gap-6 items-start" : "mt-6"}><div className="min-w-0">
       <Tabs id="profile" value={tab} onChange={setTab} tabs={tabs} />
       {tab === "overview" && <ProfileSidebar id={id} queue={queue} stacked />}

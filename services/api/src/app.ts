@@ -8,6 +8,7 @@ import type { Collector } from "./collector";
 import type { Store } from "./store";
 import { ClientLimiter } from "./clientLimit";
 import { toOverview } from "./overview";
+import { toChampionStats } from "./championStats";
 import { pickReference, referenceFromSums, toPlayerRadar } from "./radar";
 import { slowHandlerLine } from "./slowLog";
 import { directRead, type Read } from "./reads";
@@ -23,7 +24,7 @@ import { canonicalChampionId } from "./champions";
 import { latestPatches } from "./latestPatches";
 import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./players";
 import type { Filter } from "./store";
-import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
+import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerChampionStats, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
 import { poolGames } from "./poolWindow";
 
 export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; /** M.7: where the heavy read queries run (the server passes worker threads; default: this thread, as the tests do). */ read?: Read; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean; slowLogMs?: number; /** O.2: the newest patch needs this many games for "latest" to mean it alone (0 = never widen; the server passes LATEST_MIN_GAMES). */ latestMinGames?: number; log?: (line: string) => void }
@@ -226,6 +227,14 @@ export async function buildApp(deps: Deps) {
     const filter = req.query.queue ?? "all"; if (!isQueueFilter(filter)) throw new HttpError(400, "Unknown queue filter");
     const acct = await identity(req.params.riotId), region = regionOf(await homePlatform(acct.puuid));
     return toOverview(await latestGames(acct.puuid, region, filter, gameLimit(req.query.limit)), acct.puuid);
+  });
+
+  /** P.4b: per-champion table over the latest games of one queue group (`?queue=`, `?limit=` up to 100, default 50). Same cached matches as the overview. */
+  app.get<{ Params: { riotId: string }; Querystring: { queue?: string; limit?: string } }>("/v1/players/:riotId/champions", async (req): Promise<PlayerChampionStats> => {
+    const filter = req.query.queue ?? "all"; if (!isQueueFilter(filter)) throw new HttpError(400, "Unknown queue filter");
+    const acct = await identity(req.params.riotId), region = regionOf(await homePlatform(acct.puuid));
+    const limit = Math.min(OVERVIEW_SCAN_MAX, Math.max(1, Number(req.query.limit) || OVERVIEW_MAX_GAMES));
+    return toChampionStats(await latestGames(acct.puuid, region, filter, limit), acct.puuid);
   });
 
   /**
