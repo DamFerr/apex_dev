@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { isQueueFilter, QUEUE_FILTERS } from "@apex/schema";
 import { Chip, ProgressRing, Skeleton } from "../components/ui";
-import { rankTitle } from "../lib/lpRing";
+import { lpRing, rankTitle } from "../lib/lpRing";
 import { CUTOFF_HINT, useApexRing } from "../lib/useApexRing";
 import { api, keepSameId, usePool, useScope, useSummoner } from "../lib/api";
 import { profileIconUrl, useChampName, useDdVersion } from "../lib/ddragon";
@@ -38,11 +38,13 @@ function ProfileIcon({ iconId, level }: { iconId?: number; level?: number }) {
 function FlexCard({ flex }: { flex: RankInfo | null | undefined }) {
   if (flex === undefined) return null; // older cached answer without the field
   const games = flex ? flex.wins + flex.losses : 0, wr = games ? Math.round((flex!.wins / games) * 100) : 0;
+  // Same ring as Solo, but without the Master+ cut-offs: those are Solo-ladder numbers and would be wrong for Flex (Master+ = full gold ring).
+  const ring = flex ? lpRing(flex.tier, flex.lp) : null;
   return (<div className="glass rounded-lg p-5 flex items-center gap-4 max-w-xs" aria-label="Ranked Flex">
-    {flex ? <><TierIcon tier={flex.tier} division={flex.division} size={36} /><div>
+    {flex ? <><ProgressRing value={ring!.value} tone={ring!.apex ? "gold" : "accent"} aria={ring!.label} text={`${flex.lp} LP`} /><TierIcon tier={flex.tier} division={flex.division} size={36} /><div>
       <div className="text-[0.6875rem] uppercase tracking-wide text-muted">Ranked Flex</div>
       <div className="font-display text-lg font-semibold">{rankTitle(flex.tier, flex.division)}</div>
-      <div className="text-xs text-muted tabular-nums">{flex.lp} LP · {flex.wins}W {flex.losses}L · {wr}%{games < 50 && <span className="ml-1 rounded-full bg-raised px-1.5 py-0.5 text-[0.625rem]" title="Under 50 games: the win rate says little yet.">low data</span>}</div></div></>
+      <div className="text-xs text-muted tabular-nums">{flex.wins}W {flex.losses}L · {wr}%{games < 50 && <span className="ml-1 rounded-full bg-raised px-1.5 py-0.5 text-[0.625rem]" title="Under 50 games: the win rate says little yet.">low data</span>}</div></div></>
       : <div><div className="text-[0.6875rem] uppercase tracking-wide text-muted">Ranked Flex</div><div className="text-sm text-muted">Unranked</div></div>}
   </div>);
 }
