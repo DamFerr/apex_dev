@@ -37,6 +37,10 @@ export const useMatchesFilling = (id: string, limit = 50, queue: QueueFilter = "
   const q = useQuery({ queryKey: key, queryFn: () => api.getRecentMatches(id, limit, queue, {}, (soFar) => qc.setQueryData(key, soFar)), enabled: !!id, placeholderData: keepSameId(s, id) });
   return { ...q, isFilling: q.isFetching && !q.isPlaceholderData && !!q.data?.length };
 };
+export const useChampionStats = (id: string, limit = 50, queue: QueueFilter = "all") => {
+  const s = useScope();
+  return useQuery({ queryKey: [s, "championStats", id, limit, queue], queryFn: () => api.getChampionStats(id, limit, queue), enabled: !!id, placeholderData: keepSameId(s, id) });
+};
 export const useOverview = (id: string, limit = 50, queue: QueueFilter = "all") => {
   const s = useScope();
   return useQuery({ queryKey: [s, "overview", id, limit, queue], queryFn: () => api.getOverview(id, limit, queue), enabled: !!id, placeholderData: keepSameId(s, id) });

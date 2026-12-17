@@ -15,6 +15,7 @@ import { profileIconUrl, useChampName, useDdVersion } from "../lib/ddragon";
 import type { RankInfo } from "@apex/schema";
 import { useUi } from "../lib/store";
 import { Tabs } from "../components/Tabs";
+import { ChampionsTab } from "./ChampionsTab";
 import { MasteryTab } from "./ProfileTabs";
 import { LpHistoryTab } from "./LpHistory";
 import { LiveGameView } from "./LiveGameView";
@@ -52,7 +53,7 @@ function RankCard({ label, rank, ring, gold }: { label: string; rank: RankInfo |
   </section>);
 }
 
-type ProfileTab = "matches" | "overview" | "lp" | "mastery" | "live";
+type ProfileTab = "matches" | "champions" | "overview" | "lp" | "mastery" | "live";
 
 export function Profile() {
   const { riotId } = useParams(), me = useUi((s) => s.myRiotId), id = riotId ? decodeURIComponent(riotId) : me;
@@ -72,7 +73,7 @@ export function Profile() {
   // Wide windows show the overview (champion performance, role performance, played with) as a sidebar that starts level with the tabs (below the name and rank card); narrower ones get it as an Overview tab, so the match rows keep their room.
   const wide = useMediaQuery("(min-width: 1600px)");
   const [tabRaw, setTab] = useState<ProfileTab>("matches"), tab: ProfileTab = wide && tabRaw === "overview" ? "matches" : tabRaw;
-  const tabs: { key: ProfileTab; label: string }[] = [{ key: "matches", label: "Match history" }, ...(wide ? [] : [{ key: "overview" as const, label: "Overview" }]), { key: "lp", label: "LP history" }, { key: "mastery", label: "Mastery" }, { key: "live", label: "Live game" }];
+  const tabs: { key: ProfileTab; label: string }[] = [{ key: "matches", label: "Match history" }, ...(wide ? [] : [{ key: "overview" as const, label: "Overview" }]), { key: "champions", label: "Champions" }, { key: "lp", label: "LP history" }, { key: "mastery", label: "Mastery" }, { key: "live", label: "Live game" }];
   const scope = useScope(), q = useInfiniteQuery({
     queryKey: [scope, "matchpages", id, queue, mf.champion ?? "", mf.role ?? ""], initialPageParam: 0,
     queryFn: ({ pageParam }) => api.getMatchPage(id, pageParam, 10, queue, mf),
@@ -111,6 +112,7 @@ export function Profile() {
       <div className={wide ? "mt-6 grid grid-cols-[minmax(0,1fr)_20rem] gap-6 items-start" : "mt-6"}><div className="min-w-0">
       <Tabs id="profile" value={tab} onChange={setTab} tabs={tabs} />
       {tab === "overview" && <ProfileSidebar id={id} queue={queue} stacked />}
+      {tab === "champions" && <ChampionsTab key={id} id={id} queue={queue} onQueue={(k) => { setUi({ queueFilter: k }); setOpen(null); }} />}
       {tab === "mastery" && <MasteryTab id={id} />}
       {tab === "live" && <div className="mt-4"><LiveGameView id={id} refresh /></div>}
       {tab === "lp" && <LpHistoryTab id={id} />}

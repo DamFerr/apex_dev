@@ -1,0 +1,44 @@
+import { shrink } from "@apex/stats-core";
+import type { ChampionStatsEntry } from "@apex/schema";
+import type { SortDir } from "./relationSort";
+
+export type ChampionSortKey = "champion" | "games" | "winRate" | "kda" | "kp" | "damage" | "cs" | "form";
+export interface ChampionRow extends ChampionStatsEntry { name: string }
+
+/** Win rate pulled toward 50% for small samples (same rule as the rest of the app). */
+export const adjustedWinRate = (r: ChampionStatsEntry) => shrink(r.wins, r.games, 0.5, 50);
+/** (kills + assists) / deaths; a deathless record counts as infinite so it sorts on top. */
+const kdaValue = (r: ChampionStatsEntry) => (r.deaths ? (r.kills + r.assists) / r.deaths : Infinity);
+/** Share of the last (up to 5) games won. */
+const formValue = (r: ChampionStatsEntry) => r.last.filter(Boolean).length / Math.max(1, r.last.length);
+
+const VALUE: Record<Exclude<ChampionSortKey, "champion">, (r: ChampionStatsEntry) => number | null> = {
+  games: (r) => r.games, winRate: adjustedWinRate, kda: kdaValue, kp: (r) => r.kp, damage: (r) => r.damagePerMin, cs: (r) => r.csPerMin, form: formValue,
+};
+
+export const nextChampionSort = (cur: { key: ChampionSortKey; dir: SortDir }, key: ChampionSortKey): { key: ChampionSortKey; dir: SortDir } =>
+  cur.key === key ? { key, dir: cur.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "champion" ? "asc" : "desc" };
+
+/** A new sorted array. Rows without a value stay last in both directions; ties: more games, then name. */
+export function sortChampions(rows: readonly ChampionRow[], key: ChampionSortKey, dir: SortDir): ChampionRow[] {
+  const sign = dir === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    if (key === "champion") return a.name.localeCompare(b.name) * sign;
+    const x = VALUE[key](a), y = VALUE[key](b);
+    if (x !== y) {
+      if (x === null) return 1;
+      if (y === null) return -1;
+      return (x < y ? -1 : 1) * sign;
+    }
+    return b.games - a.games || a.name.localeCompare(b.name);
+  });
+}
+
+/** Games a champion needs before it can be called the best or in form: one lucky game is not a highlight. */
+export const HIGHLIGHT_MIN_GAMES = 3;
+
+/** The three cards above the table; `best` and `form` are null when no champion has enough games. */
+export function championHighlights(rows: readonly ChampionRow[]) {
+  const enough = rows.filter((r) => r.games >= HIGHLIGHT_MIN_GAMES);
+  return { played: sortChampions(rows, "games", "desc")[0] ?? null, best: sortChampions(enough, "winRate", "desc")[0] ?? null, form: sortChampions(enough, "form", "desc")[0] ?? null };
+}

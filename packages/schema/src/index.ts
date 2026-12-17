@@ -223,6 +223,8 @@ export interface ApexApi {
   getRecentMatches(riotId: string, limit?: number, queue?: QueueFilter, filter?: MatchFilter, onPage?: (soFar: MatchSummary[]) => void): Promise<MatchSummary[]>;
   /** Teammates seen twice over the latest games of one queue group (default 50, the backend's maximum). */
   getOverview(riotId: string, limit?: number, queue?: QueueFilter): Promise<PlayerOverview>;
+  /** Per-champion table over the latest games of one queue group (default 50, at most 100). */
+  getChampionStats(riotId: string, limit?: number, queue?: QueueFilter): Promise<PlayerChampionStats>;
   /** Skill radar of the latest games in one role (default: the most played) against the collected Ranked Solo average; `queue` default all. */
   getRadar(riotId: string, queue?: QueueFilter, role?: Role): Promise<PlayerRadar>;
   /** Today's Master+ cut-offs on a platform (e.g. "euw1", as `Summoner.platform`), for the Master+ LP ring. */

@@ -1,6 +1,7 @@
 # STATUS
 
 ## Current State
+- **P.4b2 DONE (Dec 17; typecheck + desktop tests, UI not seen, e2e not run):** Profile "Champions" tab (`app/ChampionsTab.tsx`, `lib/championTable.ts` + test, `useChampionStats`): sortable table, three highlight cards, latest 50 / 100 chips. Frontend only. Owner checked the rank cards and earlier work: fine.
 - **Rank cards + P.4b1 DONE (Dec 17; UI not seen, e2e not run):** Solo and Flex use one `RankCard` in `Profile.tsx` (equal width, same ring/emblem/text, both show win rate and "low data"); level and server moved under the player name. New route `/v1/players/:riotId/champions` (`championStats.ts`). Needs a backend redeploy.
 - **P.4a DONE (Dec 17, owner request, modelled on DPM.lol / OP.GG screenshots; typecheck + api 65 + desktop 238 tests, UI not seen):** Profile header now shows the Data Dragon profile icon with the level badge, and a Ranked Flex card next to the Solo card (LP ring like Solo, without the Master+ cut-off note because those are Solo numbers; emblem, rank, W/L, win rate, "low data" under 50 games; hidden for older cached answers, "Unranked" when none). `Summoner` has optional `flex` and `iconId` (`packages/schema`), `toFlexRank` / `toSummoner(..., iconId)` in `mapping.ts`, `profileIconUrl` in `ddragon.ts`, `ProfileIcon` / `FlexCard` in `Profile.tsx`. The profile cache key is now `profile2:` so old 5-minute entries without the new fields are skipped. Needs a backend redeploy (`docs/DEPLOY.md`). One old assertion in `app.test.ts` (summoner route) updated for the new `flex` field.
 - **R.1 DONE (Dec 16, owner request, typecheck + unit tests only, UI not seen):** Counters / Synergy table (`app/RelationsPanel.tsx`): Gold, CS, XP are now three columns, the 10 / 15 / 20 min chips pick the minute (default 15); every header sorts (click again flips, `aria-sort` + arrow, rows without a lane value stay last); the old Counters / Best against / Most played chips are gone (Counters = default "vs expected" ascending, synergy descending); new "Hide low data" chip (under 50 games) on both tabs. Pure logic in `lib/relationSort.ts` (+ test). Frontend only, no redeploy.
@@ -19,11 +20,11 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-Owner: redeploy the backend, check the Profile header (P.4a + equal cards) and R.1. Then **P.4b2**: Profile "Champions" tab, see `PLAN.md` P.4b2.
+Owner: check the Champions tab. Then **P.4b3**: gold diff @15 column where a stored timeline exists, see `PLAN.md` P.4b3.
 
 ## Files to Read Next
-1. `PLAN.md`, only the P.4b2 line.
-2. `apps/desktop/src/lib/api/http.ts` and the mock client in `lib/api` (the overview methods only), `apps/desktop/src/app/Profile.tsx` (tabs), `apps/desktop/src/lib/relationSort.ts` (sorting pattern).
+1. `PLAN.md`, only the P.4b3 line.
+2. `services/api/src/championStats.ts`, `app.ts` (champions route only), `store.ts` (participants `lane` column only), `apps/desktop/src/lib/laneDiff.ts`, `app/ChampionsTab.tsx`.
 
 ## Do Not Touch
 - Lockfiles, `node_modules`, `dist`, `target`, `apps/desktop/src-tauri/gen/`, `apps/desktop/src-tauri/icons/`, `test-results`, `playwright-report`, `*.db`.
