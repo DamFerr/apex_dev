@@ -8,7 +8,7 @@ import type { Collector } from "./collector";
 import type { Store } from "./store";
 import { ClientLimiter } from "./clientLimit";
 import { toOverview } from "./overview";
-import { toChampionStats } from "./championStats";
+import { gamesToChampionStats, toChampionStats } from "./championStats";
 import { pickReference, referenceFromSums, toPlayerRadar } from "./radar";
 import { slowHandlerLine } from "./slowLog";
 import { directRead, type Read } from "./reads";
@@ -245,10 +245,20 @@ export async function buildApp(deps: Deps) {
     return toOverview(await latestGames(acct.puuid, region, filter, gameLimit(req.query.limit)), acct.puuid);
   });
 
-  /** P.4b: per-champion table over the latest games of one queue group (`?queue=`, `?limit=` up to 100, default 50). Same cached matches as the overview. */
+  /**
+   * Per-champion table of one queue group (`?queue=`, default all). Without `?limit=` it is the whole ranked season (P.4d2) from the stored games: it starts the
+   * background sync, answers at once from what is stored and says in `sync` how far the rest is (the app asks again while `sync.running`). With `?limit=` (up to 100)
+   * it is the old table over the latest games of that queue from Riot, kept for older clients.
+   */
   app.get<{ Params: { riotId: string }; Querystring: { queue?: string; limit?: string } }>("/v1/players/:riotId/champions", async (req): Promise<PlayerChampionStats> => {
     const filter = req.query.queue ?? "all"; if (!isQueueFilter(filter)) throw new HttpError(400, "Unknown queue filter");
-    const acct = await identity(req.params.riotId), region = regionOf(await homePlatform(acct.puuid));
+    const acct = await identity(req.params.riotId);
+    if (req.query.limit === undefined) {
+      history.start(acct.puuid);
+      const rows = (await read("playerGames", acct.puuid, SEASON.startSec * 1000)).filter((r) => matchesQueueFilter(filter, r.queue));
+      return { ...gamesToChampionStats(rows), season: SEASON.year, stored: rows.length, sync: history.status(acct.puuid) };
+    }
+    const region = regionOf(await homePlatform(acct.puuid));
     const limit = Math.min(OVERVIEW_SCAN_MAX, Math.max(1, Number(req.query.limit) || OVERVIEW_MAX_GAMES));
     return toChampionStats(await latestGames(acct.puuid, region, filter, limit), acct.puuid);
   });

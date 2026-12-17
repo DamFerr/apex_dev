@@ -270,4 +270,7 @@ export interface ApexApi {
 /** One champion over the player's latest games. Rates are over all its games; `kp` is 0..1, or null when no game had a countable team kill. */
 export interface ChampionStatsEntry { champion: string; games: number; wins: number; kills: number; deaths: number; assists: number; kp: number | null; damagePerMin: number; csPerMin: number; /** Newest first, at most 5; true = win. */ last: boolean[] }
 /** `GET /v1/players/:riotId/champions`: champions of the latest `games` games of one queue group, most played first. Not a season total. */
-export interface PlayerChampionStats { games: number; champions: ChampionStatsEntry[] }
+/** Progress of the background sync of a player's stored season games (P.4d1). */
+export interface HistorySyncProgress { running: boolean; done: number; total: number; error?: string }
+/** `season`, `stored` and `sync` are set when the table is the whole ranked season from stored games (P.4d2); a table over the latest N games (`?limit=`) has none of them. */
+export interface PlayerChampionStats { games: number; champions: ChampionStatsEntry[]; season?: number; stored?: number; sync?: HistorySyncProgress }
