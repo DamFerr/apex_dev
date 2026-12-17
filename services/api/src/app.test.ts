@@ -17,7 +17,7 @@ describe("API", () => {
   it("health never reveals the key", async () => { const r = await get("/health"); expect(r.json()).toEqual({ ok: true, hasKey: true }); });
   it("returns a summoner with the solo rank", async () => {
     const r = await get("/v1/players/Test%20Player%23EUW"); expect(r.statusCode).toBe(200);
-    expect(r.json()).toEqual({ riotId: "Test Player#EUW", level: 321, platform: "euw1", rank: { tier: "EMERALD", division: "II", lp: 64, wins: 87, losses: 79 } });
+    expect(r.json()).toEqual({ riotId: "Test Player#EUW", level: 321, platform: "euw1", rank: { tier: "EMERALD", division: "II", lp: 64, wins: 87, losses: 79 }, flex: { tier: "GOLD", division: "I", lp: 1, wins: 1, losses: 1 } });
   });
   it("records rank snapshots for the LP history and returns them oldest first", async () => {
     let t = 1_000_000; const clock = () => t;

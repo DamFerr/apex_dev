@@ -38,7 +38,7 @@ export interface RiotMastery { championId: number; championLevel: number; champi
 /** Only what Apex needs. A fake implements this in tests. */
 export interface RiotApi {
   account(name: string, tag: string, region: string): Promise<{ puuid: string; gameName: string; tagLine: string }>;
-  summoner(puuid: string, platform: string): Promise<{ summonerLevel: number }>;
+  summoner(puuid: string, platform: string): Promise<{ summonerLevel: number; profileIconId?: number }>;
   league(puuid: string, platform: string): Promise<LeagueEntry[]>;
   /** low = background priority (collector). queue filters by queue id, e.g. 420 for Ranked Solo. */
   matchIds(puuid: string, region: string, start: number, count: number, queue?: number, low?: boolean): Promise<string[]>;
@@ -95,7 +95,7 @@ export class HttpRiot implements RiotApi {
   }
   account = (n: string, t: string, r: string) => this.get<{ puuid: string; gameName: string; tagLine: string }>(accountHost(r), `/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(n)}/${encodeURIComponent(t)}`);
   accountByPuuid = (p: string, r: string) => this.get<{ puuid: string; gameName: string; tagLine: string }>(accountHost(r), `/riot/account/v1/accounts/by-puuid/${encodeURIComponent(p)}`);
-  summoner = (p: string, pf: string) => this.get<{ summonerLevel: number }>(pf, `/lol/summoner/v4/summoners/by-puuid/${p}`);
+  summoner = (p: string, pf: string) => this.get<{ summonerLevel: number; profileIconId?: number }>(pf, `/lol/summoner/v4/summoners/by-puuid/${p}`);
   league = (p: string, pf: string) => this.get<LeagueEntry[]>(pf, `/lol/league/v4/entries/by-puuid/${p}`).catch((e) => { if (e instanceof HttpError && e.status === 404) return []; throw e; });
   matchIds = (p: string, r: string, s: number, c: number, queue?: number, low = false) => this.get<string[]>(r, `/lol/match/v5/matches/by-puuid/${p}/ids?start=${s}&count=${c}${queue ? `&queue=${queue}` : ""}`, low);
   match = (id: string, r: string, low = false) => this.get<RiotMatch>(r, `/lol/match/v5/matches/${id}`, low);

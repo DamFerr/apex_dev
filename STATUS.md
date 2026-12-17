@@ -1,6 +1,7 @@
 # STATUS
 
 ## Current State
+- **P.4a DONE (Dec 17, owner request, modelled on DPM.lol / OP.GG screenshots; typecheck + api 65 + desktop 238 tests, UI not seen):** Profile header now shows the Data Dragon profile icon with the level badge, and a Ranked Flex card next to the Solo card (emblem, rank, LP, W/L, win rate, "low data" under 50 games; hidden for older cached answers, "Unranked" when none). `Summoner` has optional `flex` and `iconId` (`packages/schema`), `toFlexRank` / `toSummoner(..., iconId)` in `mapping.ts`, `profileIconUrl` in `ddragon.ts`, `ProfileIcon` / `FlexCard` in `Profile.tsx`. The profile cache key is now `profile2:` so old 5-minute entries without the new fields are skipped. Needs a backend redeploy (`docs/DEPLOY.md`). One old assertion in `app.test.ts` (summoner route) updated for the new `flex` field.
 - **R.1 DONE (Dec 16, owner request, typecheck + unit tests only, UI not seen):** Counters / Synergy table (`app/RelationsPanel.tsx`): Gold, CS, XP are now three columns, the 10 / 15 / 20 min chips pick the minute (default 15); every header sorts (click again flips, `aria-sort` + arrow, rows without a lane value stay last); the old Counters / Best against / Most played chips are gone (Counters = default "vs expected" ascending, synergy descending); new "Hide low data" chip (under 50 games) on both tabs. Pure logic in `lib/relationSort.ts` (+ test). Frontend only, no redeploy.
 - **O.3c + O.5 + O.5b DONE (Dec 12), owner checked in the app Dec 13: all fine, spell cards stay as they are (also on the draft setup spell-pair buttons):** one hover card for items, abilities, runes and summoner spells (`components/HoverCard.tsx`, portal, hover + focus): icon, name, price (items, gold) or key (abilities), description in the game's colours (`components/GameText.tsx` parses Data Dragon markup, never HTML). Abilities also show cooldown / cost / range, spells description + cooldown (`useSpellInfo`, shares the summoner.json request), runes in a rune page the WR / Games / PR strip (`app/RuneTooltip.tsx`). `GameIcon` gives every item, ability and rune icon the card (`tooltip={false}` turns it off; icons inside a card never nest). Off on build-type tab icons and rune page chips. Removed the native `title` of the item cells in `BuildBlock`. Ability cost: a `{{ abilityresourcename }}` type falls back to the champion's own resource (`abilityCost`). Frontend only, no redeploy. Patch limit (5) was already in the repo.
 - **O.4 CLOSED (Dec 11): bot-lane term DROPPED** (owner's run, 449,292 games, test 89,859: log loss change -0.0000, se 0.0001). No app change; the backtest still reports it. Fitted weights 0.790 / 0.180 / 0.106 vs shipped 0.68 / 0.17 / 0.04: log loss 0.6888 vs 0.6889, left as is. Two old strict `tsc` errors in `backtest.ts` (`SweepRow.weights`).
@@ -17,11 +18,12 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-Owner: check R.1 in the app (champion page, Matchups and synergy: sort every header, 10 / 15 / 20 min chips, Hide low data on both tabs) and report anything off.
-Then pick one: item card with the build's games and win rate (backlog); off-server backups (backlog); another backlog item.
+Owner: redeploy the backend, then check P.4a in the app (profile icon + level, Flex card) and R.1 (champion page, Matchups and synergy).
+Then **P.4b**: Profile "Champions" tab (season table per champion: games, win %, KDA, KP, DMG/m, CS/m, gold diff @15, last 5), see `PLAN.md` P.4b. After that **P.4c** (extras).
 
 ## Files to Read Next
-1. Only `PLAN.md`, the section for the step the owner picks.
+1. `PLAN.md`, only the P.4b line.
+2. For P.4b: `services/api/src/app.ts` (the `/v1/players/:riotId/overview` route only), `apps/desktop/src/lib/profileStats.ts`, `apps/desktop/src/components/ProfileSidebar.tsx` (champion performance part).
 
 ## Do Not Touch
 - Lockfiles, `node_modules`, `dist`, `target`, `apps/desktop/src-tauri/gen/`, `apps/desktop/src-tauri/icons/`, `test-results`, `playwright-report`, `*.db`.

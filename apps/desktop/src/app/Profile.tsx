@@ -11,7 +11,8 @@ import { Chip, ProgressRing, Skeleton } from "../components/ui";
 import { rankTitle } from "../lib/lpRing";
 import { CUTOFF_HINT, useApexRing } from "../lib/useApexRing";
 import { api, keepSameId, usePool, useScope, useSummoner } from "../lib/api";
-import { useChampName } from "../lib/ddragon";
+import { profileIconUrl, useChampName, useDdVersion } from "../lib/ddragon";
+import type { RankInfo } from "@apex/schema";
 import { useUi } from "../lib/store";
 import { Tabs } from "../components/Tabs";
 import { MasteryTab } from "./ProfileTabs";
@@ -21,6 +22,30 @@ import { RiotIdPrompt } from "../components/RiotIdPrompt";
 import { ExpandableMatchRow } from "../components/MatchDetail";
 import { ProfileSidebar } from "../components/ProfileSidebar";
 import { useMediaQuery } from "../lib/useMediaQuery";
+
+/** Profile icon from Data Dragon with the summoner level as a badge; a neutral tile while the version or icon is missing. */
+function ProfileIcon({ iconId, level }: { iconId?: number; level?: number }) {
+  const v = useDdVersion(), [failed, setFailed] = useState(false);
+  return (<div className="relative shrink-0" style={{ width: 72, height: 72 }}>
+    {v.data && iconId && !failed
+      ? <img src={profileIconUrl(v.data, iconId)} alt="" width={72} height={72} onError={() => setFailed(true)} className="rounded-xl border border-line/10" />
+      : <div className="w-full h-full rounded-xl bg-raised border border-line/10" aria-hidden />}
+    {level ? <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-raised border border-line/20 px-2 text-[0.6875rem] font-semibold tabular-nums"><span className="sr-only">Level </span>{level}</span> : null}
+  </div>);
+}
+
+/** Ranked Flex card: emblem, rank, LP, record and win rate. Under 50 games the win rate carries a "low data" badge (statistical honesty). */
+function FlexCard({ flex }: { flex: RankInfo | null | undefined }) {
+  if (flex === undefined) return null; // older cached answer without the field
+  const games = flex ? flex.wins + flex.losses : 0, wr = games ? Math.round((flex!.wins / games) * 100) : 0;
+  return (<div className="glass rounded-lg p-5 flex items-center gap-4 max-w-xs" aria-label="Ranked Flex">
+    {flex ? <><TierIcon tier={flex.tier} division={flex.division} size={36} /><div>
+      <div className="text-[0.6875rem] uppercase tracking-wide text-muted">Ranked Flex</div>
+      <div className="font-display text-lg font-semibold">{rankTitle(flex.tier, flex.division)}</div>
+      <div className="text-xs text-muted tabular-nums">{flex.lp} LP · {flex.wins}W {flex.losses}L · {wr}%{games < 50 && <span className="ml-1 rounded-full bg-raised px-1.5 py-0.5 text-[0.625rem]" title="Under 50 games: the win rate says little yet.">low data</span>}</div></div></>
+      : <div><div className="text-[0.6875rem] uppercase tracking-wide text-muted">Ranked Flex</div><div className="text-sm text-muted">Unranked</div></div>}
+  </div>);
+}
 
 type ProfileTab = "matches" | "overview" | "lp" | "mastery" | "live";
 
@@ -65,18 +90,18 @@ export function Profile() {
   </>);
   return (<div>
     <div className="flex items-start justify-between gap-6 mb-6">
-      <div><h1 className="font-display text-3xl font-semibold tracking-tight">{id}</h1>
-        <p className="text-sm text-muted mt-1">{riotId ? "Profile data." : "Showing your account, detected from the League client. Press Ctrl+K to search any Name#TAG."}</p></div>
+      <div className="flex items-center gap-4"><ProfileIcon iconId={sum.data?.iconId} level={sum.data?.level} /><div><h1 className="font-display text-3xl font-semibold tracking-tight">{id}</h1>
+        <p className="text-sm text-muted mt-1">{riotId ? "Profile data." : "Showing your account, detected from the League client. Press Ctrl+K to search any Name#TAG."}</p></div></div>
       <div>
         <div className="flex gap-2 flex-wrap justify-end">{recent.map((x) => <Chip key={x} onClick={() => nav(`/profile/${encodeURIComponent(x)}`)}>{x}</Chip>)}</div></div>
     </div>
     {sum.isError ? <div className="glass rounded-lg p-8 text-sm text-bad">{(sum.error as Error).message}</div> : <>
-      <div className="glass rounded-lg p-5 flex items-center gap-5 max-w-md">
+      <div className="flex flex-wrap items-stretch gap-4"><div className="glass rounded-lg p-5 flex items-center gap-5 max-w-md">
         {r ? <><ProgressRing value={ring!.value} tone={ring!.full ? "gold" : "accent"} aria={ring!.label} text={`${r.lp} LP`} /><TierIcon tier={r.tier} division={r.division} size={44} /><div>
           <div className="font-display text-xl font-semibold">{rankTitle(r.tier, r.division)}</div>
           <div className="text-xs text-muted">{r.lp} LP · {r.wins}W {r.losses}L · Level {sum.data!.level}{sum.data!.platform ? ` · ${sum.data!.platform.toUpperCase()}` : ""}</div>
             {ring!.note && <div className="text-xs text-muted" title={CUTOFF_HINT}>{ring!.note}</div>}</div></> : sum.data ? <div className="text-sm text-muted">Unranked in Ranked Solo/Duo</div> : <Skeleton className="h-20 w-full" />}
-      </div>
+      </div><FlexCard flex={sum.data?.flex} /></div>
       <div className={wide ? "mt-6 grid grid-cols-[minmax(0,1fr)_20rem] gap-6 items-start" : "mt-6"}><div className="min-w-0">
       <Tabs id="profile" value={tab} onChange={setTab} tabs={tabs} />
       {tab === "overview" && <ProfileSidebar id={id} queue={queue} stacked />}

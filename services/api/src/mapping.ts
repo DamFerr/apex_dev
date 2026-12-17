@@ -9,11 +9,14 @@ const QUEUES: Record<number, string> = { 420: "Ranked Solo", 440: "Ranked Flex",
 export const roleOf = (pos: string | undefined): Role | null => ROLES[pos ?? ""] ?? null;
 export const queueName = (id: number) => QUEUES[id] ?? `Queue ${id}`;
 
-export function toRank(entries: LeagueEntry[]): RankInfo | null {
-  const e = entries.find((x) => x.queueType === "RANKED_SOLO_5x5");
+export function toRank(entries: LeagueEntry[], queueType = "RANKED_SOLO_5x5"): RankInfo | null {
+  const e = entries.find((x) => x.queueType === queueType);
   return e ? { tier: e.tier as Tier, division: e.rank as RankInfo["division"], lp: e.leaguePoints, wins: e.wins, losses: e.losses } : null;
 }
-export const toSummoner = (riotId: string, level: number, entries: LeagueEntry[]): Summoner => ({ riotId, level, rank: toRank(entries) });
+/** Ranked Flex (5v5) entry; null when the player has none. */
+export const toFlexRank = (entries: LeagueEntry[]): RankInfo | null => toRank(entries, "RANKED_FLEX_SR");
+export const toSummoner = (riotId: string, level: number, entries: LeagueEntry[], iconId?: number): Summoner =>
+  ({ riotId, level, rank: toRank(entries), flex: toFlexRank(entries), ...(iconId ? { iconId } : {}) });
 
 function endTime(m: RiotMatch) { const i = m.info; return i.gameEndTimestamp ?? i.gameCreation + i.gameDuration * 1000; }
 export function toMatchSummary(m: RiotMatch, puuid: string): MatchSummary | null {

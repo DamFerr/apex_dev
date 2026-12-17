@@ -7,7 +7,7 @@ export type Tier = "IRON" | "BRONZE" | "SILVER" | "GOLD" | "PLATINUM" | "EMERALD
 
 export interface RankInfo { tier: Tier; division: "I" | "II" | "III" | "IV"; lp: number; wins: number; losses: number }
 /** rank is null for players who are unranked in Ranked Solo/Duo. */
-export interface Summoner { riotId: string; level: number; rank: RankInfo | null; /** Region the player plays on, found automatically (e.g. "euw1"). */ platform?: string }
+export interface Summoner { riotId: string; level: number; rank: RankInfo | null; /** Ranked Flex entry (absent on older cached answers, null when unranked in Flex). */ flex?: RankInfo | null; /** Data Dragon profile icon id (absent on older cached answers). */ iconId?: number; /** Region the player plays on, found automatically (e.g. "euw1"). */ platform?: string }
 /** Your Ranked Solo rank as Apex saw it at one moment. Apex only knows LP at the moments it checked, never per game. */
 export interface RankSnapshot { at: string; rank: RankInfo }
 export interface RankHistory { snapshots: RankSnapshot[] }

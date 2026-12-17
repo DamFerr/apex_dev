@@ -10,6 +10,8 @@ export const useDdVersion = () => useQuery({
   queryFn: async () => { const r = await fetch(`${BASE}/api/versions.json`); if (!r.ok) throw new Error("Data Dragon unavailable"); return (await r.json())[0] as string; },
 });
 export const iconUrl = (v: string, id: string) => `${BASE}/cdn/${v}/img/champion/${id}.png`;
+/** Summoner profile icon (Data Dragon). */
+export const profileIconUrl = (v: string, id: number) => `${BASE}/cdn/${v}/img/profileicon/${id}.png`;
 export const splashUrl = (id: string) => `${BASE}/cdn/img/champion/splash/${id}_0.jpg`;
 
 export const itemIconUrl = (v: string, id: number) => `${BASE}/cdn/${v}/img/item/${id}.png`;

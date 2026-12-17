@@ -150,9 +150,9 @@ export async function buildApp(deps: Deps) {
   app.get("/health", async () => ({ ok: true, hasKey: deps.hasKey ?? true }));
 
   /** Profile (level + Ranked Solo rank), cached 5 minutes. Every fresh lookup also records a rank snapshot for the LP history. */
-  const profileOf = (acct: { puuid: string; gameName: string; tagLine: string }, platform: string, fresh = false) => cached<Summoner>(`profile:${platform}:${acct.puuid}`, fresh ? FRESH_MIN : 5 * MIN, async () => {
+  const profileOf = (acct: { puuid: string; gameName: string; tagLine: string }, platform: string, fresh = false) => cached<Summoner>(`profile2:${platform}:${acct.puuid}`, fresh ? FRESH_MIN : 5 * MIN, async () => {
     const [s, entries] = await Promise.all([riot.summoner(acct.puuid, platform), riot.league(acct.puuid, platform)]);
-    const out = { ...toSummoner(`${acct.gameName}#${acct.tagLine}`, s.summonerLevel, entries), platform };
+    const out = { ...toSummoner(`${acct.gameName}#${acct.tagLine}`, s.summonerLevel, entries, s.profileIconId), platform };
     if (out.rank) store.saveRankSnapshot(acct.puuid, out.rank, now());
     return out;
   });
