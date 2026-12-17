@@ -42,3 +42,11 @@ export function championHighlights(rows: readonly ChampionRow[]) {
   const enough = rows.filter((r) => r.games >= HIGHLIGHT_MIN_GAMES);
   return { played: sortChampions(rows, "games", "desc")[0] ?? null, best: sortChampions(enough, "winRate", "desc")[0] ?? null, form: sortChampions(enough, "form", "desc")[0] ?? null };
 }
+
+/** One line for the sync progress under the Champions table; null when nothing is running and nothing went wrong. Pure. */
+export function syncLine(sync: { running: boolean; done: number; total: number; error?: string } | undefined): string | null {
+  if (!sync) return null;
+  if (sync.error) return "Could not load all games yet, trying again shortly.";
+  if (!sync.running) return null;
+  return sync.total > 0 ? `Loading season games: ${sync.done} of ${sync.total}` : "Looking for new games…";
+}

@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { TierIcon } from "../components/TierIcon";
 import { ChampIcon } from "../components/ChampIcon";
 import { LoadoutIcons } from "../components/LoadoutIcons";
@@ -10,7 +10,7 @@ import { isQueueFilter, QUEUE_FILTERS } from "@apex/schema";
 import { Chip, ProgressRing, Skeleton } from "../components/ui";
 import { lpRing, rankTitle } from "../lib/lpRing";
 import { CUTOFF_HINT, useApexRing } from "../lib/useApexRing";
-import { api, keepSameId, usePool, useScope, useSummoner } from "../lib/api";
+import { api, keepSameId, prefetchChampionStats, usePool, useScope, useSummoner } from "../lib/api";
 import { profileIconUrl, useChampName, useDdVersion } from "../lib/ddragon";
 import type { RankInfo } from "@apex/schema";
 import { useUi } from "../lib/store";
@@ -79,6 +79,8 @@ export function Profile() {
     queryFn: ({ pageParam }) => api.getMatchPage(id, pageParam, 10, queue, mf),
     getNextPageParam: (last) => last.nextCursor ?? undefined, enabled: sum.isSuccess, placeholderData: keepSameId(scope, id),
   });
+  const qc = useQueryClient();
+  useEffect(() => { if (sum.isSuccess && id) void prefetchChampionStats(qc, scope, id); }, [sum.isSuccess, id, scope, qc]);   // starts the season sync as soon as a profile opens
   const all = q.data?.pages.flatMap((p) => p.items) ?? [];
   const items = all.filter((m) => filter === "all" || (filter === "win") === m.win);
   const sentinel = useRef<HTMLDivElement>(null);

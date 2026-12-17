@@ -37,10 +37,16 @@ export const useMatchesFilling = (id: string, limit = 50, queue: QueueFilter = "
   const q = useQuery({ queryKey: key, queryFn: () => api.getRecentMatches(id, limit, queue, {}, (soFar) => qc.setQueryData(key, soFar)), enabled: !!id, placeholderData: keepSameId(s, id) });
   return { ...q, isFilling: q.isFetching && !q.isPlaceholderData && !!q.data?.length };
 };
-export const useChampionStats = (id: string, limit = 50, queue: QueueFilter = "all") => {
+/** P.4d3: the ranked season from the backend's stored games. One definition for the hook and the prefetch, so both share a cache entry. */
+const championStatsQuery = (scope: string, id: string, queue: QueueFilter) =>
+  queryOptions({ queryKey: [scope, "championStats", id, queue], queryFn: () => api.getChampionStats(id, undefined, queue), staleTime: 30_000 });
+/** Asks again every 3 s while the backend is still syncing the season, so the table fills in; stops by itself when the sync is done. */
+export const useChampionStats = (id: string, queue: QueueFilter = "all") => {
   const s = useScope();
-  return useQuery({ queryKey: [s, "championStats", id, limit, queue], queryFn: () => api.getChampionStats(id, limit, queue), enabled: !!id, placeholderData: keepSameId(s, id) });
+  return useQuery({ ...championStatsQuery(s, id, queue), enabled: !!id, placeholderData: keepSameId(s, id), refetchInterval: (q) => (q.state.data?.sync?.running ? 3000 : false) });
 };
+/** Opening a profile starts the season sync and warms the Champions tab, so the tab is already filled when it is opened. */
+export const prefetchChampionStats = (qc: QueryClient, scope: string, id: string): Promise<void> => qc.prefetchQuery(championStatsQuery(scope, id, "all"));
 export const useOverview = (id: string, limit = 50, queue: QueueFilter = "all") => {
   const s = useScope();
   return useQuery({ queryKey: [s, "overview", id, limit, queue], queryFn: () => api.getOverview(id, limit, queue), enabled: !!id, placeholderData: keepSameId(s, id) });

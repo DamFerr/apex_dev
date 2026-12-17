@@ -1,6 +1,7 @@
 # STATUS
 
 ## Current State
+- **P.4d3 DONE (Dec 17; typecheck + desktop 244 tests, UI not seen, e2e not run):** Champions tab = ranked season from stored games: no 50 / 100 chips, "Season 2026" + games count + sync progress line (`syncLine` in `championTable.ts`), polls every 3 s while `sync.running` (`useChampionStats(id, queue)`, shared `championStatsQuery`, `staleTime` 30 s), `prefetchChampionStats` on profile open (starts the sync early). `getChampionStats` sends `limit` only when given. Frontend only.
 - **P.4d2 DONE (Dec 17; typecheck + api 491 tests, not run against real Riot):** `GET /v1/players/:riotId/champions` without `?limit=` is the whole ranked season from stored games (`gamesToChampionStats` in `championStats.ts`; `?queue=` filters on the stored queue): it starts the sync, answers at once and adds `season`, `stored`, `sync` (schema: `HistorySyncProgress`, optional fields on `PlayerChampionStats`). With `?limit=` the old latest-N table stays for the current app until P.4d3. Needs a backend redeploy.
 - **P.4d1 DONE (Dec 17, owner request; typecheck + api 487 tests, not run against real Riot):** stored player history. Table `player_games` (own row per match, `store.ts`: `savePlayerGames`, `newestPlayerGame`, `playerGames` = a `read` name), `playerHistory.ts` (`toPlayerGame`, `syncPlayerHistory`: reads all missing ids first, loads OLDEST first at low priority, so the newest stored game is a safe high-water mark; `makeHistorySync`: one run per player, 60 s rest), `riot.matchIds(..., low, startTime)`, new route `GET /v1/players/:riotId/history` (starts the sync, returns `{ season, stored, sync }`). Nothing calls the route yet (P.4d2 / P.4d3). Season = ranked year from Jan 8 2026 (`SEASON` in `playerHistory.ts`, update on 27.1). A full season is hundreds of Riot calls: with a personal key the first sync takes minutes. Needs a backend redeploy (`docs/DEPLOY.md`).
 - **Why profiles loaded only ~20 games (diagnosis, not yet fixed):** each match page is 10 Riot calls at normal priority; the Champions tab (up to 100) competes with it, and the personal key allows 100 calls / 2 min. P.4d4 reads the stored rows first.
@@ -23,11 +24,11 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-**P.4d3** (then P.4d4, then P.4b3 gold diff @15; see `PLAN.md`): Champions tab frontend: stop sending `limit`, drop the 50 / 100 chips, show "Season 2026" + games counted + a progress line from `sync` (poll every few seconds while `sync.running`), keep the queue chips, `staleTime`, prefetch on profile open. Owner still to check the Champions tab visually.
+**P.4d4** (fast loading of the rank cards / queue tabs + many more games per scroll, from the stored rows), then the owner's settings steps **T.1** (multi-column Settings) and **T.2** (Draft options behind a gear icon into a Settings "Draft" section, saved in the app), then P.4b3 (gold diff @15). See `PLAN.md`. Owner still to check the Champions tab visually.
 
 ## Files to Read Next
-1. `PLAN.md`, only the P.4d3 line.
-2. `apps/desktop/src/app/ChampionsTab.tsx`, `lib/api/index.ts` (`useChampionStats` only), `lib/api/http.ts` (+ mock) `getChampionStats` only, `packages/schema` (`PlayerChampionStats`, `getChampionStats`).
+1. `PLAN.md`, only the P.4d4 line.
+2. `apps/desktop/src/app/Profile.tsx`, `lib/api/index.ts` (match page + summoner hooks), `components/MatchRow.tsx` (`QueueFilterChips`), `services/api/src/app.ts` (matches route only), `store.ts` (`playerGames`).
 
 ## Do Not Touch
 - Lockfiles, `node_modules`, `dist`, `target`, `apps/desktop/src-tauri/gen/`, `apps/desktop/src-tauri/icons/`, `test-results`, `playwright-report`, `*.db`.

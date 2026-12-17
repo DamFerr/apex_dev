@@ -35,7 +35,7 @@ export function createHttpApi(base: () => string): ApexApi {
       }
       return items.slice(0, limit);
     },
-    getChampionStats: (id, limit = 50, queue) => get(`${player(id)}/champions`, { limit: String(limit), ...(queue && queue !== "all" ? { queue } : {}) }),
+    getChampionStats: (id, limit, queue) => get(`${player(id)}/champions`, { ...(limit ? { limit: String(limit) } : {}), ...(queue && queue !== "all" ? { queue } : {}) }),   // no limit = the whole season (P.4d2)
     getOverview: (id, limit = 50, queue) => get(`${player(id)}/overview`, { limit: String(limit), ...(queue && queue !== "all" ? { queue } : {}) }),
     getRadar: (id, queue, role) => get(`${player(id)}/radar`, { ...(queue && queue !== "all" ? { queue } : {}), ...(role ? { role } : {}) }),
     getCutoffs: (platform) => get(`/v1/ladder/${encodeURIComponent(platform)}/cutoffs`),

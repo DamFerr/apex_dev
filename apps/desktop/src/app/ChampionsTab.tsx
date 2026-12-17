@@ -4,10 +4,10 @@ import { QUEUE_FILTERS, type QueueFilter } from "@apex/schema";
 import { ChampIconLink, ChampLink } from "../components/ChampLink";
 import { QueueFilterChips } from "../components/MatchRow";
 import { LowBadge, WinRateCell, rate } from "../components/StatRows";
-import { Chip, Skeleton } from "../components/ui";
+import { Skeleton } from "../components/ui";
 import { useChampionStats } from "../lib/api";
 import { useChampName } from "../lib/ddragon";
-import { championHighlights, nextChampionSort, sortChampions, type ChampionRow, type ChampionSortKey } from "../lib/championTable";
+import { championHighlights, nextChampionSort, sortChampions, syncLine, type ChampionRow, type ChampionSortKey } from "../lib/championTable";
 import type { SortDir } from "../lib/relationSort";
 
 const COLUMNS: { key: ChampionSortKey; label: string; title?: string }[] = [
@@ -35,21 +35,23 @@ function Highlight({ label, row, value }: { label: string; row: ChampionRow | nu
   </div>);
 }
 
-/** Profile "Champions" tab (P.4b2): one row per champion over the latest games of the chosen queue. Not a season total, and the footer says so. */
+/** Profile "Champions" tab: one row per champion over the whole ranked season (P.4d3), from the backend's stored games; a progress line shows while older games are still loading. */
 export function ChampionsTab({ id, queue, onQueue }: { id: string; queue: QueueFilter; onQueue: (q: QueueFilter) => void }) {
-  const [limit, setLimit] = useState(50), [sort, setSort] = useState<{ key: ChampionSortKey; dir: SortDir }>({ key: "games", dir: "desc" });
-  const q = useChampionStats(id, limit, queue), champName = useChampName();
+  const [sort, setSort] = useState<{ key: ChampionSortKey; dir: SortDir }>({ key: "games", dir: "desc" });
+  const q = useChampionStats(id, queue), champName = useChampName();
   const rows: ChampionRow[] = (q.data?.champions ?? []).map((c) => ({ ...c, name: champName(c.champion) }));
   const h = championHighlights(rows), queueLabel = QUEUE_FILTERS.find((f) => f.key === queue)?.label ?? "";
   return (<div className="mt-4 space-y-3">
     <QueueFilterChips value={queue} onChange={onQueue} />
-    <div className="flex items-center gap-2" role="group" aria-label="Games counted">
-      {[50, 100].map((n) => <Chip key={n} active={limit === n} onClick={() => setLimit(n)}>Latest {n}</Chip>)}
+    <div className="flex items-center gap-3 text-xs text-muted" aria-live="polite">
+      <span className="font-medium text-text">Season {q.data?.season ?? ""}</span>
+      {q.data && <span className="tabular-nums">{q.data.games} {queueLabel} games</span>}
+      {syncLine(q.data?.sync) && <span>{syncLine(q.data?.sync)}</span>}
     </div>
     {q.isLoading && <Skeleton className="h-64" />}
     {q.isError && <div role="alert" className="glass rounded-lg p-4 text-sm text-bad">{(q.error as Error).message}</div>}
     {q.data && <div aria-busy={q.isPlaceholderData} className={`space-y-3 transition-opacity ${q.isPlaceholderData ? "opacity-60" : ""}`}>
-      {rows.length === 0 ? <div className="glass rounded-lg p-4 text-sm text-muted">No {queueLabel} games in the latest history.</div> : <>
+      {rows.length === 0 ? <div className="glass rounded-lg p-4 text-sm text-muted">{q.data.sync?.running ? "Loading your season games…" : `No ${queueLabel} games this season.`}</div> : <>
         <div className="grid grid-cols-3 gap-3">
           <Highlight label="Best win rate" row={h.best} value={(r) => `${Math.round((r.wins / r.games) * 100)}% in ${r.games} games`} />
           <Highlight label="Most played" row={h.played} value={(r) => `${r.games} games`} />
@@ -85,7 +87,7 @@ export function ChampionsTab({ id, queue, onQueue }: { id: string; queue: QueueF
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted">Latest {q.data.games} {queueLabel} games, remakes left out. Not a season total.</p>
+        <p className="text-xs text-muted">Whole ranked season, remakes left out.</p>
       </>}
     </div>}
   </div>);
