@@ -7,7 +7,7 @@ import type { Store } from "./store";
  * Only methods that read, and that do not depend on the store's remembered patch list (a worker's copy would go stale), belong here.
  */
 export type ReadName = "championRows" | "bans" | "matchCount" | "items" | "buildRows" | "keystones" | "matchups" | "relations" | "laneDiffs" | "championLengths"
-  | "championRowsByPatch" | "matchesByPatch" | "bansByPatch" | "draftStats" | "radarTable" | "averages";
+  | "championRowsByPatch" | "matchesByPatch" | "bansByPatch" | "draftStats" | "radarTable" | "averages" | "playerGames";
 export type Read = <K extends ReadName>(name: K, ...args: Parameters<Store[K]>) => Promise<ReturnType<Store[K]>>;
 export const runRead = (store: Store, name: ReadName, args: unknown[]): unknown => (store[name] as (...a: unknown[]) => unknown).apply(store, args);
 export const directRead = (store: Store): Read => (async (name: ReadName, ...args: unknown[]) => runRead(store, name, args)) as Read;

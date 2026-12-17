@@ -40,8 +40,8 @@ export interface RiotApi {
   account(name: string, tag: string, region: string): Promise<{ puuid: string; gameName: string; tagLine: string }>;
   summoner(puuid: string, platform: string): Promise<{ summonerLevel: number; profileIconId?: number }>;
   league(puuid: string, platform: string): Promise<LeagueEntry[]>;
-  /** low = background priority (collector). queue filters by queue id, e.g. 420 for Ranked Solo. */
-  matchIds(puuid: string, region: string, start: number, count: number, queue?: number, low?: boolean): Promise<string[]>;
+  /** low = background priority (collector). queue filters by queue id, e.g. 420 for Ranked Solo. startTime = only games started at or after this epoch second (P.4d1). */
+  matchIds(puuid: string, region: string, start: number, count: number, queue?: number, low?: boolean, startTime?: number): Promise<string[]>;
   match(id: string, region: string, low?: boolean): Promise<RiotMatch>;
   timeline(id: string, region: string, low?: boolean): Promise<RiotTimeline>;
   ladder(platform: string, tier: string, division: string, page: number, low?: boolean): Promise<LadderEntry[]>;
@@ -97,7 +97,7 @@ export class HttpRiot implements RiotApi {
   accountByPuuid = (p: string, r: string) => this.get<{ puuid: string; gameName: string; tagLine: string }>(accountHost(r), `/riot/account/v1/accounts/by-puuid/${encodeURIComponent(p)}`);
   summoner = (p: string, pf: string) => this.get<{ summonerLevel: number; profileIconId?: number }>(pf, `/lol/summoner/v4/summoners/by-puuid/${p}`);
   league = (p: string, pf: string) => this.get<LeagueEntry[]>(pf, `/lol/league/v4/entries/by-puuid/${p}`).catch((e) => { if (e instanceof HttpError && e.status === 404) return []; throw e; });
-  matchIds = (p: string, r: string, s: number, c: number, queue?: number, low = false) => this.get<string[]>(r, `/lol/match/v5/matches/by-puuid/${p}/ids?start=${s}&count=${c}${queue ? `&queue=${queue}` : ""}`, low);
+  matchIds = (p: string, r: string, s: number, c: number, queue?: number, low = false, startTime?: number) => this.get<string[]>(r, `/lol/match/v5/matches/by-puuid/${p}/ids?start=${s}&count=${c}${queue ? `&queue=${queue}` : ""}${startTime ? `&startTime=${startTime}` : ""}`, low);
   match = (id: string, r: string, low = false) => this.get<RiotMatch>(r, `/lol/match/v5/matches/${id}`, low);
   timeline = (id: string, r: string, low = false) => this.get<RiotTimeline>(r, `/lol/match/v5/matches/${id}/timeline`, low);
   ladder = (pf: string, tier: string, division: string, page: number, low = false) => this.get<LadderEntry[]>(pf, `/lol/league-exp/v4/entries/RANKED_SOLO_5x5/${tier}/${division}?page=${page}`, low);

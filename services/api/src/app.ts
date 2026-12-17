@@ -26,6 +26,7 @@ import { ACCOUNT_PREFIX, searchStoredPlayers, type StoredPlayer } from "./player
 import type { Filter } from "./store";
 import { isQueueFilter, matchesQueueFilter, riotQueueOf, type MatchSummary, type PlayerChampionStats, type PlayerOverview, type PlayerRadar, type QueueFilter } from "@apex/schema";
 import { poolGames } from "./poolWindow";
+import { makeHistorySync, SEASON, syncPlayerHistory, type SyncProgress } from "./playerHistory";
 
 export interface Deps { riot: RiotApi; cache: Cache; dd: () => Promise<DD>; store: Store; /** M.7: where the heavy read queries run (the server passes worker threads; default: this thread, as the tests do). */ read?: Read; collector: Collector; defaultPlatform: string; hasKey?: boolean; now?: () => number; accessToken?: string; adminToken?: string; clientRatePerMin?: number; trustProxy?: boolean; slowLogMs?: number; /** O.2: the newest patch needs this many games for "latest" to mean it alone (0 = never widen; the server passes LATEST_MIN_GAMES). */ latestMinGames?: number; log?: (line: string) => void }
 const ROLE_IDS = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] as const;
@@ -134,6 +135,12 @@ export async function buildApp(deps: Deps) {
     });
   }
   const matchOf = (id: string, region: string) => cached<RiotMatch>(`match:${id}`, Infinity, () => riot.match(id, region)); // matches never change
+  /** P.4d1: stored per-player history, filled in the background at low priority (the profile's own requests keep their place in the Riot queue). */
+  const history = makeHistorySync((puuid, onProgress) => syncPlayerHistory(puuid, {
+    ids: async (start, count, sinceSec) => riot.matchIds(puuid, regionOf(await homePlatform(puuid)), start, count, undefined, true, sinceSec),
+    load: async (id) => cached<RiotMatch>(`match:${id}`, Infinity, async () => riot.match(id, regionOf(await homePlatform(puuid)), true)),
+    newest: () => store.newestPlayerGame(puuid), save: (rows) => { store.savePlayerGames(rows); }, seasonStartSec: SEASON.startSec,
+  }, onProgress));
 
   // M.5: log every handler that ran longer than 2 s (preHandler to send = the handler's own time, without the wait in the queue), so a freeze names its cause.
   const slowLog = deps.log ?? ((line: string) => console.warn(line)), handlerStart = new WeakMap<object, number>();
@@ -165,6 +172,15 @@ export async function buildApp(deps: Deps) {
   app.get<{ Params: { riotId: string } }>("/v1/players/:riotId", async (req) => {
     const acct = await identity(req.params.riotId), platform = await homePlatform(acct.puuid);
     return profileOf(acct, platform);
+  });
+  /**
+   * P.4d1: starts (or continues) the background sync of this player's stored season history and says where it stands: `stored` games since the season start,
+   * `sync` progress. Cheap to call again; the profile's tabs ask it, and read the stored rows once there are some. Riot being down shows up as `sync.error`.
+   */
+  app.get<{ Params: { riotId: string } }>("/v1/players/:riotId/history", async (req): Promise<{ season: number; stored: number; sync: SyncProgress }> => {
+    const acct = await identity(req.params.riotId);
+    history.start(acct.puuid);
+    return { season: SEASON.year, stored: (await read("playerGames", acct.puuid, SEASON.startSec * 1000)).length, sync: history.status(acct.puuid) };
   });
   /** LP history: the rank snapshots Apex has recorded. Opening it also takes a fresh snapshot (`?fresh=1` even when the profile was looked up minutes ago), but Riot being down must not hide what is already stored. */
   app.get<{ Params: { riotId: string }; Querystring: { fresh?: string } }>("/v1/players/:riotId/lp-history", async (req): Promise<RankHistory> => {

@@ -4,6 +4,7 @@ import { publicPatch, type CompProfileRow, type LaneDiff, type Role } from "@ape
 import { roleOf } from "./mapping";
 import { canonicalChampionId, RIOT_CHAMPION_ALIASES } from "./champions";
 import type { RiotMatch } from "./riot";
+import type { PlayerGame } from "./playerHistory";
 import { LANE_MINUTES, timelineBucket, type PlayerTimeline } from "./timeline";
 
 /** `patches` undefined = no patch restriction (only used below the API; the API always passes a list); an empty list matches nothing. */
@@ -47,6 +48,9 @@ function migrate(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS bans (match_id TEXT NOT NULL, champion_key INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS seeds (puuid TEXT PRIMARY KEY, tier TEXT NOT NULL, platform TEXT, crawled_at INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS rank_snapshots (puuid TEXT NOT NULL, at INTEGER NOT NULL, tier TEXT NOT NULL, division TEXT NOT NULL, lp INTEGER NOT NULL, wins INTEGER NOT NULL, losses INTEGER NOT NULL, PRIMARY KEY (puuid, at));
+    CREATE TABLE IF NOT EXISTS player_games (puuid TEXT NOT NULL, match_id TEXT NOT NULL, started_at INTEGER NOT NULL, queue INTEGER NOT NULL, champion TEXT NOT NULL, role TEXT, win INTEGER NOT NULL,
+      kills INTEGER NOT NULL, deaths INTEGER NOT NULL, assists INTEGER NOT NULL, cs INTEGER NOT NULL, damage INTEGER NOT NULL, seconds INTEGER NOT NULL, kp_own INTEGER NOT NULL, kp_team INTEGER NOT NULL, PRIMARY KEY (puuid, match_id));
+    CREATE INDEX IF NOT EXISTS pg_time ON player_games(puuid, started_at);
     CREATE TABLE IF NOT EXISTS ladder_runs (platform TEXT NOT NULL, tier TEXT NOT NULL, division TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (platform, tier, division));`);
   // Games stored with the game's internal version (16.22) get Riot's public patch number (26.22); see publicPatch. Safe to repeat.
   db.exec("UPDATE matches SET patch = (CAST(substr(patch, 1, instr(patch, '.') - 1) AS INTEGER) + 10) || substr(patch, instr(patch, '.')) WHERE patch GLOB '1[0-9].*'");
@@ -147,6 +151,23 @@ export function makeStore(db: DatabaseSync, opts: { readOnly?: boolean } = {}) {
     /** The most recent `limit` snapshots of a player, oldest first. */
     rankHistory(puuid: string, limit = 500): { at: number; tier: string; division: string; lp: number; wins: number; losses: number }[] {
       return (db.prepare("SELECT at, tier, division, lp, wins, losses FROM (SELECT * FROM rank_snapshots WHERE puuid = ? ORDER BY at DESC LIMIT ?) ORDER BY at ASC").all(puuid, limit)) as never;
+    },
+    /** P.4d1: the player's own row of each match (profile history), newest data kept for good. Returns how many rows were new. */
+    savePlayerGames(rows: PlayerGame[]): number {
+      const ins = db.prepare("INSERT OR IGNORE INTO player_games (puuid, match_id, started_at, queue, champion, role, win, kills, deaths, assists, cs, damage, seconds, kp_own, kp_team) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"); let n = 0;
+      db.exec("BEGIN");
+      try { for (const r of rows) n += Number(ins.run(r.puuid, r.matchId, r.startedAt, r.queue, r.champion, r.role, r.win ? 1 : 0, r.kills, r.deaths, r.assists, r.cs, r.damage, r.seconds, r.kpOwn, r.kpTeam).changes); db.exec("COMMIT"); }
+      catch (e) { db.exec("ROLLBACK"); throw e; }
+      return n;
+    },
+    /** Start time (ms) of the newest stored game of a player, or null. */
+    newestPlayerGame(puuid: string): number | null {
+      return ((db.prepare("SELECT MAX(started_at) AS t FROM player_games WHERE puuid = ?").get(puuid) as { t: number | null }).t) ?? null;
+    },
+    /** A player's stored games started at or after `since` (ms), newest first. A read: it goes through `read` (worker thread). */
+    playerGames(puuid: string, since = 0): PlayerGame[] {
+      const rows = db.prepare("SELECT match_id AS matchId, puuid, started_at AS startedAt, queue, champion, role, win, kills, deaths, assists, cs, damage, seconds, kp_own AS kpOwn, kp_team AS kpTeam FROM player_games WHERE puuid = ? AND started_at >= ? ORDER BY started_at DESC").all(puuid, since) as unknown as (Omit<PlayerGame, "win"> & { win: number })[];
+      return rows.map((r) => ({ ...r, win: !!r.win }));
     },
     /** Adds timeline data to the already stored players of a match (matched by puuid). Returns how many players were updated. */
     saveTimeline(matchId: string, players: Map<string, PlayerTimeline>): number {

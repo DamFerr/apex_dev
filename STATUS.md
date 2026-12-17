@@ -1,6 +1,8 @@
 # STATUS
 
 ## Current State
+- **P.4d1 DONE (Dec 17, owner request; typecheck + api 487 tests, not run against real Riot):** stored player history. Table `player_games` (own row per match, `store.ts`: `savePlayerGames`, `newestPlayerGame`, `playerGames` = a `read` name), `playerHistory.ts` (`toPlayerGame`, `syncPlayerHistory`: reads all missing ids first, loads OLDEST first at low priority, so the newest stored game is a safe high-water mark; `makeHistorySync`: one run per player, 60 s rest), `riot.matchIds(..., low, startTime)`, new route `GET /v1/players/:riotId/history` (starts the sync, returns `{ season, stored, sync }`). Nothing calls the route yet (P.4d2 / P.4d3). Season = ranked year from Jan 8 2026 (`SEASON` in `playerHistory.ts`, update on 27.1). A full season is hundreds of Riot calls: with a personal key the first sync takes minutes. Needs a backend redeploy (`docs/DEPLOY.md`).
+- **Why profiles loaded only ~20 games (diagnosis, not yet fixed):** each match page is 10 Riot calls at normal priority; the Champions tab (up to 100) competes with it, and the personal key allows 100 calls / 2 min. P.4d4 reads the stored rows first.
 - **P.4b2 DONE (Dec 17; typecheck + desktop tests, UI not seen, e2e not run):** Profile "Champions" tab (`app/ChampionsTab.tsx`, `lib/championTable.ts` + test, `useChampionStats`): sortable table, three highlight cards, latest 50 / 100 chips. Frontend only. Owner checked the rank cards and earlier work: fine.
 - **Rank cards + P.4b1 DONE (Dec 17; UI not seen, e2e not run):** Solo and Flex use one `RankCard` in `Profile.tsx` (equal width, same ring/emblem/text, both show win rate and "low data"); level and server moved under the player name. New route `/v1/players/:riotId/champions` (`championStats.ts`). Needs a backend redeploy.
 - **P.4a DONE (Dec 17, owner request, modelled on DPM.lol / OP.GG screenshots; typecheck + api 65 + desktop 238 tests, UI not seen):** Profile header now shows the Data Dragon profile icon with the level badge, and a Ranked Flex card next to the Solo card (LP ring like Solo, without the Master+ cut-off note because those are Solo numbers; emblem, rank, W/L, win rate, "low data" under 50 games; hidden for older cached answers, "Unranked" when none). `Summoner` has optional `flex` and `iconId` (`packages/schema`), `toFlexRank` / `toSummoner(..., iconId)` in `mapping.ts`, `profileIconUrl` in `ddragon.ts`, `ProfileIcon` / `FlexCard` in `Profile.tsx`. The profile cache key is now `profile2:` so old 5-minute entries without the new fields are skipped. Needs a backend redeploy (`docs/DEPLOY.md`). One old assertion in `app.test.ts` (summoner route) updated for the new `flex` field.
@@ -20,11 +22,11 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-Owner: check the Champions tab. Then **P.4b3**: gold diff @15 column where a stored timeline exists, see `PLAN.md` P.4b3.
+**P.4d2** (then P.4d3, P.4d4, then P.4b3 gold diff @15; see `PLAN.md`): `/v1/players/:riotId/champions` = latest season total from `player_games` (no 50 / 100 limit): start the sync, answer from the stored rows at once with `sync` progress and `season`, queue filter on the stored `queue`. Owner still to check the Champions tab visually.
 
 ## Files to Read Next
-1. `PLAN.md`, only the P.4b3 line.
-2. `services/api/src/championStats.ts`, `app.ts` (champions route only), `store.ts` (participants `lane` column only), `apps/desktop/src/lib/laneDiff.ts`, `app/ChampionsTab.tsx`.
+1. `PLAN.md`, only the P.4d2 line.
+2. `services/api/src/playerHistory.ts`, `championStats.ts` (+ its test), `app.ts` (champions + history routes only), `packages/schema` (`PlayerChampionStats` only), `store.ts` (`playerGames` only).
 
 ## Do Not Touch
 - Lockfiles, `node_modules`, `dist`, `target`, `apps/desktop/src-tauri/gen/`, `apps/desktop/src-tauri/icons/`, `test-results`, `playwright-report`, `*.db`.
