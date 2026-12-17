@@ -10,7 +10,7 @@ import { isQueueFilter, QUEUE_FILTERS } from "@apex/schema";
 import { Chip, ProgressRing, Skeleton } from "../components/ui";
 import { lpRing, rankTitle } from "../lib/lpRing";
 import { CUTOFF_HINT, useApexRing } from "../lib/useApexRing";
-import { api, keepSameId, prefetchChampionStats, usePool, useScope, useSummoner } from "../lib/api";
+import { keepSameId, matchPagesQuery, prefetchProfile, usePool, useScope, useSummoner } from "../lib/api";
 import { profileIconUrl, useChampName, useDdVersion } from "../lib/ddragon";
 import type { RankInfo } from "@apex/schema";
 import { useUi } from "../lib/store";
@@ -74,20 +74,17 @@ export function Profile() {
   const wide = useMediaQuery("(min-width: 1600px)");
   const [tabRaw, setTab] = useState<ProfileTab>("matches"), tab: ProfileTab = wide && tabRaw === "overview" ? "matches" : tabRaw;
   const tabs: { key: ProfileTab; label: string }[] = [{ key: "matches", label: "Match history" }, ...(wide ? [] : [{ key: "overview" as const, label: "Overview" }]), { key: "champions", label: "Champions" }, { key: "lp", label: "LP history" }, { key: "mastery", label: "Mastery" }, { key: "live", label: "Live game" }];
-  const scope = useScope(), q = useInfiniteQuery({
-    queryKey: [scope, "matchpages", id, queue, mf.champion ?? "", mf.role ?? ""], initialPageParam: 0,
-    queryFn: ({ pageParam }) => api.getMatchPage(id, pageParam, 10, queue, mf),
-    getNextPageParam: (last) => last.nextCursor ?? undefined, enabled: sum.isSuccess, placeholderData: keepSameId(scope, id),
-  });
+  const scope = useScope(), q = useInfiniteQuery({ ...matchPagesQuery(scope, id, queue, mf), enabled: !!id, placeholderData: keepSameId(scope, id) });
   const qc = useQueryClient();
-  useEffect(() => { if (sum.isSuccess && id) void prefetchChampionStats(qc, scope, id); }, [sum.isSuccess, id, scope, qc]);   // starts the season sync as soon as a profile opens
+  // Opening a profile starts the season sync and warms the first match page (other queue tabs are warmed on hover, below).
+  useEffect(() => { if (sum.isSuccess && id) void prefetchProfile(qc, scope, id, queue, mf); }, [sum.isSuccess, id, scope, qc]);   // eslint-disable-line react-hooks/exhaustive-deps
   const all = q.data?.pages.flatMap((p) => p.items) ?? [];
   const items = all.filter((m) => filter === "all" || (filter === "win") === m.win);
   const sentinel = useRef<HTMLDivElement>(null);
   const { isFetchingNextPage, fetchNextPage } = q, hasNextPage = q.hasNextPage && !q.isPlaceholderData;
   useEffect(() => {
     const el = sentinel.current; if (!el) return;
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && hasNextPage && !isFetchingNextPage) fetchNextPage(); }, { rootMargin: "200px" });
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && hasNextPage && !isFetchingNextPage) fetchNextPage(); }, { rootMargin: "800px" });
     io.observe(el); return () => io.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, tab]);
   const r = sum.data?.rank, ring = useApexRing(r, sum.data?.platform);
@@ -119,7 +116,7 @@ export function Profile() {
       {tab === "live" && <div className="mt-4"><LiveGameView id={id} refresh /></div>}
       {tab === "lp" && <LpHistoryTab id={id} />}
       {tab === "matches" && <>
-      <div className="mt-4"><QueueFilterChips value={queue} onChange={(k) => { setUi({ queueFilter: k }); setOpen(null); }} /></div>
+      <div className="mt-4"><QueueFilterChips value={queue} onChange={(k) => { setUi({ queueFilter: k }); setOpen(null); }} onHover={(k) => void qc.prefetchInfiniteQuery({ ...matchPagesQuery(scope, id, k, mf), pages: 1 })} /></div>
       <div className="mt-3"><MatchFilterChips value={mf} champions={poolChamps} onChange={(f) => { setUi({ matchFilter: f }); setOpen(null); }} /></div>
       <div className="flex items-center gap-2 mt-3 mb-3" role="group" aria-label="Result filter">
         {(["all", "win", "loss"] as const).map((f) => <Chip key={f} active={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "win" ? "Wins" : "Losses"}</Chip>)}

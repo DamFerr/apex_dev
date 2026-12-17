@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { api, keepSameId, keepSameScope, prefetchChampion, prefetchStartup, retryChampion } from ".";
+import { api, keepSameId, keepSameScope, matchPagesQuery, prefetchChampion, prefetchProfile, prefetchStartup, retryChampion } from ".";
 
 const stub = () => ({
   champion: vi.spyOn(api, "getChampion").mockResolvedValue({ roles: ["ADC", "MID"] } as never),
@@ -69,5 +69,36 @@ describe("retryChampion", () => {
     expect(retryChampion(0, new Error("No collected games for this champion with these filters"))).toBe(false);
     expect(retryChampion(0, new Error("Backend error 502"))).toBe(true);
     expect(retryChampion(1, new Error("Backend error 502"))).toBe(false);
+  });
+});
+
+describe("prefetchProfile", () => {
+  const stubProfile = () => ({
+    sum: vi.spyOn(api, "getSummoner").mockResolvedValue({} as never),
+    page: vi.spyOn(api, "getMatchPage").mockResolvedValue({ items: [], nextCursor: null }),
+    stats: vi.spyOn(api, "getChampionStats").mockResolvedValue({} as never),
+  });
+
+  it("loads the rank cards, one full-size match page and the season table, once while fresh", async () => {
+    const s = stubProfile(), qc = new QueryClient();
+    await prefetchProfile(qc, "http://a", "Me#EUW");
+    await prefetchProfile(qc, "http://a", "Me#EUW");
+    expect([s.sum.mock.calls.length, s.page.mock.calls.length, s.stats.mock.calls.length]).toEqual([1, 1, 1]);
+    expect(s.page.mock.calls[0]?.slice(0, 3)).toEqual(["Me#EUW", 0, 20]);
+  });
+
+  it("shares its cache entry with the match list (same key)", async () => {
+    stubProfile();
+    const qc = new QueryClient();
+    await prefetchProfile(qc, "http://a", "Me#EUW", "solo");
+    expect(qc.getQueryData(matchPagesQuery("http://a", "Me#EUW", "solo", {}).queryKey)).toBeDefined();
+  });
+
+  it("does nothing without an id and stays silent when Riot is unreachable", async () => {
+    const s = stubProfile();
+    await prefetchProfile(new QueryClient(), "http://a", "");
+    expect(s.sum).not.toHaveBeenCalled();
+    s.sum.mockRejectedValue(new Error("offline"));
+    await expect(prefetchProfile(new QueryClient(), "http://a", "Me#EUW")).resolves.toBeUndefined();
   });
 });

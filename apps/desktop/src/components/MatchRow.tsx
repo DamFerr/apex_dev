@@ -43,9 +43,10 @@ export function MatchRowBody({ m, trailing }: { m: MatchSummary; trailing?: Reac
 }
 
 /** Queue filter chips (All, Ranked Solo/Duo, Flex, Normal Draft, Blind, ARAM, Arena, Other). The choice is remembered per device by the caller. */
-export function QueueFilterChips({ value, onChange }: { value: QueueFilter; onChange: (q: QueueFilter) => void }) {
+/** `onHover` (optional) fires on pointer enter / focus of a chip, so the page can warm that queue's first page before the click. */
+export function QueueFilterChips({ value, onChange, onHover }: { value: QueueFilter; onChange: (q: QueueFilter) => void; onHover?: (q: QueueFilter) => void }) {
   return (<div role="group" aria-label="Queue filter" className="flex flex-wrap items-center gap-2">
-    {QUEUE_FILTERS.map((f) => <Chip key={f.key} active={value === f.key} onClick={() => onChange(f.key)}>{f.label}</Chip>)}
+    {QUEUE_FILTERS.map((f) => <span key={f.key} onPointerEnter={() => onHover?.(f.key)} onFocus={() => onHover?.(f.key)}><Chip active={value === f.key} onClick={() => onChange(f.key)}>{f.label}</Chip></span>)}
   </div>);
 }
 

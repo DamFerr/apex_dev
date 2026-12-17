@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { ApexApi, LadderQueue, LadderTier, MatchFilter, QueueFilter, Role, StatsFilter } from "@apex/schema";
 import { createHttpApi } from "./http";
 import { useUi } from "../store";
@@ -23,7 +23,22 @@ export const keepSameId = (scope: string, id: string) => <T,>(previous: T | unde
 export const keepSameScope = (scope: string) => <T,>(previous: T | undefined, query?: { queryKey: readonly unknown[] }): T | undefined =>
   query?.queryKey[0] === scope ? previous : undefined;
 
-export const useSummoner = (id: string) => useQuery({ queryKey: [useScope(), "summoner", id], queryFn: () => api.getSummoner(id), enabled: !!id });
+/** P.4d4: one definition for the hook and the prefetch (rank cards for Solo and Flex come from this one answer). The backend caches profiles for 5 min, so 60 s here is safe. */
+const summonerQuery = (scope: string, id: string) => queryOptions({ queryKey: [scope, "summoner", id], queryFn: () => api.getSummoner(id), staleTime: 60_000 });
+export const useSummoner = (id: string) => useQuery({ ...summonerQuery(useScope(), id), enabled: !!id });
+/** The backend serves at most 20 games per page: always ask for the maximum (fewer round trips per scroll). */
+export const MATCH_PAGE_SIZE = 20;
+/** One definition of the profile's match history pages, shared by the list and the prefetch. */
+export const matchPagesQuery = (scope: string, id: string, queue: QueueFilter, mf: MatchFilter) => infiniteQueryOptions({
+  queryKey: [scope, "matchpages", id, queue, mf.champion ?? "", mf.role ?? ""], initialPageParam: 0, staleTime: 30_000,
+  queryFn: ({ pageParam }) => api.getMatchPage(id, pageParam, MATCH_PAGE_SIZE, queue, mf),
+  getNextPageParam: (last) => last.nextCursor ?? undefined,
+});
+/** Warms a profile before it is opened (hover on a name, a queue chip) or while it opens: rank cards, the first match page and the season table. Failures stay silent. */
+export async function prefetchProfile(qc: QueryClient, scope: string, id: string, queue: QueueFilter = "all", mf: MatchFilter = {}): Promise<void> {
+  if (!id) return;
+  await Promise.all([qc.prefetchQuery(summonerQuery(scope, id)), qc.prefetchInfiniteQuery({ ...matchPagesQuery(scope, id, queue, mf), pages: 1 }), prefetchChampionStats(qc, scope, id)]);
+}
 export const useMatches = (id: string, limit = 10, queue: QueueFilter = "all", filter: MatchFilter = {}) => {
   const s = useScope();
   return useQuery({ queryKey: [s, "matches", id, limit, queue, filter.champion ?? "", filter.role ?? ""], queryFn: () => api.getRecentMatches(id, limit, queue, filter), enabled: !!id, placeholderData: keepSameId(s, id) });
