@@ -1,9 +1,10 @@
 import { motion } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button, Chip, spring } from "../components/ui";
 import { combo } from "../lib/hotkeys";
+import { stacks } from "../lib/settingsColumns";
 import { useFilterOptions } from "../lib/api";
 import { DEFAULT_BACKEND, PRIVATE_BACKEND_TEXT, checkBackend, defaultBackendUrl, isLocalBackend, normalizeBackendUrl, unreachableText } from "../lib/backend";
 import { collectorCommand, useCollector } from "../lib/collector";
@@ -15,7 +16,7 @@ import { useOverlayPreview } from "../lib/overlay";
 import { isTauri } from "../lib/tauri";
 
 const Card = ({ title, id, children }: { title: string; id?: string; children: ReactNode }) => (
-  <section id={id} tabIndex={id ? -1 : undefined} aria-label={title} className="glass rounded-lg p-5 space-y-4 break-inside-avoid mb-4 focus:outline-none"><h2 className="font-display text-lg font-semibold">{title}</h2>{children}</section>);
+  <section id={id} tabIndex={id ? -1 : undefined} aria-label={title} className="glass rounded-lg p-5 space-y-4 focus:outline-none"><h2 className="font-display text-lg font-semibold">{title}</h2>{children}</section>);
 const Row = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
   <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2"><div className="min-w-[10rem] flex-1"><div className="text-sm">{label}</div>{hint && <div className="text-[11px] text-muted max-w-sm">{hint}</div>}</div>{children}</div>);
 
@@ -46,14 +47,31 @@ async function testBackend(base: string) {
   else toast(unreachableText(base), "error");
 }
 
-/** Collapsed by default: server address, admin token and collector are for the owner, not for normal users. */
+/** Collapsed by default: server address, admin token and collector are for the owner, not for normal users.
+ *  Opens with a ~150 ms height animation (grid rows 0fr to 1fr; "reduce motion" zeroes it in index.css). Closed content is `invisible`
+ *  (not focusable, not read out) once the collapse has finished, and `aria-hidden` for screen readers. */
 function Advanced({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="space-y-4 border-t border-line/10 pt-4">
+    <div className="border-t border-line/10 pt-4">
       <button aria-expanded={open} onClick={() => setOpen(!open)} className="focus-ring text-sm text-muted hover:text-text rounded">{open ? "Hide advanced" : "Advanced"}</button>
-      {open && <div className="space-y-4">{children}</div>}
+      <div aria-hidden={!open} className={`grid transition-[grid-template-rows,visibility] duration-150 ease-out ${open ? "grid-rows-[1fr] visible" : "grid-rows-[0fr] invisible"}`}>
+        <div className="overflow-hidden min-h-0"><div className="space-y-4 pt-4">{children}</div></div>
+      </div>
     </div>);
+}
+
+/** Number of settings columns: 1 in the narrow compact panel, 2 from 1100 px, 3 from 1700 px. */
+function useColumnCount(): number {
+  const calc = () => typeof window === "undefined" || !window.matchMedia ? 1 : window.matchMedia("(min-width: 1700px)").matches ? 3 : window.matchMedia("(min-width: 1100px)").matches ? 2 : 1;
+  const [n, setN] = useState(calc);
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const qs = [window.matchMedia("(min-width: 1100px)"), window.matchMedia("(min-width: 1700px)")], on = () => setN(calc());
+    qs.forEach((q) => q.addEventListener("change", on));
+    return () => qs.forEach((q) => q.removeEventListener("change", on));
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  return n;
 }
 
 function CollectorRow() {
@@ -110,12 +128,8 @@ export function Settings() {
     el?.scrollIntoView({ block: "start", behavior: u.reduceMotion ? "auto" : "smooth" });
     el?.focus({ preventScroll: true });
   }, [section]);   // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <div className="space-y-4">
-      <div><h1 className="font-display text-3xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted mt-1">Changes save automatically on this device.</p></div>
-      {/* CSS columns: 1 column in the narrow compact panel, 2 from 1100 px, 3 from 1700 px. Cards flow down each column in DOM order, so the keyboard order is unchanged. */}
-      <div className="columns-1 min-[1100px]:columns-2 min-[1700px]:columns-3 gap-4">
+  const cards = [
+    { key: "appearance", weight: 6, node: (
       <Card title="Appearance">
         <Row label="Theme"><div className="flex gap-2">{themes.map((t) => <Chip key={t} active={u.theme === t} onClick={() => u.setTheme(t)}>{t === "colorblind" ? "Colorblind-safe" : t[0].toUpperCase() + t.slice(1)}</Chip>)}</div></Row>
         <Row label="Reduce motion" hint="Turns animations off. Also follows your system setting."><Toggle on={u.reduceMotion} onChange={u.setReduceMotion} label="Reduce motion" /></Row>
@@ -123,6 +137,8 @@ export function Settings() {
         <Row label="Open Draft when champ select starts" hint="Switches Apex to the Draft page the moment a draft begins. Only moves inside Apex."><Toggle on={u.autoOpenDraft} onChange={(v) => u.patch({ autoOpenDraft: v })} label="Open Draft automatically" /></Row>
         <Row label="Open setup when you lock in" hint="From the Draft page, opens the rune, spell and build setup of your locked champion. Never moves you off another page."><Toggle on={u.autoOpenSetup} onChange={(v) => u.patch({ autoOpenSetup: v })} label="Open setup automatically" /></Row>
       </Card>
+    ) },
+    { key: "champselect", weight: 2, node: (
       <Card id="settings-draft" title="Draft">
         <Row label="My champion pool" hint="Favours champions you have mastery on and play in this role. Mastery counts more than recent games. Needs a detected account and a loaded pool; without them it is skipped."><Toggle on={u.draftPool} onChange={(v) => u.patch({ draftPool: v })} label="My champion pool" /></Row>
         <Row label="Only pickable" hint="Hides champions you do not own (free rotation counts as owned), so every suggestion can be locked in. If the League client has not reported what you can pick yet, all champions are shown."><Toggle on={u.draftPickableOnly} onChange={(v) => u.patch({ draftPickableOnly: v })} label="Only pickable" /></Row>
@@ -133,15 +149,23 @@ export function Settings() {
         <Row label="Auto-import" hint="Imports the runes, spells and items as soon as you lock in."><Toggle on={autoImport} onChange={setAutoImport} label="Auto-import" /></Row>
         {isTauri && <Row label="Client clicks" hint="Adds buttons to the suggestions that act on YOUR own turn: Hover your pick before and during the bans, Ban on your ban turn, Lock in on your pick turn (Ban and Lock in ask you to confirm). One click = one action, nothing happens automatically."><Toggle on={clickActions} onChange={setClickActions} label="Client clicks" /></Row>}
       </Card>
+    ) },
+    { key: "overlay", weight: 5, node: (
       <Card title="Champ select">
         <Row label="Flash key" hint="Which key your Flash is on in the game: D (left) or F (right). Only used when Apex sets your spells in champ select. On the champion page Flash is always shown on the left; a player's own games and the live game show their real order. Pairs without Flash are left as they are.">
           <div className="flex gap-2" role="group" aria-label="Flash key">{(["D", "F"] as const).map((k) => <Chip key={k} active={u.flashSlot === k} onClick={() => u.patch({ flashSlot: k })}>{k === "D" ? "D (left)" : "F (right)"}</Chip>)}</div></Row>
       </Card>
+    ) },
+    { key: "client", weight: 2, node: (
       <OverlayCard />
+    ) },
+    { key: "data", weight: 5, node: (
       <Card title="League client">
         <Row label="Status" hint="Apex finds the client by itself. If League isn’t in C:\Riot Games\League of Legends, set the LOL_LOCKFILE environment variable.">
           <span className="flex items-center gap-2 text-sm"><span className={`size-1.5 rounded-full ${connected ? "bg-good" : "bg-gold"}`} />{connected ? "Connected" : "Not detected"}</span></Row>
       </Card>
+    ) },
+    { key: "draft", weight: 9, node: (
       <Card title="Data">
         <Row label="Your account" hint="Detected from the signed-in League client and kept on this device until another account signs in. Home, Profile and the Draft assistant use it.">
           <span className="text-sm" role="status">{u.myRiotId || <span className="text-muted">No account detected</span>}</span></Row>
@@ -160,16 +184,30 @@ export function Settings() {
           <Row label="Connection" hint="Checks that the backend answers and is open."><Button variant="ghost" onClick={() => void testBackend(u.backendUrl)}>Test connection</Button></Row>
         </Advanced>
       </Card>
+    ) },
+    { key: "hotkeys", weight: 3, node: (
       <Card title="Hotkeys">
         <Row label="Command palette"><kbd className="rounded border border-line/15 px-2 py-1 text-xs text-muted">Ctrl+K (fixed)</kbd></Row>
         <HotkeyField id="compactToggle" label="Toggle compact mode" />
         <p className="text-[11px] text-muted">Hotkeys work while Apex is focused.</p>
       </Card>
+    ) },
+    { key: "privacy", weight: 3, node: (
       <Card title="Privacy">
         <Row label="Local data" hint="Settings and recent searches are stored only on this device. No Riot API key is ever stored in the app.">
           <Button variant="ghost" onClick={() => { if (window.confirm("Reset all Apex settings and recent searches on this device?")) { localStorage.clear(); location.reload(); } }}>Reset local data</Button></Row>
         <p className="text-[11px] text-muted">Apex isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties.</p>
       </Card>
+    ) },
+  ];
+  const columns = stacks(cards, useColumnCount());
+  return (
+    <div className="space-y-4">
+      <div><h1 className="font-display text-3xl font-semibold tracking-tight">Settings</h1>
+        <p className="text-sm text-muted mt-1">Changes save automatically on this device.</p></div>
+      {/* Explicit column stacks (U.2): the cards no longer re-balance when one grows. 1 / 2 / 3 columns at 1100 px / 1700 px. */}
+      <div className="flex gap-4 items-start">
+        {columns.map((col, i) => <div key={i} className="flex-1 min-w-0 space-y-4">{col.map((c) => <Fragment key={c.key}>{c.node}</Fragment>)}</div>)}
       </div>
     </div>
   );

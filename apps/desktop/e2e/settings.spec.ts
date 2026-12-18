@@ -109,3 +109,18 @@ test("Settings has a Draft card with the draft options, saved across reloads", a
   await page.reload();
   await expect(page.locator("#settings-draft").getByRole("switch", { name: "Only pickable" })).not.toBeChecked();   // remembered
 });
+
+// U.2: opening Advanced grows the Data card only; no card may jump to another column (CSS columns used to re-balance).
+test("opening Advanced does not move any card to another column", async ({ page }) => {
+  await page.goto("/#/settings");
+  const titles = ["Appearance", "Champ select", "In-game overlay", "League client", "Data", "Draft", "Hotkeys", "Privacy"];
+  const lefts = async () => Promise.all(titles.map(async (t) => (await page.getByRole("region", { name: t, exact: true }).first().boundingBox())?.x ?? null));
+  const before = await lefts();
+  await page.getByRole("button", { name: "Advanced" }).click();
+  await expect(page.getByLabel("Backend address")).toBeVisible();
+  const after = await lefts();
+  expect(after).toEqual(before);
+  await page.getByRole("button", { name: "Hide advanced" }).click();
+  await expect(page.getByLabel("Backend address")).toBeHidden();
+  expect(await lefts()).toEqual(before);
+});
