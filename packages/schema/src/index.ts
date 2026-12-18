@@ -268,7 +268,8 @@ export interface ApexApi {
 }
 
 /** One champion over the player's latest games. Rates are over all its games; `kp` is 0..1, or null when no game had a countable team kill. */
-export interface ChampionStatsEntry { champion: string; games: number; wins: number; kills: number; deaths: number; assists: number; kp: number | null; damagePerMin: number; csPerMin: number; /** Newest first, at most 5; true = win. */ last: boolean[] }
+export interface ChampionStatsEntry { champion: string; games: number; wins: number; kills: number; deaths: number; assists: number; kp: number | null; damagePerMin: number; csPerMin: number; /** Newest first, at most 5; true = win. */ last: boolean[];
+  /** Season table only (P.4b3): average gold lead over the lane opponent at 15 min, from the games whose stored timeline covers both players; null where there is none. Not for every game: only about a quarter have a timeline, so `timelineGames` is the sample size. */ goldDiff15?: number | null; /** How many games `goldDiff15` rests on. */ timelineGames?: number }
 /** `GET /v1/players/:riotId/champions`: champions of the latest `games` games of one queue group, most played first. Not a season total. */
 /** Progress of the background sync of a player's stored season games (P.4d1). */
 export interface HistorySyncProgress { running: boolean; done: number; total: number; error?: string }

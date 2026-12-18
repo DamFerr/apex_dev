@@ -169,6 +169,19 @@ export function makeStore(db: DatabaseSync, opts: { readOnly?: boolean } = {}) {
       const rows = db.prepare("SELECT match_id AS matchId, puuid, started_at AS startedAt, queue, champion, role, win, kills, deaths, assists, cs, damage, seconds, kp_own AS kpOwn, kp_team AS kpTeam FROM player_games WHERE puuid = ? AND started_at >= ? ORDER BY started_at DESC").all(puuid, since) as unknown as (Omit<PlayerGame, "win"> & { win: number })[];
       return rows.map((r) => ({ ...r, win: !!r.win }));
     },
+    /**
+     * Gold lead at 15 minutes (player minus the opponent in the same role) per match, for the stored games of one player started at or after `since` (ms).
+     * Only games where the timeline of BOTH players has the 15 minute frame appear (about a quarter of the games, and none that ended earlier): the others are absent, never 0.
+     * Starts from the player's own rows (`pg_time`) and reaches `participants` by match id, so it never scans that table by puuid. A read: it goes through `read`.
+     */
+    playerGoldDiffs(puuid: string, since = 0): Map<string, number> {
+      const at = LANE_MINUTES.indexOf(15) * 3;   // gold is the first of the three numbers per minute
+      const rows = q<{ id: string; d: number | null }>(`SELECT g.match_id id, AVG(json_extract(a.lane,'$[${at}]') - json_extract(b.lane,'$[${at}]')) d
+        FROM player_games g JOIN participants a ON a.match_id = g.match_id AND a.puuid = g.puuid
+        JOIN participants b ON b.match_id = a.match_id AND b.team <> a.team AND b.role = a.role
+        WHERE g.puuid = ? AND g.started_at >= ? AND a.lane IS NOT NULL AND b.lane IS NOT NULL GROUP BY g.match_id`, puuid, since);
+      return new Map(rows.filter((r) => r.d !== null && Number.isFinite(Number(r.d))).map((r) => [r.id, Number(r.d)] as const));
+    },
     /** Adds timeline data to the already stored players of a match (matched by puuid). Returns how many players were updated. */
     saveTimeline(matchId: string, players: Map<string, PlayerTimeline>): number {
       const up = db.prepare("UPDATE participants SET skills = ?, start = ?, buys = ?, lane = COALESCE(?, lane) WHERE match_id = ? AND puuid = ?"); let n = 0;

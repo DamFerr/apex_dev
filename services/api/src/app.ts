@@ -263,8 +263,10 @@ export async function buildApp(deps: Deps) {
     const acct = await identity(req.params.riotId);
     if (req.query.limit === undefined) {
       history.start(acct.puuid);
-      const rows = (await read("playerGames", acct.puuid, SEASON.startSec * 1000)).filter((r) => matchesQueueFilter(filter, r.queue));
-      return { ...gamesToChampionStats(rows), season: SEASON.year, stored: rows.length, sync: history.status(acct.puuid) };
+      const since = SEASON.startSec * 1000;
+      const [all, goldDiffs] = await Promise.all([read("playerGames", acct.puuid, since), read("playerGoldDiffs", acct.puuid, since)]);   // gold diff @15: only games with a stored timeline
+      const rows = all.filter((r) => matchesQueueFilter(filter, r.queue));
+      return { ...gamesToChampionStats(rows, goldDiffs), season: SEASON.year, stored: rows.length, sync: history.status(acct.puuid) };
     }
     const region = regionOf(await homePlatform(acct.puuid));
     const limit = Math.min(OVERVIEW_SCAN_MAX, Math.max(1, Number(req.query.limit) || OVERVIEW_MAX_GAMES));
