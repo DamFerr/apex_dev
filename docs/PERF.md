@@ -47,3 +47,7 @@ Also check on the VPS: `docker compose logs api | grep -E "SLOW|LOOP"` (a `LOOP 
 ## U.3 finding (Dec 18, after the split above)
 Owner's VPS run after a restart: `handler 430.8 / 5531.4 ms`, `rows 337.5 / 5493.4 ms`, `summaries 28.5 / 36.4 ms`, `riot 0 fetched`. So Riot and the cache table are NOT the cause: the stored-rows read (`playerGames` on a worker) waited in the queue behind `/v1/champions` (SLOW handler 6.6 s: two scans of 3.5 s and 2.1 s) while both workers were busy. Fix: `reads.ts` has a reserved light lane (`LIGHT_READS` = `playerGames`, `playerGoldDiffs`, 1 worker); the heavy reads keep their 2 workers. Re-check: run `/matches?limit=20` while `/v1/champions` runs; `rows` should stay near 0 to 50 ms.
 The startup `LOOP BLOCKED 14 s` (migration `UPDATE matches SET platform`, timeline pick) is a main-thread block at boot only; not changed here.
+
+## U.3 re-check after the light lane (Dec 18, VPS, after `docker compose restart api`)
+`/matches?limit=20`: `handler 268.9, rows 173.5, summaries 36.4, riot 0 fetched` (before: `rows` 5,493 ms). The lane fix works; one sample, 173 ms is above the 0 to 50 ms hope (cold file).
+Cold scans seen in `docker compose logs api` after the restart (NOT fixed): `/v1/radar-reference` 40.7 s (SQL 40.1 s), `/v1/patch-trends?role=*` 53.8 s, `/v1/draft/data` 62.4 s (SQL 52.1 s damage / role aggregate over `participants`), `bans` by patch 11.2 s; `LOOP BLOCKED` 11.6 s, 14.2 s, 3.1 s. Startup also has `DELETE FROM kv` 1.1 s and `tl_state IS NULL` picks of 1.0 to 1.5 s.
