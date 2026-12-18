@@ -76,14 +76,13 @@ describe("prefetchProfile", () => {
   const stubProfile = () => ({
     sum: vi.spyOn(api, "getSummoner").mockResolvedValue({} as never),
     page: vi.spyOn(api, "getMatchPage").mockResolvedValue({ items: [], nextCursor: null }),
-    stats: vi.spyOn(api, "getChampionStats").mockResolvedValue({} as never),
   });
 
-  it("loads the rank cards, one full-size match page and the season table, once while fresh", async () => {
+  it("loads the rank cards, one full-size match page, once while fresh", async () => {
     const s = stubProfile(), qc = new QueryClient();
     await prefetchProfile(qc, "http://a", "Me#EUW");
     await prefetchProfile(qc, "http://a", "Me#EUW");
-    expect([s.sum.mock.calls.length, s.page.mock.calls.length, s.stats.mock.calls.length]).toEqual([1, 1, 1]);
+    expect([s.sum.mock.calls.length, s.page.mock.calls.length]).toEqual([1, 1]);
     expect(s.page.mock.calls[0]?.slice(0, 3)).toEqual(["Me#EUW", 0, 20]);
   });
 

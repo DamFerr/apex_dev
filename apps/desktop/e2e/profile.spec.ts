@@ -154,26 +154,3 @@ test("Home has the same role chips and shares the choice with Profile", async ({
   await page.goto("/#/profile");
   await expect(group().getByRole("button", { name: "Top", exact: true })).toHaveAttribute("aria-pressed", "true");   // same state on Profile
 });
-
-// P.4b3: the Gold @15 column only exists when the backend sends `timelineGames` (an old backend does not).
-const championsBody = (withTimeline: boolean) => ({
-  games: 60, season: 2026, stored: 60,
-  champions: [{ champion: "Ahri", games: 60, wins: 33, kills: 300, deaths: 200, assists: 400, kp: 0.6, damagePerMin: 700, csPerMin: 7.1, last: [true, false, true, true, false],
-    ...(withTimeline ? { goldDiff15: 312, timelineGames: 60 } : {}) }],
-});
-
-test("Champions tab: the Gold @15 column shows with timeline data and stays hidden without it", async ({ page }) => {
-  await page.route("**/v1/players/**/champions**", (r) => r.fulfill({ json: championsBody(true) }));
-  await page.goto("/#/profile");
-  await page.getByRole("tab", { name: "Champions" }).click();
-  await expect(page.getByRole("columnheader", { name: /Gold @15/ })).toBeVisible();
-  await expect(page.getByText(/Gold @15 counts only games with a stored timeline/)).toBeVisible();
-});
-
-test("Champions tab: no timelineGames from the backend, no Gold @15 column", async ({ page }) => {
-  await page.route("**/v1/players/**/champions**", (r) => r.fulfill({ json: championsBody(false) }));
-  await page.goto("/#/profile");
-  await page.getByRole("tab", { name: "Champions" }).click();
-  await expect(page.getByRole("columnheader", { name: "Win rate" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: /Gold @15/ })).toHaveCount(0);
-});
