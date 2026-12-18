@@ -3,18 +3,20 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { QUEUE_FILTERS, type QueueFilter } from "@apex/schema";
 import { ChampIconLink, ChampLink } from "../components/ChampLink";
 import { QueueFilterChips } from "../components/MatchRow";
-import { LowBadge, WinRateCell, rate } from "../components/StatRows";
+import { LowBadge, LowChip, WinRateCell, rate } from "../components/StatRows";
 import { Skeleton } from "../components/ui";
 import { useChampionStats } from "../lib/api";
 import { useChampName } from "../lib/ddragon";
-import { championHighlights, nextChampionSort, sortChampions, syncLine, type ChampionRow, type ChampionSortKey } from "../lib/championTable";
+import { championHighlights, goldDiffCell, goldDiffTitle, hasGoldDiff, nextChampionSort, sortChampions, syncLine, type ChampionRow, type ChampionSortKey } from "../lib/championTable";
 import type { SortDir } from "../lib/relationSort";
 
 const COLUMNS: { key: ChampionSortKey; label: string; title?: string }[] = [
   { key: "champion", label: "Champion" }, { key: "games", label: "Games" },
   { key: "winRate", label: "Win rate", title: "Adjusted toward 50% for small samples; hover a value for the raw rate and range." },
   { key: "kda", label: "KDA" }, { key: "kp", label: "KP", title: "Kill participation" },
-  { key: "damage", label: "DMG/m", title: "Damage to champions per minute" }, { key: "cs", label: "CS/m" }, { key: "form", label: "Last 5", title: "Newest first" },
+  { key: "damage", label: "DMG/m", title: "Damage to champions per minute" }, { key: "cs", label: "CS/m" },
+  { key: "gold15", label: "Gold @15", title: "Average gold lead over the lane opponent at 15 min, only from games with a stored timeline (the number in brackets). A correlation with winning, not a cause." },
+  { key: "form", label: "Last 5", title: "Newest first" },
 ];
 
 /** Last results as W / L letters, so colour is never the only cue. */
@@ -40,6 +42,7 @@ export function ChampionsTab({ id, queue, onQueue }: { id: string; queue: QueueF
   const [sort, setSort] = useState<{ key: ChampionSortKey; dir: SortDir }>({ key: "games", dir: "desc" });
   const q = useChampionStats(id, queue), champName = useChampName();
   const rows: ChampionRow[] = (q.data?.champions ?? []).map((c) => ({ ...c, name: champName(c.champion) }));
+  const gold = hasGoldDiff(rows), columns = gold ? COLUMNS : COLUMNS.filter((c) => c.key !== "gold15");   // an older backend sends no gold diff: no column
   const h = championHighlights(rows), queueLabel = QUEUE_FILTERS.find((f) => f.key === queue)?.label ?? "";
   return (<div className="mt-4 space-y-3">
     <QueueFilterChips value={queue} onChange={onQueue} />
@@ -61,7 +64,7 @@ export function ChampionsTab({ id, queue, onQueue }: { id: string; queue: QueueF
           <table className="w-full text-sm tabular-nums">
             <caption className="sr-only">Champion statistics</caption>
             <thead className="text-xs text-muted"><tr>
-              {COLUMNS.map((c, i) => {
+              {columns.map((c, i) => {
                 const on = sort.key === c.key, Icon = !on ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
                 return (<th key={c.key} scope="col" aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className={`font-normal pl-3 ${i === 0 ? "text-left" : "text-right"}`}>
                   <button type="button" title={c.title} onClick={() => setSort((s) => nextChampionSort(s, c.key))} className={`focus-ring rounded inline-flex items-center gap-1 whitespace-nowrap ${on ? "text-text" : ""}`}>{c.label}<Icon size={12} aria-hidden /></button>
@@ -81,13 +84,17 @@ export function ChampionsTab({ id, queue, onQueue }: { id: string; queue: QueueF
                   <td className="pl-3 text-right">{c.kp === null ? "—" : `${Math.round(c.kp * 100)}%`}</td>
                   <td className="pl-3 text-right">{Math.round(c.damagePerMin)}</td>
                   <td className="pl-3 text-right">{c.csPerMin.toFixed(1)}</td>
+                  {gold && <td className="pl-3 text-right whitespace-nowrap" title={goldDiffTitle(c)}>{(() => {
+                    const g = goldDiffCell(c);
+                    return g ? <><span className={`font-medium ${g.low ? "opacity-70" : ""} ${({ good: "text-good", bad: "text-bad", neutral: "text-muted" })[g.band]}`}>{g.text}</span><span className="ml-1 text-xs text-muted">({g.games})</span>{g.low && <span className="ml-1"><LowChip compact /></span>}<span className="sr-only">{goldDiffTitle(c)}</span></> : <span className="text-muted" aria-label={goldDiffTitle(c)}>—</span>;
+                  })()}</td>}
                   <td className="pl-3 text-right"><Form last={c.last} /></td>
                 </tr>);
               })}
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted">Whole ranked season, remakes left out.</p>
+        <p className="text-xs text-muted">Whole ranked season, remakes left out.{gold && " Gold @15 counts only games with a stored timeline."}</p>
       </>}
     </div>}
   </div>);

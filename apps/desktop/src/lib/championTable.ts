@@ -1,8 +1,10 @@
 import { shrink } from "@apex/stats-core";
 import type { ChampionStatsEntry } from "@apex/schema";
+import { sampleBadge } from "@apex/stats-core";
+import { fmtLead, leadBand } from "./laneDiff";
 import type { SortDir } from "./relationSort";
 
-export type ChampionSortKey = "champion" | "games" | "winRate" | "kda" | "kp" | "damage" | "cs" | "form";
+export type ChampionSortKey = "champion" | "games" | "winRate" | "kda" | "kp" | "damage" | "cs" | "gold15" | "form";
 export interface ChampionRow extends ChampionStatsEntry { name: string }
 
 /** Win rate pulled toward 50% for small samples (same rule as the rest of the app). */
@@ -13,7 +15,7 @@ const kdaValue = (r: ChampionStatsEntry) => (r.deaths ? (r.kills + r.assists) / 
 const formValue = (r: ChampionStatsEntry) => r.last.filter(Boolean).length / Math.max(1, r.last.length);
 
 const VALUE: Record<Exclude<ChampionSortKey, "champion">, (r: ChampionStatsEntry) => number | null> = {
-  games: (r) => r.games, winRate: adjustedWinRate, kda: kdaValue, kp: (r) => r.kp, damage: (r) => r.damagePerMin, cs: (r) => r.csPerMin, form: formValue,
+  games: (r) => r.games, winRate: adjustedWinRate, kda: kdaValue, kp: (r) => r.kp, damage: (r) => r.damagePerMin, cs: (r) => r.csPerMin, gold15: (r) => r.goldDiff15 ?? null, form: formValue,
 };
 
 export const nextChampionSort = (cur: { key: ChampionSortKey; dir: SortDir }, key: ChampionSortKey): { key: ChampionSortKey; dir: SortDir } =>
@@ -32,6 +34,22 @@ export function sortChampions(rows: readonly ChampionRow[], key: ChampionSortKey
     }
     return b.games - a.games || a.name.localeCompare(b.name);
   });
+}
+
+/** True when the backend sent the gold diff fields at all (an older backend does not): the column is only shown then. */
+export const hasGoldDiff = (rows: readonly ChampionStatsEntry[]): boolean => rows.some((r) => r.timelineGames !== undefined);
+
+/** The "Gold @15" cell: the signed average lead, its colour band and the games it rests on; null where no game of this champion has a stored timeline (shown as a dash, never 0). */
+export function goldDiffCell(r: ChampionStatsEntry): { text: string; band: "good" | "bad" | "neutral"; games: number; low: boolean } | null {
+  if (r.goldDiff15 == null || !r.timelineGames) return null;
+  return { text: fmtLead("gold", r.goldDiff15), band: leadBand("gold", r.goldDiff15), games: r.timelineGames, low: sampleBadge(r.timelineGames) === "low" };
+}
+
+/** Tooltip and screen-reader text of that cell: what it is, how many of the games it covers, and that it is a correlation. */
+export function goldDiffTitle(r: ChampionStatsEntry): string {
+  const c = goldDiffCell(r);
+  if (!c) return "No game of this champion has a stored timeline (only some games do), so there is no gold lead to show.";
+  return `Average gold lead over the lane opponent at 15 min, from ${c.games} of ${r.games} games that have a stored timeline${c.low ? " (low data)" : ""}. A correlation with winning, not a cause.`;
 }
 
 /** Games a champion needs before it can be called the best or in form: one lucky game is not a highlight. */

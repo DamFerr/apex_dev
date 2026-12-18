@@ -1,7 +1,7 @@
 # STATUS
 
 ## Current State
-- **P.4b3a DONE, backend part (Dec 18; typecheck + api 502 tests, not run against real Riot or a real DB):** `GET /v1/players/:riotId/champions` (season mode) adds `goldDiff15` (average gold lead over the same-role opponent at 15 min, 1 decimal, null if none) and `timelineGames` (its sample size) per champion. `store.playerGoldDiffs(puuid, since)` (a `read` name) starts from `player_games` and joins `participants` by match id (no puuid index there), only games where BOTH players have the 15 min frame. Only matches the collector also stored have it (limited coverage, see PLAN.md P.4b3 backlog). Schema: optional fields on `ChampionStatsEntry`. The `?limit=` table is unchanged. Needs a backend redeploy (`docs/DEPLOY.md`); no cache version to bump (the route is not cached).
+- **P.4b3 DONE (Dec 18; a = backend, api 502 tests; b = frontend, typecheck + desktop 253 tests; UI not seen, e2e not run, not run against real Riot):** Champions tab has a sortable "Gold @15" column: signed average gold lead over the same-role opponent at 15 min (green / red / muted band, same helpers as the champion page lane table), the games it rests on in brackets, "LOW" under 50 timeline games, a dash where no game has a timeline, tooltip says "correlation, not a cause". Hidden when the backend sends no `timelineGames` (old backend). Backend: `/champions` season route adds `goldDiff15` + `timelineGames` per champion (`store.playerGoldDiffs`, a `read` name, joins `participants` by match id from `player_games`). Only matches the collector also stored have a diff, so coverage is limited (PLAN.md P.4b3 backlog). Needs a backend redeploy (`docs/DEPLOY.md`).
 - **T.2 DONE (Dec 18; typecheck + desktop 249 tests, UI not seen, e2e not run):** the 8 Draft-page checkmarks (My champion pool, Only pickable, Ignore win rates, Hovered champions, Set spells, Item sets, Auto-import, Client clicks) moved to Settings > Draft (`Settings.tsx`, card `#settings-draft`). The Draft page keeps Open setup, Import now and an "Options" gear button (`/settings?section=draft`: scrolls to and focuses the card). All saved in `apex-ui` (`store.ts`: `draftPool`, `draftPickableOnly`, `draftSpells`, `draftItems`, `draftAutoImport`, `draftClickActions`; `ignoreStrength` / `useHovers` as before); `useDraft` in `lcu.ts` starts from the saved values and writes changes back. Before, only the last two were saved. Defaults unchanged (all on, win-rate ignoring and hovers off). The pool toggle no longer greys out on the Draft page when no pool is loaded: it is just skipped (hint in Settings). e2e `draft.spec.ts` pool and auto-import tests now go through the gear (not run). Frontend only, no redeploy.
 - **P.4a to P.4d3 DONE (Dec 17, details in git log):** profile icon + Flex card, shared `RankCard`, Champions tab (ranked season from stored games, sync progress line, `/champions` route), stored player history (`player_games`, `/history`).
 - **T.1 DONE (Dec 18; typecheck + desktop 247 tests, UI not seen, e2e not run):** Settings page is multi-column (`app/Settings.tsx`): section cards in CSS columns, 1 column under 1100 px (compact panel), 2 from 1100 px, 3 from 1700 px; cards never split (`break-inside-avoid`), DOM order = tab order (flows down each column). `Row` now wraps its control under the label in a narrow column. Frontend only, no redeploy.
@@ -24,11 +24,11 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-**P.4b3b** (frontend: Gold diff @15 column on the Champions tab). See `PLAN.md`. Owner still to check T.1, T.2, the Champions tab, P.4d4 and P.4d5 in the real app, and redeploy the backend (P.4d5, P.4b3a).
+No fixed step left: owner picks. Candidates in `PLAN.md`: **P.4c** (profile extras, one line each), **M.9** (only if draft stats still feel slow). **P3.4** conflicts with the owner decisions below (no rank-tier groups, no duo detection): do not start it. Owner still to redeploy the backend (P.4d5, P.4b3) and check T.1, T.2, the Champions tab (incl. Gold @15), P.4d4 and P.4d5 in the real app.
 
 ## Files to Read Next
-1. `PLAN.md`, only the P.4b3 block.
-2. `apps/desktop/src/lib/championTable.ts` (+ its test), `apps/desktop/src/app/ChampionsTab.tsx`.
+1. `PLAN.md`, only the line of the step the owner picks.
+2. Whatever files that line names (grep first).
 
 ## Do Not Touch
 - Lockfiles, `node_modules`, `dist`, `target`, `apps/desktop/src-tauri/gen/`, `apps/desktop/src-tauri/icons/`, `test-results`, `playwright-report`, `*.db`.
