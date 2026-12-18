@@ -1,6 +1,7 @@
 # STATUS
 
 ## Current State
+- **U.4b DONE (Dec 18; typecheck + all 518 api tests, NOT run on the VPS, UI not seen):** the profile someone is viewing syncs at NORMAL priority (`history.start(puuid, low = false)`; `ids` and `load` pass `low` to Riot, so it may use the full rate limit instead of the 50% background share), and holds the collector back: `Collector.hold()` (stacking, release-once) makes the workers take no new step until the sync ends (a Riot call already running finishes). A `low` start (for U.4c) keeps the low share and pauses nothing. The U.4a route test now expects `low: false`. Backend: needs a redeploy.
 - **U.4a DONE (Dec 18; typecheck + all 515 api tests, NOT run on the VPS, UI not seen):** `syncPlayerHistory` loads the NEWEST games first. New table `player_sync (puuid, complete)`: a run with something to load sets complete=0, sets 1 only when it ran to the end. Complete: only ids after the newest stored game are read. Not complete (first sync, or stopped): all season ids are read (1 call per 100) and stored ones skipped, so a gap is filled. Rows stored before the flag count as complete. `/matches` uses the stored rows only when complete (`storedHistoryCurrent(..., complete)`). Existing sync tests in `playerHistory.test.ts` were rewritten for the new order. Backend: needs a redeploy.
 - **U.3 / U.3b1 / U.3b2 DONE (Dec 18):** light read worker (`/matches` `rows` 173 ms); scan answers persisted in `kv` (`memo:`), served expired up to 6x TTL while one background run refreshes them; one-at-a-time boot warm-up. b1 verified on the VPS, b2 not yet (check in `docs/PERF.md`). Still slow, untouched: radar SQL 48 s cold (background now), `DELETE FROM kv` 1.1 to 1.7 s at boot, `/v1/champions` 2.7 s cold. U.3b3 skipped.
 - **e2e (Dec 18, owner CI after U.1 / U.2): 86 passed, 1 failed:** the U.2 column spec compared x exactly, but a scrollbar shifts the columns ~1 px; now compares within 5 px (`settings.spec.ts`, awaiting re-run). No app bug.
@@ -17,13 +18,13 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-**U.4a check (owner):** redeploy, open the profile of a player Apex has never seen (not your own): the Champions tab should fill with the NEWEST games within seconds and keep growing (`/history` `stored` rising, `sync.done` of `total`). Then **U.4b** (viewed profile syncs at normal priority, collector paused or throttled while it runs). Later: U.4c background sync of own / favourites, U.4d ranked first.
+**U.4a + U.4b check (owner):** redeploy, open the profile of a player Apex has never seen (not your own): the Champions tab should fill with the NEWEST games within seconds (first chunk = 10 games) and keep growing (`/history` `stored` rising, `sync.done` of `total`); `/v1/collector` should show the collector idle in `savedThisRun` while it syncs. Then **U.4c** (background sync of own account / favourites at app start and after each game, `low` via `history.start(puuid, true)`; one-line client call in `lib/api/index.ts`). Later: U.4d ranked first, U.4e skip Riot for matches already in `matches` / match cache, U.4f progress on the profile header.
 
 ## Files to Read Next
 1. `PLAN.md`, only the U.x line the owner names; `docs/PERF.md`.
 2. U.3b2 / U.3b3: `docs/PERF.md`, `cached()` and `ttlOf` in `app.ts` (grep first), `services/api/src/server.ts`, `store.ts` (boot migration, `DELETE FROM kv`, timeline pick; grep first).
-3. U.4b: `services/api/src/rateLimiter.ts`, `collector.ts` (grep first), `riot.ts` `matchIds` / `match` (the `low` flag), `playerHistory.ts`, `app.ts` `history` block.
-4. U.4c / U.4d: the same plus `apps/desktop/src/lib/api/index.ts`.
+3. U.4c: `services/api/src/playerHistory.ts` (`makeHistorySync.start`), `app.ts` `history` block (grep first), `apps/desktop/src/lib/api/index.ts`, where the app learns the own account and favourites.
+4. U.4d / U.4e: `playerHistory.ts` (`syncPlayerHistory`, `SyncDeps.ids`), `riot.ts` `matchIds` (`queue` param), `store.ts` matches lookup (grep first).
 
 ## Do Not Touch
 - Lockfiles, `node_modules`, `dist`, `target`, `apps/desktop/src-tauri/gen/`, `apps/desktop/src-tauri/icons/`, `test-results`, `playwright-report`, `*.db`.

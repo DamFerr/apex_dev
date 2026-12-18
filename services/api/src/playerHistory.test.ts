@@ -136,8 +136,17 @@ describe("makeHistorySync", () => {
   });
 });
 
+describe("makeHistorySync priority (U.4b)", () => {
+  it("a viewed profile runs at normal priority, a background start at low", async () => {
+    const seen: boolean[] = [];
+    const h = makeHistorySync(async (_p, _o, low) => { seen.push(low); });
+    h.start("a"); h.start("b", true);
+    expect(seen).toEqual([false, true]);
+  });
+});
+
 describe("GET /v1/players/:riotId/history", () => {
-  it("starts the sync, stores the season's games (low priority, from the season start) and reports progress", async () => {
+  it("starts the sync, stores the season's games (normal priority, from the season start) and reports progress", async () => {
     const riot = fakeRiot(), store = seededStore(), asked: { low?: boolean; since?: number }[] = [];
     const acct = await riot.account("Test", "EUW", "europe");
     riot.matchIds = async (_p, _r, start, c, _q, low, since) => { if (c === 100) asked.push({ low, since }); return start === 0 ? ["EUW1_1", "EUW1_2"] : []; };
@@ -148,6 +157,22 @@ describe("GET /v1/players/:riotId/history", () => {
     await new Promise((r) => setTimeout(r, 50));
     const again = (await app.inject({ method: "GET", url: "/v1/players/Test%23EUW/history" })).json();
     expect(again.stored).toBe(2); expect(again.sync).toMatchObject({ running: false, done: 2, total: 2 });
-    expect(asked[0].low).toBe(true); expect(asked[0].since).toBe(SEASON.startSec);
+    expect(asked[0].low).toBe(false); expect(asked[0].since).toBe(SEASON.startSec);
   });
 });
+
+describe("viewed profile holds the collector (U.4b)", () => {
+  it("holds the collector while the profile syncs and releases it when the sync ends", async () => {
+    const riot = fakeRiot(), store = seededStore(), collector = idleCollector(riot, store);
+    const acct = await riot.account("Test", "EUW", "europe");
+    let open!: () => void; const gate = new Promise<void>((r) => { open = r; });
+    riot.matchIds = async (_p, _r, start) => { await gate; return start === 0 ? ["EUW1_1"] : []; };
+    riot.match = async (id) => { const m = matchFixture(id); m.info.participants[0].puuid = acct.puuid; m.info.gameCreation = (SEASON.startSec + 86_400) * 1000; return m; };
+    const app = await buildApp({ riot, cache: memoryCache(), dd: fakeDD, store, collector, defaultPlatform: "euw1" });
+    await app.inject({ method: "GET", url: "/v1/players/Test%23EUW/history" });
+    expect(collector.held).toBe(true);
+    open(); await new Promise((r) => setTimeout(r, 50));
+    expect(collector.held).toBe(false);
+  });
+});
+

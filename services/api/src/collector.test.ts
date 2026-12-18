@@ -130,6 +130,20 @@ describe("Collector", () => {
   });
 });
 
+describe("Collector hold (U.4b)", () => {
+  it("takes no new step while held and goes on when every hold is released", async () => {
+    const { c, riot } = setup(); own(riot); let ladders = 0; const read = riot.ladder; riot.ladder = async (...a) => { ladders++; return read(...a); };
+    const a = c.hold(), b = c.hold();
+    expect(c.held).toBe(true);
+    c.start(); await new Promise((r) => setTimeout(r, 30));
+    expect(ladders).toBe(0);
+    a(); a(); expect(c.held).toBe(true);   // releasing twice counts once; b still holds
+    b(); expect(c.held).toBe(false);
+    await new Promise((r) => setTimeout(r, 30)); await c.halt();
+    expect(ladders).toBeGreaterThan(0);
+  });
+});
+
 describe("Collector order: latest patch first", () => {
   const crawlOf = (c: Collector) => (c as unknown as { crawlOne(): Promise<boolean> }).crawlOne.bind(c);
   it("reads every player's newest games before anyone's older ones, then stops at the end of the history", async () => {

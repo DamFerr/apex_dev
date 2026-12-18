@@ -76,15 +76,16 @@ export async function syncPlayerHistory(puuid: string, d: SyncDeps, onProgress: 
  * Runs `syncPlayerHistory` at most once at a time per player and remembers its progress (in memory; the stored rows are the real state). A finished sync rests
  * for `restMs` (60 s, 15 s after an error) before the next one may start, so a tab that asks again and again neither floods Riot nor resets the progress it shows.
  */
-export function makeHistorySync(run: (puuid: string, onProgress: (p: SyncProgress) => void) => Promise<unknown>, now: () => number = Date.now, restMs = 60_000, errorRestMs = 15_000) {
+export function makeHistorySync(run: (puuid: string, onProgress: (p: SyncProgress) => void, low: boolean) => Promise<unknown>, now: () => number = Date.now, restMs = 60_000, errorRestMs = 15_000) {
   const state = new Map<string, SyncProgress & { endedAt?: number }>();
   const get = (puuid: string) => state.get(puuid) ?? { running: false, done: 0, total: 0 };
   return {
-    start(puuid: string): void {
+    /** U.4b: `low` = background sync (nobody waits); the default is normal priority, for the profile someone is looking at. A sync that already runs keeps the priority it started with. */
+    start(puuid: string, low = false): void {
       const s = state.get(puuid);
       if (s?.running || (s?.endedAt !== undefined && now() - s.endedAt < (s.error ? errorRestMs : restMs))) return;
       state.set(puuid, { running: true, done: 0, total: 0 });
-      run(puuid, (p) => state.set(puuid, { ...p })).then(
+      run(puuid, (p) => state.set(puuid, { ...p }), low).then(
         () => state.set(puuid, { ...get(puuid), running: false, endedAt: now() }),
         (e: unknown) => state.set(puuid, { done: get(puuid).done, total: get(puuid).total, running: false, error: e instanceof Error ? e.message : String(e), endedAt: now() }));
     },

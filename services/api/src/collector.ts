@@ -48,6 +48,11 @@ export class Collector {
   stop() { this.stopping = true; this.restart = false; this.status.running = false; }
   async halt() { this.stop(); await Promise.all(this.loops); }
   private async nap(ms: number) { for (let t = 0; t < ms && !this.stopping; t += 250) await this.sleep(250); }
+  /** U.4b: how many profile syncs someone is waiting for right now. While it is above 0 the workers take no new step (a Riot call already running finishes), so the viewed profile gets the whole rate limit. */
+  private holds = 0;
+  get held() { return this.holds > 0; }
+  /** Pauses the workers until the returned function is called (call it exactly once; extra calls do nothing). Several holds stack. */
+  hold(): () => void { this.holds++; let released = false; return () => { if (!released) { released = true; this.holds--; } }; }
 
   /** Reads one ladder that has not been read for a week. Returns false when none is due. */
   private async seedOne(): Promise<boolean> {
@@ -157,6 +162,7 @@ export class Collector {
 
   private async run() {
     while (!this.stopping) {
+      if (this.holds > 0) { await this.nap(500); continue; }   // U.4b: a viewed profile is syncing
       try { if ((await this.step()) === "idle") await this.nap(30_000); }
       catch (e) {
         this.status.lastError = e instanceof Error ? e.message : String(e); this.status.lastErrorAt = this.now(); this.status.errorsThisRun++;

@@ -156,13 +156,19 @@ export async function buildApp(deps: Deps) {
     });
   }
   const matchOf = (id: string, region: string, onRiot?: (ms: number) => void) => cached<RiotMatch>(`match:${id}`, Infinity, async () => { const t = performance.now(); try { return await riot.match(id, region); } finally { onRiot?.(performance.now() - t); } }); // matches never change; onRiot (U.3) tells a route which matches had to come from Riot
-  /** P.4d1: stored per-player history, filled in the background at low priority (the profile's own requests keep their place in the Riot queue). */
-  const history = makeHistorySync((puuid, onProgress) => syncPlayerHistory(puuid, {
-    ids: async (start, count, sinceSec) => riot.matchIds(puuid, regionOf(await homePlatform(puuid)), start, count, undefined, true, sinceSec),
-    load: async (id) => cached<RiotMatch>(`match:${id}`, Infinity, async () => riot.match(id, regionOf(await homePlatform(puuid)), true)),
-    newest: () => store.newestPlayerGame(puuid), save: (rows) => { store.savePlayerGames(rows); }, seasonStartSec: SEASON.startSec,
-    complete: () => store.playerSyncComplete(puuid), setComplete: (flag) => store.setPlayerSyncComplete(puuid, flag), stored: () => new Set(store.playerGames(puuid, SEASON.startSec * 1000).map((r) => r.matchId)),
-  }, onProgress));
+  /**
+   * P.4d1: stored per-player history. U.4b: the profile someone is looking at syncs at NORMAL priority (they are waiting) and holds the collector back until it
+   * is done; a background sync (`low`, U.4c) keeps the low share and does not pause anything.
+   */
+  const history = makeHistorySync((puuid, onProgress, low) => {
+    const release = low ? () => {} : collector.hold();
+    return syncPlayerHistory(puuid, {
+      ids: async (start, count, sinceSec) => riot.matchIds(puuid, regionOf(await homePlatform(puuid)), start, count, undefined, low, sinceSec),
+      load: async (id) => cached<RiotMatch>(`match:${id}`, Infinity, async () => riot.match(id, regionOf(await homePlatform(puuid)), low)),
+      newest: () => store.newestPlayerGame(puuid), save: (rows) => { store.savePlayerGames(rows); }, seasonStartSec: SEASON.startSec,
+      complete: () => store.playerSyncComplete(puuid), setComplete: (flag) => store.setPlayerSyncComplete(puuid, flag), stored: () => new Set(store.playerGames(puuid, SEASON.startSec * 1000).map((r) => r.matchId)),
+    }, onProgress).finally(release);
+  });
 
   // M.5: log every handler that ran longer than 2 s (preHandler to send = the handler's own time, without the wait in the queue), so a freeze names its cause.
   const slowLog = deps.log ?? ((line: string) => console.warn(line)), handlerStart = new WeakMap<object, number>(), extraTiming = new WeakMap<object, string[]>();
