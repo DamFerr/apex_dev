@@ -70,7 +70,8 @@ export async function buildApp(deps: Deps) {
    * ladder page, or the ten rank lookups of one live game asked twice, cost Riot one request, not ten. Callers get their own parsed copy.
    */
   const inflight = new Map<string, Promise<string>>();
-  async function cached<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
+  /** `staleMs` (U.3b2): an expired copy younger than that is answered at once while ONE background run refreshes it (only the stats scans use it; Riot answers stay strict). */
+  async function cached<T>(key: string, ttl: number, fn: () => Promise<T>, staleMs = 0): Promise<T> {
     const hit = cache.get(key);
     if (hit && now() - hit.at < ttl) return JSON.parse(hit.value) as T;
     let run = inflight.get(key);
@@ -78,31 +79,41 @@ export async function buildApp(deps: Deps) {
       run = (async () => { const json = JSON.stringify(await fn()); cache.set(key, json, now()); return json; })().finally(() => inflight.delete(key));
       inflight.set(key, run);
     }
+    if (hit && now() - hit.at < staleMs) { run.catch(() => undefined); return JSON.parse(hit.value) as T; }
     return JSON.parse(await run) as T;
   }
+  /** U.3b2: how long an expired scan answer may still be served while it refreshes: six times its TTL (10 min to 1 h, 6 h to 36 h), at most 7 days. */
+  const staleOf = (ttl: number) => Math.min(ttl * 6, 7 * 24 * 60 * 60_000);
   /**
    * Cache for the endpoints that scan the whole participants table (patch history and patch trends). 10 minutes, like /v1/draft/data (the
    * collector adds games all the time, so a number is at most 10 minutes old). The key carries the kept patches, so a new patch (or the
    * removal of the oldest one) never serves an answer built for the old window.
    */
-  const cachedScan = <T,>(key: string, fn: () => Promise<T>, ttl = 10 * MIN) => cached<T>(`${key}|${store.recentPatches().join(",")}`, ttl, fn);
+  const cachedScan = <T,>(key: string, fn: () => Promise<T>, ttl = 10 * MIN) => cached<T>(`${key}|${store.recentPatches().join(",")}`, ttl, fn, staleOf(ttl));
   /** M.4: the same 10 minutes for the two synchronous reference averages (profile radar, recap), which each scan every game row. In memory only. */
   const memo = new Map<string, { at: number; value: unknown }>();
   /**
-   * U.3b1: the scan answers also live in the `kv` table (key `scan:...`), because the in-memory copy died with every restart or redeploy and the
+   * U.3b1: the scan answers also live in the `kv` table (key `memo:...`), because the in-memory copy died with every restart or redeploy and the
    * 6 h reference scans then ran cold (40 to 60 s on the 3.7 GB file). Maps (the patch totals) are stored as `{ $map: [[k, v], ...] }`.
    */
   const toJson = (v: unknown): string => JSON.stringify(v, (_k, x) => (x instanceof Map ? { $map: [...x] } : x));
   const fromJson = <T,>(s: string): T => JSON.parse(s, (_k, x) => (x && typeof x === "object" && Array.isArray((x as { $map?: unknown }).$map) ? new Map((x as { $map: [unknown, unknown][] }).$map) : x)) as T;
+  const refreshing = new Set<string>();
   const memoScan = <T,>(key: string, fn: () => Promise<T>, ttl = 10 * MIN): Promise<T> => {
-    const k = `${key}|${store.recentPatches().join(",")}`, hit = memo.get(k);
-    if (hit && now() - hit.at < ttl) return hit.value as Promise<T>;
-    const saved = cache.get(`scan:${k}`);
-    if (saved && now() - saved.at < ttl) {
-      try { const value = Promise.resolve(fromJson<T>(saved.value)); memo.set(k, { at: saved.at, value }); return value; } catch { /* unreadable copy: scan again */ }
+    const k = `${key}|${store.recentPatches().join(",")}`, t = now(), staleMs = staleOf(ttl), hit = memo.get(k);
+    if (hit && t - hit.at < ttl) return hit.value as Promise<T>;
+    let old = hit && t - hit.at < staleMs ? hit : undefined;   // expired, but still good enough to answer while a refresh runs (U.3b2)
+    const saved = cache.get(`memo:${k}`);
+    if (saved && (!old || saved.at > old.at) && t - saved.at < staleMs) {
+      try { const e = { at: saved.at, value: Promise.resolve(fromJson<T>(saved.value)) as Promise<unknown> }; if (t - saved.at < ttl) { memo.set(k, e); return e.value as Promise<T>; } old = e; } catch { /* unreadable copy: scan again */ }
     }
-    const value = fn(); memo.set(k, { at: now(), value });   // the promise is kept, so requests arriving meanwhile share it
-    value.then((v) => { try { cache.set(`scan:${k}`, toJson(v), now()); } catch { /* the copy is only a shortcut */ } }, () => memo.delete(k));
+    const start = () => { const value = fn(); value.then((v) => { try { cache.set(`memo:${k}`, toJson(v), now()); } catch { /* the copy is only a shortcut */ } }, () => undefined); return value; };
+    if (old) {
+      if (!refreshing.has(k)) { refreshing.add(k); start().then((v) => { memo.set(k, { at: now(), value: Promise.resolve(v) }); }, () => undefined).finally(() => refreshing.delete(k)); }
+      return old.value as Promise<T>;
+    }
+    const value = start(); memo.set(k, { at: now(), value });   // the promise is kept, so requests arriving meanwhile share it
+    value.catch(() => memo.delete(k));
     return value;
   };
   /** M.3b: radar and recap reference averages move very slowly but each scan blocks the whole server for seconds, so they live 6 hours (not 10 minutes). */
@@ -512,7 +523,7 @@ export async function buildApp(deps: Deps) {
   });
   app.get<{ Querystring: { patch?: string; region?: string; rank?: string } }>("/v1/draft/data", async (req) => {
     const f = filterOf(req.query);
-    return cached(`draft:${JSON.stringify(f)}`, ttlOf(f), async () => ({ ...(await read("draftStats", f)), patch: f.label }));
+    return cached(`draft:${JSON.stringify(f)}`, ttlOf(f), async () => ({ ...(await read("draftStats", f)), patch: f.label }), staleOf(ttlOf(f)));
   });
   /**
    * Today's Master+ cut-offs on one platform (RC.1, RC.4): LP of the last Challenger and Grandmaster seat of the pooled Master+ ladder, so the client can

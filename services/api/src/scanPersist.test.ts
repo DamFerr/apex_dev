@@ -25,3 +25,41 @@ describe("persisted scan cache (U.3b1)", () => {
     expect(radar.mock.calls.length).toBe(2);
   });
 });
+
+/** U.3b2: an expired scan answer is served at once and refreshed once in the background; a stats answer older than six times its TTL is awaited. */
+describe("stale while revalidate (U.3b2)", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 20));
+  it("serves the expired radar table immediately and refreshes it once", async () => {
+    const store = seededStore(), riot = fakeRiot(), cache = memoryCache(), clock = { t: Date.now() };
+    const radar = vi.spyOn(store, "radarTable");
+    const app = await buildApp({ riot, cache, dd: fakeDD, store, collector: idleCollector(riot, store), defaultPlatform: "euw1", now: () => clock.t });
+    const get = () => app.inject({ method: "GET", url: "/v1/radar-reference" });
+    await get();
+    expect(radar.mock.calls.length).toBe(1);
+    clock.t += 7 * 60 * 60_000;   // past the 6 h TTL, inside the stale window (36 h)
+    const [a, b] = await Promise.all([get(), get()]);
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    await flush();
+    expect(radar.mock.calls.length).toBe(2);   // ONE refresh for both requests
+    clock.t += 60_000;
+    await get();
+    expect(radar.mock.calls.length).toBe(2);   // fresh again
+    clock.t += 40 * 60 * 60_000;               // past the stale window: wait for a new scan
+    await get();
+    expect(radar.mock.calls.length).toBe(3);
+  });
+  it("answers /v1/draft/data from an expired copy and refreshes it in the background", async () => {
+    const store = seededStore(), riot = fakeRiot(), cache = memoryCache(), clock = { t: Date.now() };
+    const draft = vi.spyOn(store, "draftStats");
+    const app = await buildApp({ riot, cache, dd: fakeDD, store, collector: idleCollector(riot, store), defaultPlatform: "euw1", now: () => clock.t });
+    const first = await app.inject({ method: "GET", url: "/v1/draft/data" });
+    clock.t += 11 * 60_000;
+    const second = await app.inject({ method: "GET", url: "/v1/draft/data" });
+    expect(second.json()).toEqual(first.json());
+    await flush();
+    expect(draft.mock.calls.length).toBe(2);
+    clock.t += 2 * 60 * 60_000;   // older than 6 x 10 min: no stale answer
+    await app.inject({ method: "GET", url: "/v1/draft/data" });
+    expect(draft.mock.calls.length).toBe(3);
+  });
+});

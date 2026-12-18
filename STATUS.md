@@ -1,7 +1,8 @@
 # STATUS
 
 ## Current State
-- **U.3b1 DONE (Dec 18; typecheck + all 508 api tests, NOT run on the VPS):** cause of the 40 to 62 s scans: the boot warm-up fired ~11 heavy requests at once and `memoScan` (radar table, patch totals, averages) lived only in memory. `app.ts`: `memoScan` also stores its answer in `kv` (`scan:<key>`, Maps encoded), so a restart does not rescan; `server.ts`: warm-up runs one request at a time; new `scanPersist.test.ts`. `LOOP BLOCKED` and `/v1/draft/data` / `/v1/champions` cold cost are NOT changed. Backend: needs a redeploy.
+- **U.3b1 + U.3b2 DONE (Dec 18; typecheck + all 510 api tests, U.3b2 NOT run on the VPS):** b1 verified on the VPS (second boot: no radar / patch-trends / draft SLOW lines, no `LOOP BLOCKED`; first boot radar once 48.2 s). b2: `cached()` has an optional `staleMs`; `cachedScan`, `/v1/draft/data` and `memoScan` (which also stores answers in `kv` as `memo:<key>`) serve an expired answer up to 6x its TTL while ONE background run refreshes it; Riot-backed answers stay strict. Tests in `scanPersist.test.ts`. Boot warm-up is one request at a time. Backend: needs a redeploy.
+- **Still slow, untouched:** the radar SQL itself (48 s cold), `DELETE FROM kv` 1.1 to 1.7 s at boot (main thread), `/v1/champions` 2.7 s cold.
 - **U.3 DONE (Dec 18):** reserved light read worker; `/matches` after a restart `rows` 173.5 ms (was 5,493 ms). Numbers in `docs/PERF.md`.
 - **e2e (Dec 18, owner CI after U.1 / U.2): 86 passed, 1 failed:** the U.2 column spec compared x exactly, but a scrollbar shifts the columns ~1 px; now compares within 5 px (`settings.spec.ts`, awaiting re-run). No app bug.
 - **U.2 DONE (Dec 18; typecheck + desktop 257 tests, UI not seen):** Settings cards are explicit column stacks (1 / 2 / 3 columns at 1100 / 1700 px, static weights in `lib/settingsColumns.ts`), Advanced animates open inside its own column. New e2e in `settings.spec.ts`. Frontend only.
@@ -17,7 +18,7 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-**U.3b1 check (owner):** redeploy, then `docker compose restart api` twice and paste `docker compose logs api | grep -E "SLOW|LOOP"` (see `docs/PERF.md`, last section). Then **U.3b2** (stale-while-revalidate for `/v1/draft/data` and `/v1/champions`) and **U.3b3** (boot-time main-thread blocks), or **U.4** (Champions tab empty for other players) if the owner says so.
+**U.3b2 check (owner, optional, after a few hours):** `docker compose logs api | grep "SLOW handler"` shows no radar / draft / patch-trends line (see `docs/PERF.md`). Then **U.3b3** (the boot `DELETE FROM kv` and timeline picks off the main thread; low value now that `LOOP BLOCKED` is gone, so can be skipped) or **U.4** (Champions tab empty for other players; sub-steps U.4a to U.4d). Default if the owner says go: U.4.
 
 ## Files to Read Next
 1. `PLAN.md`, only the U.x line the owner names; `docs/PERF.md`.
