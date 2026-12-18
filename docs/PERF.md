@@ -26,4 +26,22 @@ So reading the stored rows is not the regression by itself (suspects c and d of 
 - cold page reads on the 3.7 GB file (`participants` is touched by the gold join);
 - Riot waits: history sync and collector share the `low` lane (50 calls / 2 min on a personal key for both).
 
-Next: owner pastes the `Server-Timing` values (cold and warm) for the four routes; the fix follows the numbers.
+## Measured on the VPS (U.3, Dec 18, owner's `curl.exe`, handler ms)
+| route | cold / after `docker compose restart api` | warm |
+| --- | --- | --- |
+| summoner `/v1/players/:id` | 77.4 / 2.5 | 0.2 |
+| `/history` | 10.6 / 8.9 | 11.9 to 16.3 |
+| `/champions` | 15.4 / 13.5 | 14.8 to 16.1 |
+| `/matches?limit=20` | 147.5 / **31,928.5** | 33.2 / 1,181.0 |
+
+Round trip Prague to the VPS adds about 100 ms. Reads are cheap; the one regression is `/matches` right after a restart (32 s, then 1.2 s).
+Two causes fit and the first run could not tell them apart: (1) the 20 `match:<id>` rows of the response cache (`kv`, read on the MAIN thread) are cold on the 3.7 GB file, which would also freeze other requests; (2) those matches are not in `kv` any more (pruned after 7 days, or the cache is empty) and 20 Riot calls wait in the limiter behind the collector.
+
+## `/matches` split (stored path only)
+`Server-Timing: handler;dur=A, rows;dur=B, summaries;dur=C, riot;dur=D;desc="N fetched"`:
+- `rows` = reading the stored season rows (worker thread). Big: read-worker queue or cold file.
+- `summaries` = loading the 20 matches (cache table on the main thread + Riot). `riot` = the slowest single Riot fetch, `N` = how many matches came from Riot.
+- `summaries` big and `N` = 0: the cache table read is slow (cause 1). `N` > 0 and `riot` big: Riot / limiter wait (cause 2).
+Also check on the VPS: `docker compose logs api | grep -E "SLOW|LOOP"` (a `LOOP BLOCKED` line right after the restart means cause 1).
+
+Next: redeploy, `docker compose restart api`, run `/matches?limit=20` twice with `curl.exe -s -D - -o NUL`, paste the `Server-Timing` line and any SLOW / LOOP lines; the fix follows.

@@ -134,7 +134,7 @@ export async function buildApp(deps: Deps) {
       throw new HttpError(404, "Could not find this player in any region");
     });
   }
-  const matchOf = (id: string, region: string) => cached<RiotMatch>(`match:${id}`, Infinity, () => riot.match(id, region)); // matches never change
+  const matchOf = (id: string, region: string, onRiot?: (ms: number) => void) => cached<RiotMatch>(`match:${id}`, Infinity, async () => { const t = performance.now(); try { return await riot.match(id, region); } finally { onRiot?.(performance.now() - t); } }); // matches never change; onRiot (U.3) tells a route which matches had to come from Riot
   /** P.4d1: stored per-player history, filled in the background at low priority (the profile's own requests keep their place in the Riot queue). */
   const history = makeHistorySync((puuid, onProgress) => syncPlayerHistory(puuid, {
     ids: async (start, count, sinceSec) => riot.matchIds(puuid, regionOf(await homePlatform(puuid)), start, count, undefined, true, sinceSec),
@@ -143,12 +143,12 @@ export async function buildApp(deps: Deps) {
   }, onProgress));
 
   // M.5: log every handler that ran longer than 2 s (preHandler to send = the handler's own time, without the wait in the queue), so a freeze names its cause.
-  const slowLog = deps.log ?? ((line: string) => console.warn(line)), handlerStart = new WeakMap<object, number>();
+  const slowLog = deps.log ?? ((line: string) => console.warn(line)), handlerStart = new WeakMap<object, number>(), extraTiming = new WeakMap<object, string[]>();
   app.addHook("preHandler", async (req) => { handlerStart.set(req, performance.now()); });
   // U.3: every answer carries `Server-Timing: handler;dur=<ms>` (the same handler time), so DevTools / `curl -i` show what each route costs on the real server (docs/PERF.md).
   app.addHook("onSend", async (req, reply, payload) => {
     const t = handlerStart.get(req), ms = t === undefined ? undefined : performance.now() - t;
-    if (ms !== undefined) reply.header("Server-Timing", `handler;dur=${ms.toFixed(1)}`);
+    if (ms !== undefined) reply.header("Server-Timing", [`handler;dur=${ms.toFixed(1)}`, ...(extraTiming.get(req) ?? [])].join(", "));   // extra parts: where a route spent it (U.3, /matches)
     const line = ms === undefined ? undefined : slowHandlerLine(req.method, req.url, ms, deps.slowLogMs); if (line) slowLog(line); return payload;
   });
   app.setErrorHandler((err, _req, reply) => {
@@ -208,14 +208,17 @@ export async function buildApp(deps: Deps) {
     if (role !== undefined && !(ROLE_IDS as readonly string[]).includes(role)) throw new HttpError(400, "Unknown role");
     const acct = await identity(req.params.riotId), region = regionOf(await homePlatform(acct.puuid));
     const cursor = Math.max(0, Number(req.query.cursor ?? 0) || 0), limit = Math.min(20, Math.max(1, Number(req.query.limit ?? 10) || 10));
-    const riotQueue = riotQueueOf(filter), summaries = async (ids: string[]) => (await Promise.all(ids.map(async (id) => { const m = await matchOf(id, region); return { m, s: toMatchSummary(m, acct.puuid) }; })));
+    let riotMs = 0, riotN = 0;   // U.3: matches of this request that had to come from Riot (the rest were read from the cache table)
+    const riotQueue = riotQueueOf(filter), summaries = async (ids: string[]) => (await Promise.all(ids.map(async (id) => { const m = await matchOf(id, region, (ms) => { riotN++; riotMs = Math.max(riotMs, ms); }); return { m, s: toMatchSummary(m, acct.puuid) }; })));
     // P.4d5: season games come from the stored rows (exact paging for every filter, no scan, no Riot id calls). Used when the store is current (see storedHistoryCurrent), and
     // always for the later pages of a scroll that started there. Otherwise the old Riot path below runs (the sync is started by the champions / history routes, which the profile calls on open).
-    const stored = await read("playerGames", acct.puuid, SEASON.startSec * 1000), inStore = cursor >= STORE_CURSOR;
+    const tRead = performance.now(), stored = await read("playerGames", acct.puuid, SEASON.startSec * 1000), inStore = cursor >= STORE_CURSOR, readMs = performance.now() - tRead;
     const newestRiotId = inStore ? undefined : await cached<string[]>(`ids:${acct.puuid}:all:0:1`, 2 * MIN, () => riot.matchIds(acct.puuid, region, 0, 1, undefined)).then((ids) => ids[0], () => undefined);
     if (inStore || storedHistoryCurrent(stored, newestRiotId, history.status(acct.puuid).running)) {
       const pg = pageStoredGames(stored, { queue: filter, champion, role }, inStore ? cursor - STORE_CURSOR : 0, limit);
-      return { items: (await summaries(pg.ids)).filter((x) => x.s).map((x) => x.s as MatchSummary), nextCursor: pg.nextCursor };
+      const tSum = performance.now(), items = (await summaries(pg.ids)).filter((x) => x.s).map((x) => x.s as MatchSummary);
+      extraTiming.set(req, [`rows;dur=${readMs.toFixed(1)}`, `summaries;dur=${(performance.now() - tSum).toFixed(1)}`, `riot;dur=${riotMs.toFixed(1)};desc="${riotN} fetched"`]);   // rows = stored-row read, summaries = cache table + Riot, riot = slowest Riot fetch
+      return { items, nextCursor: pg.nextCursor };
     }
     const byGame = !!champion || !!role;   // champion / role are checked on each loaded match, so they need the scan below
     if (!byGame && (filter === "all" || riotQueue !== undefined)) {
