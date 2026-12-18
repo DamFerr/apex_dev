@@ -118,9 +118,10 @@ test("opening Advanced does not move any card to another column", async ({ page 
   const before = await lefts();
   await page.getByRole("button", { name: "Advanced" }).click();
   await expect(page.getByLabel("Backend address")).toBeVisible();
-  const after = await lefts();
-  expect(after).toEqual(before);
+  // A scrollbar can appear once the page grows and re-centres the columns by a pixel or two; a card that changed column moves by hundreds.
+  const sameColumns = (a: (number | null)[]) => a.forEach((x, i) => expect(Math.abs((x ?? NaN) - (before[i] ?? NaN))).toBeLessThan(5));
+  sameColumns(await lefts());
   await page.getByRole("button", { name: "Hide advanced" }).click();
   await expect(page.getByLabel("Backend address")).toBeHidden();
-  expect(await lefts()).toEqual(before);
+  sameColumns(await lefts());
 });
