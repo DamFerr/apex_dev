@@ -51,6 +51,7 @@ function migrate(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS player_games (puuid TEXT NOT NULL, match_id TEXT NOT NULL, started_at INTEGER NOT NULL, queue INTEGER NOT NULL, champion TEXT NOT NULL, role TEXT, win INTEGER NOT NULL,
       kills INTEGER NOT NULL, deaths INTEGER NOT NULL, assists INTEGER NOT NULL, cs INTEGER NOT NULL, damage INTEGER NOT NULL, seconds INTEGER NOT NULL, kp_own INTEGER NOT NULL, kp_team INTEGER NOT NULL, PRIMARY KEY (puuid, match_id));
     CREATE INDEX IF NOT EXISTS pg_time ON player_games(puuid, started_at);
+    CREATE TABLE IF NOT EXISTS player_sync (puuid TEXT PRIMARY KEY, complete INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS ladder_runs (platform TEXT NOT NULL, tier TEXT NOT NULL, division TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (platform, tier, division));`);
   // Games stored with the game's internal version (16.22) get Riot's public patch number (26.22); see publicPatch. Safe to repeat.
   db.exec("UPDATE matches SET patch = (CAST(substr(patch, 1, instr(patch, '.') - 1) AS INTEGER) + 10) || substr(patch, instr(patch, '.')) WHERE patch GLOB '1[0-9].*'");
@@ -164,6 +165,12 @@ export function makeStore(db: DatabaseSync, opts: { readOnly?: boolean } = {}) {
     newestPlayerGame(puuid: string): number | null {
       return ((db.prepare("SELECT MAX(started_at) AS t FROM player_games WHERE puuid = ?").get(puuid) as { t: number | null }).t) ?? null;
     },
+    /** U.4a: true when the player's stored games have no gap below the newest one. Rows stored before the flag existed (synced oldest first) count as complete. */
+    playerSyncComplete(puuid: string): boolean {
+      const row = db.prepare("SELECT complete FROM player_sync WHERE puuid = ?").get(puuid) as { complete: number } | undefined;
+      return row ? row.complete === 1 : this.newestPlayerGame(puuid) !== null;
+    },
+    setPlayerSyncComplete(puuid: string, complete: boolean): void { db.prepare("INSERT OR REPLACE INTO player_sync (puuid, complete) VALUES (?, ?)").run(puuid, complete ? 1 : 0); },
     /** A player's stored games started at or after `since` (ms), newest first. A read: it goes through `read` (worker thread). */
     playerGames(puuid: string, since = 0): PlayerGame[] {
       const rows = db.prepare("SELECT match_id AS matchId, puuid, started_at AS startedAt, queue, champion, role, win, kills, deaths, assists, cs, damage, seconds, kp_own AS kpOwn, kp_team AS kpTeam FROM player_games WHERE puuid = ? AND started_at >= ? ORDER BY started_at DESC").all(puuid, since) as unknown as (Omit<PlayerGame, "win"> & { win: number })[];

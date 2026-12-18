@@ -39,18 +39,28 @@ export interface SyncDeps {
   save(rows: PlayerGame[]): void;
   /** Epoch seconds the first sync starts from (the season start). */
   seasonStartSec: number;
+  /** U.4a: true when every game from the season start up to `newest()` is stored (no gap below the newest stored game). Rows stored before this flag existed count as complete. */
+  complete(): boolean;
+  setComplete(flag: boolean): void;
+  /** Match ids already stored for this player (used to skip them while a gap is being filled). */
+  stored(): Set<string>;
 }
 const PAGE = 100, CHUNK = 10;
 
 /**
- * Brings one player's stored history up to date: reads ALL missing ids first (one cheap call per 100), then loads the matches OLDEST first and saves
- * every chunk, so the newest stored game is always a safe high-water mark: a sync that stops half way continues where it stopped, never skips games.
- * Calls `onProgress` after each chunk. Games already stored are not asked for again (the start time + 1 s excludes them).
+ * Brings one player's stored history up to date. U.4a: loads the NEWEST games first (the Champions tab and the match list fill with recent games within
+ * seconds) and saves every chunk. Because the newest stored game is then no longer a safe high-water mark, the stored rows carry a `complete` flag:
+ * - complete: only ids after the newest stored game are read (one cheap call when nothing is new);
+ * - not complete (a first sync, or one that stopped half way): ALL season ids are read (one cheap call per 100) and the stored ones are skipped, so a gap is filled.
+ * A run that has something to load marks the player not complete first and complete again only when it ran to the end, so a run that stops never hides games.
+ * Calls `onProgress` after each chunk.
  */
 export async function syncPlayerHistory(puuid: string, d: SyncDeps, onProgress: (p: SyncProgress) => void = () => {}): Promise<number> {
-  const newest = d.newest(), sinceSec = newest ? Math.floor(newest / 1000) + 1 : d.seasonStartSec, ids: string[] = [];
+  const newest = d.newest(), complete = newest !== null && d.complete(), sinceSec = complete ? Math.floor(newest / 1000) + 1 : d.seasonStartSec, ids: string[] = [];
   for (let start = 0; ; start += PAGE) { const page = await d.ids(start, PAGE, sinceSec); ids.push(...page); if (page.length < PAGE) break; }
-  const todo = ids.reverse(); let done = 0, added = 0;
+  const have = complete ? null : d.stored(), todo = have ? ids.filter((id) => !have.has(id)) : ids;
+  let done = 0, added = 0;
+  if (todo.length > 0) d.setComplete(false);
   onProgress({ running: todo.length > 0, done, total: todo.length });
   for (let i = 0; i < todo.length; i += CHUNK) {
     const matches = await Promise.all(todo.slice(i, i + CHUNK).map((id) => d.load(id)));
@@ -58,6 +68,7 @@ export async function syncPlayerHistory(puuid: string, d: SyncDeps, onProgress: 
     d.save(rows); added += rows.length; done += matches.length;
     onProgress({ running: done < todo.length, done, total: todo.length });
   }
+  d.setComplete(true);
   return added;
 }
 
@@ -96,8 +107,9 @@ export function pageStoredGames(rows: PlayerGame[], f: { queue: QueueFilter; cha
 }
 
 /**
- * The stored rows can answer a fresh history request only when nothing newer exists on Riot's side: no sync is running (the first sync loads oldest first, so the
- * newest games arrive last) and the newest Riot match id is stored. `newestRiotId` is undefined when Riot could not be asked: stored rows are then better than an error.
+ * The stored rows can answer a fresh history request only when nothing newer exists on Riot's side and nothing older is missing: no sync is running, the stored
+ * games are `complete` (U.4a: a newest-first sync that stopped leaves a gap below the stored games) and the newest Riot match id is stored. `newestRiotId` is
+ * undefined when Riot could not be asked: stored rows are then better than an error.
  */
-export const storedHistoryCurrent = (rows: PlayerGame[], newestRiotId: string | undefined, syncRunning: boolean): boolean =>
-  !syncRunning && rows.length > 0 && (newestRiotId === undefined || rows.some((r) => r.matchId === newestRiotId));
+export const storedHistoryCurrent = (rows: PlayerGame[], newestRiotId: string | undefined, syncRunning: boolean, complete = true): boolean =>
+  !syncRunning && complete && rows.length > 0 && (newestRiotId === undefined || rows.some((r) => r.matchId === newestRiotId));

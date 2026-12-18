@@ -1,9 +1,8 @@
 # STATUS
 
 ## Current State
-- **U.3b1 + U.3b2 DONE (Dec 18; typecheck + all 510 api tests, U.3b2 NOT run on the VPS):** b1 verified on the VPS (second boot: no radar / patch-trends / draft SLOW lines, no `LOOP BLOCKED`; first boot radar once 48.2 s). b2: `cached()` has an optional `staleMs`; `cachedScan`, `/v1/draft/data` and `memoScan` (which also stores answers in `kv` as `memo:<key>`) serve an expired answer up to 6x its TTL while ONE background run refreshes it; Riot-backed answers stay strict. Tests in `scanPersist.test.ts`. Boot warm-up is one request at a time. Backend: needs a redeploy.
-- **Still slow, untouched:** the radar SQL itself (48 s cold), `DELETE FROM kv` 1.1 to 1.7 s at boot (main thread), `/v1/champions` 2.7 s cold.
-- **U.3 DONE (Dec 18):** reserved light read worker; `/matches` after a restart `rows` 173.5 ms (was 5,493 ms). Numbers in `docs/PERF.md`.
+- **U.4a DONE (Dec 18; typecheck + all 515 api tests, NOT run on the VPS, UI not seen):** `syncPlayerHistory` loads the NEWEST games first. New table `player_sync (puuid, complete)`: a run with something to load sets complete=0, sets 1 only when it ran to the end. Complete: only ids after the newest stored game are read. Not complete (first sync, or stopped): all season ids are read (1 call per 100) and stored ones skipped, so a gap is filled. Rows stored before the flag count as complete. `/matches` uses the stored rows only when complete (`storedHistoryCurrent(..., complete)`). Existing sync tests in `playerHistory.test.ts` were rewritten for the new order. Backend: needs a redeploy.
+- **U.3 / U.3b1 / U.3b2 DONE (Dec 18):** light read worker (`/matches` `rows` 173 ms); scan answers persisted in `kv` (`memo:`), served expired up to 6x TTL while one background run refreshes them; one-at-a-time boot warm-up. b1 verified on the VPS, b2 not yet (check in `docs/PERF.md`). Still slow, untouched: radar SQL 48 s cold (background now), `DELETE FROM kv` 1.1 to 1.7 s at boot, `/v1/champions` 2.7 s cold. U.3b3 skipped.
 - **e2e (Dec 18, owner CI after U.1 / U.2): 86 passed, 1 failed:** the U.2 column spec compared x exactly, but a scrollbar shifts the columns ~1 px; now compares within 5 px (`settings.spec.ts`, awaiting re-run). No app bug.
 - **U.2 DONE (Dec 18; typecheck + desktop 257 tests, UI not seen):** Settings cards are explicit column stacks (1 / 2 / 3 columns at 1100 / 1700 px, static weights in `lib/settingsColumns.ts`), Advanced animates open inside its own column. New e2e in `settings.spec.ts`. Frontend only.
 - **U.1 DONE (Dec 18; specs only, e2e NOT run here):** stale e2e specs fixed ("20 games loaded", Champions chips / sort / Hide low data, Gold @15, Settings > Draft). Owner CI before U.1: 77 passed, 6 failed (those specs); awaiting re-run.
@@ -18,12 +17,13 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-**U.3b2 check (owner, optional, after a few hours):** `docker compose logs api | grep "SLOW handler"` shows no radar / draft / patch-trends line (see `docs/PERF.md`). Then **U.3b3** (the boot `DELETE FROM kv` and timeline picks off the main thread; low value now that `LOOP BLOCKED` is gone, so can be skipped) or **U.4** (Champions tab empty for other players; sub-steps U.4a to U.4d). Default if the owner says go: U.4.
+**U.4a check (owner):** redeploy, open the profile of a player Apex has never seen (not your own): the Champions tab should fill with the NEWEST games within seconds and keep growing (`/history` `stored` rising, `sync.done` of `total`). Then **U.4b** (viewed profile syncs at normal priority, collector paused or throttled while it runs). Later: U.4c background sync of own / favourites, U.4d ranked first.
 
 ## Files to Read Next
 1. `PLAN.md`, only the U.x line the owner names; `docs/PERF.md`.
 2. U.3b2 / U.3b3: `docs/PERF.md`, `cached()` and `ttlOf` in `app.ts` (grep first), `services/api/src/server.ts`, `store.ts` (boot migration, `DELETE FROM kv`, timeline pick; grep first).
-3. U.4: the same plus `apps/desktop/src/lib/api/index.ts`.
+3. U.4b: `services/api/src/rateLimiter.ts`, `collector.ts` (grep first), `riot.ts` `matchIds` / `match` (the `low` flag), `playerHistory.ts`, `app.ts` `history` block.
+4. U.4c / U.4d: the same plus `apps/desktop/src/lib/api/index.ts`.
 
 ## Do Not Touch
 - Lockfiles, `node_modules`, `dist`, `target`, `apps/desktop/src-tauri/gen/`, `apps/desktop/src-tauri/icons/`, `test-results`, `playwright-report`, `*.db`.

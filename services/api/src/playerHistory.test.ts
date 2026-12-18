@@ -1,7 +1,7 @@
 import { DatabaseSync } from "./sqlite";
 import { describe, expect, it } from "vitest";
 import { makeStore } from "./store";
-import { makeHistorySync, SEASON, syncPlayerHistory, toPlayerGame, type PlayerGame, type SyncDeps } from "./playerHistory";
+import { makeHistorySync, SEASON, storedHistoryCurrent, syncPlayerHistory, toPlayerGame, type PlayerGame, type SyncDeps } from "./playerHistory";
 import { matchFixture, fakeDD, fakeRiot, idleCollector, memoryCache, seededStore } from "./testkit";
 import { buildApp } from "./app";
 
@@ -32,42 +32,87 @@ describe("stored player games", () => {
 });
 
 describe("syncPlayerHistory", () => {
-  /** A fake Riot: 250 games, id N started at N seconds, newest first; honours `sinceSec`. */
-  const world = (stored: PlayerGame[] = []) => {
-    const all = Array.from({ length: 250 }, (_, i) => 250 - i), saved: PlayerGame[] = [...stored], asked: { start: number; sinceSec: number }[] = [], loaded: string[] = [];
+  /** A fake Riot: 250 games, id N started at N seconds, newest first; honours `sinceSec`. `flag` is the stored "complete" flag (null = no flag, like a legacy player). */
+  const world = (stored: PlayerGame[] = [], flag: boolean | null = null) => {
+    const all = Array.from({ length: 250 }, (_, i) => 250 - i), saved: PlayerGame[] = [...stored], asked: { start: number; sinceSec: number }[] = [], loaded: string[] = [], state = { flag };
     const deps: SyncDeps = {
       ids: async (start, count, sinceSec) => { asked.push({ start, sinceSec }); return all.filter((n) => n >= sinceSec).slice(start, start + count).map(String); },
       load: async (id) => { loaded.push(id); const m = matchFixture(id); m.info.participants[0].puuid = ME; m.info.gameCreation = Number(id) * 1000; return m; },
       newest: () => saved.reduce<number | null>((t, g) => (t === null || g.startedAt > t ? g.startedAt : t), null),
       save: (rows) => { saved.push(...rows); }, seasonStartSec: 1,
+      complete: () => state.flag ?? saved.length > 0, setComplete: (f) => { state.flag = f; }, stored: () => new Set(saved.map((g) => g.matchId)),
     };
-    return { deps, saved, asked, loaded };
+    return { deps, saved, asked, loaded, state };
   };
 
-  it("first run reads every id of the season, loads oldest first and saves all games", async () => {
+  it("first run reads every id of the season, loads NEWEST first and ends complete", async () => {
     const w = world(), seen: number[] = [];
     expect(await syncPlayerHistory(ME, w.deps, (p) => seen.push(p.done))).toBe(250);
     expect(w.saved).toHaveLength(250);
-    expect(w.loaded[0]).toBe("1"); expect(w.loaded.at(-1)).toBe("250");
+    expect(w.loaded[0]).toBe("250"); expect(w.loaded.at(-1)).toBe("1");
     expect(w.asked.map((a) => a.start)).toEqual([0, 100, 200]);
-    expect(seen.at(-1)).toBe(250);
+    expect(seen.at(-1)).toBe(250); expect(w.state.flag).toBe(true);
   });
 
-  it("a later run only asks for games after the newest stored one", async () => {
-    const w = world(Array.from({ length: 240 }, (_, i) => game(String(i + 1), (i + 1) * 1000)));
-    expect(await syncPlayerHistory(ME, w.deps)).toBe(10);
-    expect(w.asked).toEqual([{ start: 0, sinceSec: 241 }]);
-    expect(w.loaded).toHaveLength(10);
-  });
-
-  it("an interrupted run never skips older games on the next run", async () => {
+  it("the first chunk is the newest games, and a run that stops leaves the player not complete", async () => {
     const w = world(); let calls = 0; const load = w.deps.load;
     w.deps.load = async (id) => { if (++calls > 30) throw new Error("Riot down"); return load(id); };
     await expect(syncPlayerHistory(ME, w.deps)).rejects.toThrow("Riot down");
-    expect(w.saved).toHaveLength(30);   // chunks of 10 were saved, oldest games first
+    expect(w.saved).toHaveLength(30);
+    expect(Math.min(...w.saved.map((g) => g.startedAt))).toBe(221_000);   // games 250 down to 221, the newest ones
+    expect(w.state.flag).toBe(false);
+  });
+
+  it("an interrupted run fills the gap on the next run: reads every id again, skips stored games, never skips older ones", async () => {
+    const w = world(); let calls = 0; const load = w.deps.load;
+    w.deps.load = async (id) => { if (++calls > 30) throw new Error("Riot down"); return load(id); };
+    await expect(syncPlayerHistory(ME, w.deps)).rejects.toThrow("Riot down");
+    w.deps.load = load; w.loaded.length = 0; w.asked.length = 0;
+    expect(await syncPlayerHistory(ME, w.deps)).toBe(220);
+    expect(w.asked[0].sinceSec).toBe(1);                      // whole season again, the stored ones are skipped
+    expect(w.loaded).toHaveLength(220); expect(new Set(w.saved.map((g) => g.matchId)).size).toBe(250);
+    expect(w.state.flag).toBe(true);
+  });
+
+  it("a complete player only asks for games after the newest stored one (newest first), and one new game costs one id call", async () => {
+    const w = world(Array.from({ length: 240 }, (_, i) => game(String(i + 1), (i + 1) * 1000)), true);
+    expect(await syncPlayerHistory(ME, w.deps)).toBe(10);
+    expect(w.asked).toEqual([{ start: 0, sinceSec: 241 }]);
+    expect(w.loaded[0]).toBe("250"); expect(w.loaded).toHaveLength(10);
+    expect(w.state.flag).toBe(true);
+  });
+
+  it("a player stored before the flag existed (no flag, rows present) counts as complete", async () => {
+    const w = world(Array.from({ length: 249 }, (_, i) => game(String(i + 1), (i + 1) * 1000)), null);
+    expect(await syncPlayerHistory(ME, w.deps)).toBe(1);
+    expect(w.asked).toEqual([{ start: 0, sinceSec: 250 }]);
+  });
+
+  it("a new game that arrives while the run is interrupted is not lost behind a newer stored game", async () => {
+    const w = world(Array.from({ length: 230 }, (_, i) => game(String(i + 1), (i + 1) * 1000)), true);   // 20 new games: 231..250
+    let calls = 0; const load = w.deps.load;
+    w.deps.load = async (id) => { if (++calls > 10) throw new Error("Riot down"); return load(id); };
+    await expect(syncPlayerHistory(ME, w.deps)).rejects.toThrow("Riot down");   // 250..241 stored, 231..240 missing, newest is now 250
     w.deps.load = load;
     await syncPlayerHistory(ME, w.deps);
     expect(new Set(w.saved.map((g) => g.matchId)).size).toBe(250);
+  });
+});
+
+describe("stored player history flag (U.4a)", () => {
+  it("no rows: not complete; legacy rows without a flag: complete; the flag wins once set", () => {
+    const s = makeStore(new DatabaseSync(":memory:"));
+    expect(s.playerSyncComplete(ME)).toBe(false);
+    s.savePlayerGames([game("A", 1000)]);
+    expect(s.playerSyncComplete(ME)).toBe(true);
+    s.setPlayerSyncComplete(ME, false); expect(s.playerSyncComplete(ME)).toBe(false);
+    s.setPlayerSyncComplete(ME, true); expect(s.playerSyncComplete(ME)).toBe(true);
+  });
+  it("stored rows answer a history request only when complete", () => {
+    const rows = [game("A", 1000)];
+    expect(storedHistoryCurrent(rows, "A", false, true)).toBe(true);
+    expect(storedHistoryCurrent(rows, "A", false, false)).toBe(false);
+    expect(storedHistoryCurrent(rows, "A", true, true)).toBe(false);
   });
 });
 

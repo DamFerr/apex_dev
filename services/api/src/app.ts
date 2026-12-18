@@ -161,6 +161,7 @@ export async function buildApp(deps: Deps) {
     ids: async (start, count, sinceSec) => riot.matchIds(puuid, regionOf(await homePlatform(puuid)), start, count, undefined, true, sinceSec),
     load: async (id) => cached<RiotMatch>(`match:${id}`, Infinity, async () => riot.match(id, regionOf(await homePlatform(puuid)), true)),
     newest: () => store.newestPlayerGame(puuid), save: (rows) => { store.savePlayerGames(rows); }, seasonStartSec: SEASON.startSec,
+    complete: () => store.playerSyncComplete(puuid), setComplete: (flag) => store.setPlayerSyncComplete(puuid, flag), stored: () => new Set(store.playerGames(puuid, SEASON.startSec * 1000).map((r) => r.matchId)),
   }, onProgress));
 
   // M.5: log every handler that ran longer than 2 s (preHandler to send = the handler's own time, without the wait in the queue), so a freeze names its cause.
@@ -235,7 +236,7 @@ export async function buildApp(deps: Deps) {
     // always for the later pages of a scroll that started there. Otherwise the old Riot path below runs (the sync is started by the champions / history routes, which the profile calls on open).
     const tRead = performance.now(), stored = await read("playerGames", acct.puuid, SEASON.startSec * 1000), inStore = cursor >= STORE_CURSOR, readMs = performance.now() - tRead;
     const newestRiotId = inStore ? undefined : await cached<string[]>(`ids:${acct.puuid}:all:0:1`, 2 * MIN, () => riot.matchIds(acct.puuid, region, 0, 1, undefined)).then((ids) => ids[0], () => undefined);
-    if (inStore || storedHistoryCurrent(stored, newestRiotId, history.status(acct.puuid).running)) {
+    if (inStore || storedHistoryCurrent(stored, newestRiotId, history.status(acct.puuid).running, store.playerSyncComplete(acct.puuid))) {
       const pg = pageStoredGames(stored, { queue: filter, champion, role }, inStore ? cursor - STORE_CURSOR : 0, limit);
       const tSum = performance.now(), items = (await summaries(pg.ids)).filter((x) => x.s).map((x) => x.s as MatchSummary);
       extraTiming.set(req, [`rows;dur=${readMs.toFixed(1)}`, `summaries;dur=${(performance.now() - tSum).toFixed(1)}`, `riot;dur=${riotMs.toFixed(1)};desc="${riotN} fetched"`]);   // rows = stored-row read, summaries = cache table + Riot, riot = slowest Riot fetch
