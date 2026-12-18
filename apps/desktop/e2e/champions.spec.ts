@@ -102,8 +102,22 @@ test("shows matchups and synergy with sample sizes and the difference from expec
   await expect(rows).toHaveCount(4);                                      // jungle, mid, bot and support teammates
   await expect(panel.locator("tbody")).not.toContainText("Ahri");
   await expect(panel.getByRole("button", { name: /Show all/ })).toHaveCount(0);   // 4 rows: nothing to expand
-  await panel.getByRole("button", { name: "Most played" }).click();
-  await expect(panel.getByRole("button", { name: "Most played" })).toHaveAttribute("aria-pressed", "true");
+  // R.1: no preset chips any more; every header sorts, the second click on the same one flips the order
+  await expect(panel.getByRole("button", { name: "Most played" })).toHaveCount(0);
+  const gamesTh = panel.getByRole("columnheader", { name: "Games" });
+  await gamesTh.getByRole("button").click();
+  const first = await gamesTh.getAttribute("aria-sort");
+  expect(first === "ascending" || first === "descending").toBe(true);
+  await gamesTh.getByRole("button").click();
+  await expect(gamesTh).toHaveAttribute("aria-sort", first === "ascending" ? "descending" : "ascending");
+  // "Hide low data" (under 50 games) is a toggle chip; the 4 synergy rows are all thin in the fixture or not: it must stay consistent either way
+  const hideLow = panel.getByRole("button", { name: "Hide low data" });
+  await expect(hideLow).toHaveAttribute("aria-pressed", "false");
+  await hideLow.click();
+  await expect(hideLow).toHaveAttribute("aria-pressed", "true");
+  await hideLow.click();
+  await expect(hideLow).toHaveAttribute("aria-pressed", "false");
+  await expect(rows).toHaveCount(4);                                      // switched off again: every row is back
 });
 
 test("a champion without enough pairings says so instead of showing an empty table", async ({ page }) => {

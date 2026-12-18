@@ -96,3 +96,16 @@ test("refresh my rank after each game: on by default, can be switched off and st
   await sw.click(); await expect(sw).toHaveAttribute("aria-checked", "false");
   await page.reload(); await expect(page.getByRole("region", { name: "Data" }).getByRole("switch", { name: "Refresh my rank after each game" })).toHaveAttribute("aria-checked", "false");
 });
+
+// T.2: the Draft checkboxes live in Settings > Draft; the Draft page only keeps the gear that leads there.
+test("Settings has a Draft card with the draft options, saved across reloads", async ({ page }) => {
+  await page.goto("/#/settings?section=draft");
+  const card = page.locator("#settings-draft");
+  await expect(card).toBeVisible();
+  for (const name of ["My champion pool", "Only pickable", "Ignore win rates", "Hovered champions", "Set spells", "Item sets", "Auto-import"]) await expect(card.getByRole("switch", { name })).toBeVisible();
+  await expect(card.getByRole("switch", { name: "My champion pool" })).toBeChecked();                 // defaults: on ...
+  await expect(card.getByRole("switch", { name: "Ignore win rates" })).not.toBeChecked();             // ... except win-rate ignoring and hovers
+  await card.getByRole("switch", { name: "Only pickable" }).click();
+  await page.reload();
+  await expect(page.locator("#settings-draft").getByRole("switch", { name: "Only pickable" })).not.toBeChecked();   // remembered
+});

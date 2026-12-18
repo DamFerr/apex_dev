@@ -41,14 +41,14 @@ test("role icons: tier list chips keep their names, match rows get a named role 
   await page.goto("/#/tierlist");
   await expect(page.getByRole("button", { name: "Support" })).toBeVisible();
   await page.goto("/#/profile");
-  await expect(page.getByText("10 games loaded")).toBeVisible();
+  await expect(page.getByText("20 games loaded")).toBeVisible();
   await expect(page.locator("li button[aria-expanded]").first().getByRole("img", { name: /^(Top|Jungle|Mid|ADC|Support)$/ })).toBeVisible();
 });
 
 test("an expanded match shows every player's spells, runes and items as named icons", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/#/profile");
-  await expect(page.getByText("10 games loaded")).toBeVisible();
+  await expect(page.getByText("20 games loaded")).toBeVisible();
   await page.locator("li button[aria-expanded]").first().click();
   // only the scoreboard tables: every history row also has its own loadout icons
   const boards = page.locator("table").getByRole("group", { name: "Loadout" });
