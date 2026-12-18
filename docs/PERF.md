@@ -44,4 +44,6 @@ Two causes fit and the first run could not tell them apart: (1) the 20 `match:<i
 - `summaries` big and `N` = 0: the cache table read is slow (cause 1). `N` > 0 and `riot` big: Riot / limiter wait (cause 2).
 Also check on the VPS: `docker compose logs api | grep -E "SLOW|LOOP"` (a `LOOP BLOCKED` line right after the restart means cause 1).
 
-Next: redeploy, `docker compose restart api`, run `/matches?limit=20` twice with `curl.exe -s -D - -o NUL`, paste the `Server-Timing` line and any SLOW / LOOP lines; the fix follows.
+## U.3 finding (Dec 18, after the split above)
+Owner's VPS run after a restart: `handler 430.8 / 5531.4 ms`, `rows 337.5 / 5493.4 ms`, `summaries 28.5 / 36.4 ms`, `riot 0 fetched`. So Riot and the cache table are NOT the cause: the stored-rows read (`playerGames` on a worker) waited in the queue behind `/v1/champions` (SLOW handler 6.6 s: two scans of 3.5 s and 2.1 s) while both workers were busy. Fix: `reads.ts` has a reserved light lane (`LIGHT_READS` = `playerGames`, `playerGoldDiffs`, 1 worker); the heavy reads keep their 2 workers. Re-check: run `/matches?limit=20` while `/v1/champions` runs; `rows` should stay near 0 to 50 ms.
+The startup `LOOP BLOCKED 14 s` (migration `UPDATE matches SET platform`, timeline pick) is a main-thread block at boot only; not changed here.
