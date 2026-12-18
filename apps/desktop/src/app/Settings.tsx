@@ -14,9 +14,9 @@ import { useOverlayPreview } from "../lib/overlay";
 import { isTauri } from "../lib/tauri";
 
 const Card = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section aria-label={title} className="glass rounded-lg p-5 space-y-4"><h2 className="font-display text-lg font-semibold">{title}</h2>{children}</section>);
+  <section aria-label={title} className="glass rounded-lg p-5 space-y-4 break-inside-avoid mb-4"><h2 className="font-display text-lg font-semibold">{title}</h2>{children}</section>);
 const Row = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
-  <div className="flex items-center justify-between gap-6"><div><div className="text-sm">{label}</div>{hint && <div className="text-[11px] text-muted max-w-sm">{hint}</div>}</div>{children}</div>);
+  <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2"><div className="min-w-[10rem] flex-1"><div className="text-sm">{label}</div>{hint && <div className="text-[11px] text-muted max-w-sm">{hint}</div>}</div>{children}</div>);
 
 function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -100,9 +100,11 @@ function OverlayCard() {
 export function Settings() {
   const u = useUi(), themes: Theme[] = ["dark", "light", "colorblind"], connected = useDraft((s) => s.draft.connected);
   return (
-    <div className="space-y-4 max-w-2xl">
+    <div className="space-y-4">
       <div><h1 className="font-display text-3xl font-semibold tracking-tight">Settings</h1>
         <p className="text-sm text-muted mt-1">Changes save automatically on this device.</p></div>
+      {/* CSS columns: 1 column in the narrow compact panel, 2 from 1100 px, 3 from 1700 px. Cards flow down each column in DOM order, so the keyboard order is unchanged. */}
+      <div className="columns-1 min-[1100px]:columns-2 min-[1700px]:columns-3 gap-4">
       <Card title="Appearance">
         <Row label="Theme"><div className="flex gap-2">{themes.map((t) => <Chip key={t} active={u.theme === t} onClick={() => u.setTheme(t)}>{t === "colorblind" ? "Colorblind-safe" : t[0].toUpperCase() + t.slice(1)}</Chip>)}</div></Row>
         <Row label="Reduce motion" hint="Turns animations off. Also follows your system setting."><Toggle on={u.reduceMotion} onChange={u.setReduceMotion} label="Reduce motion" /></Row>
@@ -147,6 +149,7 @@ export function Settings() {
           <Button variant="ghost" onClick={() => { if (window.confirm("Reset all Apex settings and recent searches on this device?")) { localStorage.clear(); location.reload(); } }}>Reset local data</Button></Row>
         <p className="text-[11px] text-muted">Apex isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties.</p>
       </Card>
+      </div>
     </div>
   );
 }

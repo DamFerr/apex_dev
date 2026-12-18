@@ -1,6 +1,7 @@
 # STATUS
 
 ## Current State
+- **T.1 DONE (Dec 18; typecheck + desktop 247 tests, UI not seen, e2e not run):** Settings page is multi-column (`app/Settings.tsx`): section cards in CSS columns, 1 column under 1100 px (compact panel), 2 from 1100 px, 3 from 1700 px; cards never split (`break-inside-avoid`), DOM order = tab order (flows down each column). `Row` now wraps its control under the label in a narrow column. Frontend only, no redeploy.
 - **P.4d5 DONE (Dec 17; typecheck + api 497 tests, not run against real Riot):** `GET /v1/players/:riotId/matches` serves season games from the stored rows when the store is current (`storedHistoryCurrent` in `playerHistory.ts`: rows exist, no sync running, newest Riot id stored; costs one cached 1-id Riot call per 2 min). Exact paging for every filter (queue, champion, role, Arena), no scan, summaries from the match cache. Store cursors are `STORE_CURSOR` (1,000,000) + offset, so a scroll never switches source half way; otherwise the old Riot path runs unchanged (raw cursors). The route does NOT start the sync (an old "endless history" test mock would loop forever); the profile starts it via the champions route. Season rows only: after the last stored game the list ends (older games need the Riot path: backlog). `matches` still reads the whole season rows per page. Needs a backend redeploy (`docs/DEPLOY.md`).
 - **P.4d4 DONE, frontend part (Dec 17; typecheck + desktop 247 tests, UI not seen, e2e not run):** `lib/api/index.ts`: `summonerQuery` (`staleTime` 60 s, shared by `useSummoner`), `matchPagesQuery` (shared `infiniteQueryOptions`, pages of `MATCH_PAGE_SIZE` = 20 = backend max, was 10; `staleTime` 30 s), `prefetchProfile` (rank cards + first match page + season table, silent on failure). `Profile.tsx` uses them, prefetches on profile open, loads the next page 800 px early (was 200). `QueueFilterChips` has optional `onHover`: hovering / focusing a queue chip warms that queue's first page. Skeleton only on first load (unchanged). The store half is P.4d5 (below). Frontend only, no redeploy.
 - **P.4d3 DONE (Dec 17; typecheck + desktop 244 tests, UI not seen, e2e not run):** Champions tab = ranked season from stored games: no 50 / 100 chips, "Season 2026" + games count + sync progress line (`syncLine` in `championTable.ts`), polls every 3 s while `sync.running` (`useChampionStats(id, queue)`, shared `championStatsQuery`, `staleTime` 30 s), `prefetchChampionStats` on profile open (starts the sync early). `getChampionStats` sends `limit` only when given. Frontend only.
@@ -26,11 +27,11 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-**T.1** (multi-column Settings), then **T.2** (Draft options behind a gear icon into a Settings "Draft" section, saved in the app), then P.4b3 (gold diff @15). See `PLAN.md`. Owner still to check the Champions tab, P.4d4 and P.4d5 (after redeploy) in the real app.
+**T.2** (Draft options behind a gear icon into a Settings "Draft" section, saved in the app), then P.4b3 (gold diff @15). See `PLAN.md`. Owner still to check T.1, the Champions tab, P.4d4 and P.4d5 (after redeploy) in the real app.
 
 ## Files to Read Next
-1. `PLAN.md`, only the T.1 line.
-2. `apps/desktop/src/app/Settings.tsx` (grep first, read only the parts you need) and the layout / card components it uses.
+1. `PLAN.md`, only the T.2 line.
+2. `apps/desktop/src/app/Draft.tsx` (grep first for the checkmark options), `apps/desktop/src/app/Settings.tsx` (the `Card` / `Row` / `Toggle` helpers and the Champ select card), `apps/desktop/src/lib/store.ts` (grep the persisted `patch` keys).
 
 ## Do Not Touch
 - Lockfiles, `node_modules`, `dist`, `target`, `apps/desktop/src-tauri/gen/`, `apps/desktop/src-tauri/icons/`, `test-results`, `playwright-report`, `*.db`.
