@@ -145,7 +145,12 @@ export async function buildApp(deps: Deps) {
   // M.5: log every handler that ran longer than 2 s (preHandler to send = the handler's own time, without the wait in the queue), so a freeze names its cause.
   const slowLog = deps.log ?? ((line: string) => console.warn(line)), handlerStart = new WeakMap<object, number>();
   app.addHook("preHandler", async (req) => { handlerStart.set(req, performance.now()); });
-  app.addHook("onSend", async (req, _reply, payload) => { const t = handlerStart.get(req); const line = t === undefined ? undefined : slowHandlerLine(req.method, req.url, performance.now() - t, deps.slowLogMs); if (line) slowLog(line); return payload; });
+  // U.3: every answer carries `Server-Timing: handler;dur=<ms>` (the same handler time), so DevTools / `curl -i` show what each route costs on the real server (docs/PERF.md).
+  app.addHook("onSend", async (req, reply, payload) => {
+    const t = handlerStart.get(req), ms = t === undefined ? undefined : performance.now() - t;
+    if (ms !== undefined) reply.header("Server-Timing", `handler;dur=${ms.toFixed(1)}`);
+    const line = ms === undefined ? undefined : slowHandlerLine(req.method, req.url, ms, deps.slowLogMs); if (line) slowLog(line); return payload;
+  });
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message });
     console.error("Unexpected error:", err instanceof Error ? err.message : err);
