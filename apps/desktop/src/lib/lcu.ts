@@ -62,8 +62,10 @@ async function resumePick() {
   } catch { /* client busy or session not readable: the overlay simply stays hidden */ }
 }
 export const useDraft = create<DraftStore>((set, get) => ({
-  draft: initialDraft, imported: null, overlayPick: null, autoImport: true, spells: true, setSpells: (spells) => set({ spells }), items: true, setItems: (items) => set({ items }),
-  setAutoImport: (autoImport) => set({ autoImport }), clickActions: true, setClickActions: (clickActions) => set({ clickActions }),
+  draft: initialDraft, imported: null, overlayPick: null, // The four draft options are saved in the UI store (Settings > Draft): start from the saved value, write every change back.
+  autoImport: useUi.getState().draftAutoImport, spells: useUi.getState().draftSpells, items: useUi.getState().draftItems, clickActions: useUi.getState().draftClickActions,
+  setSpells: (spells) => { useUi.getState().patch({ draftSpells: spells }); set({ spells }); }, setItems: (items) => { useUi.getState().patch({ draftItems: items }); set({ items }); },
+  setAutoImport: (autoImport) => { useUi.getState().patch({ draftAutoImport: autoImport }); set({ autoImport }); }, setClickActions: (clickActions) => { useUi.getState().patch({ draftClickActions: clickActions }); set({ clickActions }); },
   dispatch: (e) => {
     const prev = get().draft, next = reduce(prev, e), imp = shouldImport(prev, next, { autoImport: get().autoImport });
     set({ draft: next, overlayPick: nextPick(get().overlayPick, next), ...(next.active && !prev.active ? { imported: null } : {}) });

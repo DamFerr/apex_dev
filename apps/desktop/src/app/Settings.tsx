@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Button, Chip, spring } from "../components/ui";
 import { combo } from "../lib/hotkeys";
 import { useFilterOptions } from "../lib/api";
@@ -13,8 +14,8 @@ import { useDraft } from "../lib/lcu";
 import { useOverlayPreview } from "../lib/overlay";
 import { isTauri } from "../lib/tauri";
 
-const Card = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section aria-label={title} className="glass rounded-lg p-5 space-y-4 break-inside-avoid mb-4"><h2 className="font-display text-lg font-semibold">{title}</h2>{children}</section>);
+const Card = ({ title, id, children }: { title: string; id?: string; children: ReactNode }) => (
+  <section id={id} tabIndex={id ? -1 : undefined} aria-label={title} className="glass rounded-lg p-5 space-y-4 break-inside-avoid mb-4 focus:outline-none"><h2 className="font-display text-lg font-semibold">{title}</h2>{children}</section>);
 const Row = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
   <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2"><div className="min-w-[10rem] flex-1"><div className="text-sm">{label}</div>{hint && <div className="text-[11px] text-muted max-w-sm">{hint}</div>}</div>{children}</div>);
 
@@ -99,6 +100,16 @@ function OverlayCard() {
 
 export function Settings() {
   const u = useUi(), themes: Theme[] = ["dark", "light", "colorblind"], connected = useDraft((s) => s.draft.connected);
+  const autoImport = useDraft((s) => s.autoImport), setAutoImport = useDraft((s) => s.setAutoImport), spells = useDraft((s) => s.spells), setSpells = useDraft((s) => s.setSpells);
+  const items = useDraft((s) => s.items), setItems = useDraft((s) => s.setItems), clickActions = useDraft((s) => s.clickActions), setClickActions = useDraft((s) => s.setClickActions);
+  // The gear icon on the Draft page opens /settings?section=draft: bring that card into view and focus it (keyboard and screen readers land there).
+  const [params] = useSearchParams(), section = params.get("section");
+  useEffect(() => {
+    if (section !== "draft") return;
+    const el = document.getElementById("settings-draft");
+    el?.scrollIntoView({ block: "start", behavior: u.reduceMotion ? "auto" : "smooth" });
+    el?.focus({ preventScroll: true });
+  }, [section]);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="space-y-4">
       <div><h1 className="font-display text-3xl font-semibold tracking-tight">Settings</h1>
@@ -111,6 +122,16 @@ export function Settings() {
         <Row label="Auto compact in champ select" hint="Shrinks the window to a narrow panel when champ select starts, and restores it after."><Toggle on={u.autoCompact} onChange={(v) => u.patch({ autoCompact: v })} label="Auto compact" /></Row>
         <Row label="Open Draft when champ select starts" hint="Switches Apex to the Draft page the moment a draft begins. Only moves inside Apex."><Toggle on={u.autoOpenDraft} onChange={(v) => u.patch({ autoOpenDraft: v })} label="Open Draft automatically" /></Row>
         <Row label="Open setup when you lock in" hint="From the Draft page, opens the rune, spell and build setup of your locked champion. Never moves you off another page."><Toggle on={u.autoOpenSetup} onChange={(v) => u.patch({ autoOpenSetup: v })} label="Open setup automatically" /></Row>
+      </Card>
+      <Card id="settings-draft" title="Draft">
+        <Row label="My champion pool" hint="Favours champions you have mastery on and play in this role. Mastery counts more than recent games. Needs a detected account and a loaded pool; without them it is skipped."><Toggle on={u.draftPool} onChange={(v) => u.patch({ draftPool: v })} label="My champion pool" /></Row>
+        <Row label="Only pickable" hint="Hides champions you do not own (free rotation counts as owned), so every suggestion can be locked in. If the League client has not reported what you can pick yet, all champions are shown."><Toggle on={u.draftPickableOnly} onChange={(v) => u.patch({ draftPickableOnly: v })} label="Only pickable" /></Row>
+        <Row label="Ignore win rates" hint={`Ranks by matchups, synergies and team composition only, like DraftGap's option of the same name. Strong champions no longer win just for being strong. The percentages then mean "better than an even draft", not a real win chance.`}><Toggle on={u.ignoreStrength} onChange={(v) => u.patch({ ignoreStrength: v })} label="Ignore win rates" /></Row>
+        <Row label="Hovered champions" hint="Also counts the champions teammates and opponents are hovering, not only locked picks, in the win bar, composition and suggestions. A hover can change any second, so treat it as a preview. Your own hover is never counted."><Toggle on={u.useHovers} onChange={(v) => u.patch({ useHovers: v })} label="Hovered champions" /></Row>
+        <Row label="Set spells" hint="Also writes the summoner spells of the build when you import."><Toggle on={spells} onChange={setSpells} label="Set spells" /></Row>
+        <Row label="Item sets" hint="Also writes the item set of the build when you import."><Toggle on={items} onChange={setItems} label="Item sets" /></Row>
+        <Row label="Auto-import" hint="Imports the runes, spells and items as soon as you lock in."><Toggle on={autoImport} onChange={setAutoImport} label="Auto-import" /></Row>
+        {isTauri && <Row label="Client clicks" hint="Adds buttons to the suggestions that act on YOUR own turn: Hover your pick before and during the bans, Ban on your ban turn, Lock in on your pick turn (Ban and Lock in ask you to confirm). One click = one action, nothing happens automatically."><Toggle on={clickActions} onChange={setClickActions} label="Client clicks" /></Row>}
       </Card>
       <Card title="Champ select">
         <Row label="Flash key" hint="Which key your Flash is on in the game: D (left) or F (right). Only used when Apex sets your spells in champ select. On the champion page Flash is always shown on the left; a player's own games and the live game show their real order. Pairs without Flash are left as they are.">

@@ -18,19 +18,13 @@ import { BanSuggestions, Recommendations } from "./DraftPanels";
 import { DraftBoard, DraftInsights, useDraftData, useLockedPicks } from "./DraftContext";
 import { champId, runImport, useDraft } from "../lib/lcu";
 import { useNavigate } from "react-router-dom";
-import { Download, Hammer, Maximize2, Minimize2, Swords, Timer, Unplug } from "lucide-react";
-
-/** A small pill toggle (checkbox inside, so it stays a real, labelled checkbox for keyboard and screen readers). The explanation is the tooltip. */
-function Toggle({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
-  return <label title={hint} className={`h-8 px-2.5 rounded-full border border-line/10 inline-flex items-center gap-1.5 whitespace-nowrap text-xs focus-within:ring-2 focus-within:ring-accent/60 ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:bg-raised/40"}`}>
-    <input type="checkbox" checked={checked && !disabled} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="size-3.5 accent-[rgb(var(--accent))]" />{label}</label>;
-}
+import { Download, Hammer, Maximize2, Minimize2, Settings, Swords, Timer, Unplug } from "lucide-react";
 
 export function Draft() {
   const d = useDraftData(), { champsQ, champs, stats, data, source } = d, myId = useUi((s) => s.myRiotId);
   const poolSource = "your mastery and recent games";
-  const { draft, autoImport, setAutoImport, spells, setSpells, items, setItems, clickActions, setClickActions } = useDraft();
-  const compact = useUi((s) => s.compact), ignoreStrength = useUi((s) => s.ignoreStrength), patchUi = useUi((s) => s.patch), useHovers = useUi((s) => s.useHovers);
+  const { draft, clickActions } = useDraft();
+  const compact = useUi((s) => s.compact), ignoreStrength = useUi((s) => s.ignoreStrength), useHovers = useUi((s) => s.useHovers);
   const canClick = isTauri && clickActions && draft.connected;
   // Champ select first, then the live game of the same match. The tab follows the League client's phase; you can still click the other one.
   const gameOn = draft.gameflow === "GameStart" || isInGame(draft.gameflow);
@@ -38,12 +32,12 @@ export function Draft() {
   useEffect(() => { if (draft.gameflow === "ChampSelect") setTab("draft"); else if (gameOn) setTab("live"); }, [draft.gameflow, gameOn]);
   const me = draft.slots.find((x) => x.isLocal), myKey = me ? (me.locked ? me.championId : me.hoverId) : 0; // Import writes your real pick
   const nav = useNavigate(), lockedKey = me?.locked ? champId(me.championId) : undefined;
-  const [personalizeOn, setPersonalize] = useState(true), poolQ = usePool(myId);
+  const personalizeOn = useUi((s) => s.draftPool), poolQ = usePool(myId);   // the options live in Settings > Draft (gear icon)
   // The pool overlay needs your Riot ID and a loaded pool; say so on the toggle instead of silently doing nothing.
   const poolMissing = !myId ? "No account detected: sign in to the League client to use your champion pool." : poolQ.isError ? "Your champion pool could not be loaded (backend or Riot unreachable)." : poolQ.isLoading ? "Loading your champion pool…" : null;
   const personalize = personalizeOn && poolMissing === null;
   // Only champions you can actually pick (owned + free rotation), read from your own League client. Unknown (browser preview, not answered yet) = everyone is shown.
-  const [pickableOnly, setPickableOnly] = useState(true), pickable = usePickable();
+  const pickableOnly = useUi((s) => s.draftPickableOnly), pickable = usePickable();
   // Your pool (mastery plus recent games per role), keyed by numeric champion key ...
   const poolAll = useMemo<PoolChampion[] | null>(() => {
     if (!poolQ.data || !champs) return null;
@@ -96,14 +90,7 @@ export function Draft() {
     <div className="flex flex-wrap items-center gap-2 mb-5" role="group" aria-label="Draft options">
       {draft.active && lockedKey && <Button variant="ghost" title="Back to the build and rune setup of your locked champion" onClick={() => nav(`/draft/setup/${encodeURIComponent(lockedKey)}${me?.role ? `/${me.role}` : ""}`)}><Hammer size={14} aria-hidden />Open setup</Button>}
       {isTauri && <Button variant="ghost" disabled={!draft.connected || !myKey} title={'Writes the rune page, summoner spells and item set(s) the champion page shows (its best build), named "Apex: <champion>"'} onClick={() => void runImport(myKey, me?.role ?? null)}><Download size={14} aria-hidden />Import now</Button>}
-      <Toggle checked={personalize} onChange={setPersonalize} label="My champion pool" disabled={poolMissing !== null} hint={poolMissing ?? "Favours champions you have mastery on and play in this role. Mastery counts more than recent games."} />
-      <Toggle checked={pickableOnly} onChange={setPickableOnly} label="Only pickable" disabled={!pickable} hint={pickable ? "Hides champions you do not own (free rotation counts as owned), so every suggestion can be locked in." : "The League client has not reported which champions you can pick yet, so all champions are shown."} />
-      <Toggle checked={ignoreStrength} onChange={(v) => patchUi({ ignoreStrength: v })} label="Ignore win rates" hint={`Ranks by matchups, synergies and team composition only, like DraftGap's option of the same name. Strong champions no longer win just for being strong. The percentages then mean "better than an even draft", not a real win chance.`} />
-      <Toggle checked={useHovers} onChange={(v) => patchUi({ useHovers: v })} label="Hovered champions" hint="Also counts the champions teammates and opponents are hovering, not only locked picks, in the win bar, composition and suggestions. A hover can change any second, so treat it as a preview. Your own hover is never counted." />
-      <Toggle checked={spells} onChange={setSpells} label="Set spells" hint="Also writes the summoner spells of the build when you import." />
-      <Toggle checked={items} onChange={setItems} label="Item sets" hint="Also writes the item set of the build when you import." />
-      <Toggle checked={autoImport} onChange={setAutoImport} label="Auto-import" hint="Imports the runes, spells and items as soon as you lock in." />
-      {isTauri && <Toggle checked={clickActions} onChange={setClickActions} label="Client clicks" hint="Adds buttons to the suggestions that act on YOUR own turn: Hover your pick before and during the bans, Ban on your ban turn, Lock in on your pick turn (Ban and Lock in ask you to confirm). One click = one action, nothing happens automatically." />}
+      <Button variant="ghost" aria-label="Draft options" title="Draft options: champion pool, only pickable, win rates, hovers, import and client clicks" onClick={() => nav("/settings?section=draft")}><Settings size={14} aria-hidden />Options</Button>
     </div>
     {!draft.active ? <div className="glass rounded-lg py-16 flex flex-col items-center gap-3 text-sm text-muted"><Swords size={28} aria-hidden />Waiting for champ select…</div> : (
       // Board on top, the assistant panels full width underneath (more room, easier to read). Compact mode puts the panels first.

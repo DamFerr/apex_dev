@@ -76,7 +76,10 @@ test("the champion-pool checkbox changes the ban reasons", async ({ page, reques
   await play(request, "normal");
   const bans = page.getByRole("region", { name: "Ban suggestions" });
   await expect(bans).toBeVisible({ timeout: 15_000 });
+  // The option lives in Settings > Draft now (gear button on the Draft page).
+  await page.getByRole("button", { name: "Draft options" }).click();
   await page.getByLabel(/My champion pool/).uncheck();
+  await page.goBack();
   await expect(bans).toContainText("Strong in general");
 });
 
@@ -89,7 +92,9 @@ test("dodge returns to the waiting state", async ({ page, request }) => {
 
 test("auto-import is on by default, and in the browser it only reports that it cannot write", async ({ page, request }) => {
   await open(page, request);
+  await page.getByRole("button", { name: "Draft options" }).click();
   await expect(page.getByLabel(/Auto-import/)).toBeChecked();
+  await page.goBack();
   await play(request, "normal");
   await expect(page.getByText(/Import skipped for .* needs the desktop app/)).toBeVisible({ timeout: 45_000 });
 });

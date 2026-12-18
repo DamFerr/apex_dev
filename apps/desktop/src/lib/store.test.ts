@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanOverlayPositions, migrateUi, savedOverlayPlacement } from "./store";
+import { cleanOverlayPositions, migrateUi, savedOverlayPlacement, useUi } from "./store";
 
 describe("cleanOverlayPositions", () => {
   it("keeps good entries (rounded) and drops broken ones", () =>
@@ -34,4 +34,17 @@ describe("migrateUi", () => {
     expect(migrateUi({ backendUrl: "http://127.0.0.1:8787" }, 3)).toMatchObject({ backendUrl: "http://127.0.0.1:8787" });
   });
   it("keeps a valid saved spot", () => expect(migrateUi({ overlayPositions: { A: { x: 1, y: 2 } }, overlayMonitor: "A" }, 2)).toMatchObject({ overlayMonitor: "A" }));
+});
+
+describe("draft options (Settings > Draft)", () => {
+  const keys = ["draftPool", "draftPickableOnly", "ignoreStrength", "useHovers", "draftSpells", "draftItems", "draftAutoImport", "draftClickActions"] as const;
+  it("default to the old Draft page behaviour (everything on except win-rate ignoring and hovers)", () => {
+    const s = useUi.getState();
+    expect([s.draftPool, s.draftPickableOnly, s.draftSpells, s.draftItems, s.draftAutoImport, s.draftClickActions]).toEqual([true, true, true, true, true, true]);
+    expect([s.ignoreStrength, s.useHovers]).toEqual([false, false]);
+  });
+  it("an older store without them keeps the defaults (no migration needed)", () => {
+    const s = migrateUi({ myRiotId: "A#EUW" }, 3) as unknown as Record<string, unknown>;
+    for (const k of keys) expect(s[k]).toBeUndefined();   // missing keys are filled from the defaults when the store hydrates
+  });
 });
