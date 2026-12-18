@@ -1,7 +1,8 @@
 # STATUS
 
 ## Current State
-- **U.3 DONE (Dec 18, owner re-check on the VPS):** the reserved light read worker works: `/matches?limit=20` after a restart now `rows` 173.5 ms (was 5,493 ms), `riot` 0 fetched. NEW finding, not fixed: right after a restart the heavy scans are very slow (`/v1/radar-reference` 40.7 s, `/v1/patch-trends` 53.8 s, `/v1/draft/data` 62.4 s, one 52 s SQL over `participants`) and `LOOP BLOCKED` 11.6 / 14.2 / 3.1 s; numbers in `docs/PERF.md`. Assumption: the owner ran the `/matches` check while the Champions page was loading. Backend: needs a redeploy only if not yet done.
+- **U.3b1 DONE (Dec 18; typecheck + all 508 api tests, NOT run on the VPS):** cause of the 40 to 62 s scans: the boot warm-up fired ~11 heavy requests at once and `memoScan` (radar table, patch totals, averages) lived only in memory. `app.ts`: `memoScan` also stores its answer in `kv` (`scan:<key>`, Maps encoded), so a restart does not rescan; `server.ts`: warm-up runs one request at a time; new `scanPersist.test.ts`. `LOOP BLOCKED` and `/v1/draft/data` / `/v1/champions` cold cost are NOT changed. Backend: needs a redeploy.
+- **U.3 DONE (Dec 18):** reserved light read worker; `/matches` after a restart `rows` 173.5 ms (was 5,493 ms). Numbers in `docs/PERF.md`.
 - **e2e (Dec 18, owner CI after U.1 / U.2): 86 passed, 1 failed:** the U.2 column spec compared x exactly, but a scrollbar shifts the columns ~1 px; now compares within 5 px (`settings.spec.ts`, awaiting re-run). No app bug.
 - **U.2 DONE (Dec 18; typecheck + desktop 257 tests, UI not seen):** Settings cards are explicit column stacks (1 / 2 / 3 columns at 1100 / 1700 px, static weights in `lib/settingsColumns.ts`), Advanced animates open inside its own column. New e2e in `settings.spec.ts`. Frontend only.
 - **U.1 DONE (Dec 18; specs only, e2e NOT run here):** stale e2e specs fixed ("20 games loaded", Champions chips / sort / Hide low data, Gold @15, Settings > Draft). Owner CI before U.1: 77 passed, 6 failed (those specs); awaiting re-run.
@@ -16,11 +17,11 @@
 - Backlog: queue-agnostic filter, game-end popup switch, store `visionScore`, per-role pool, comfort picks.
 
 ## Next Step
-Owner picks one: **U.3b** (cold heavy scans 40 to 62 s after a restart: look at `memoScan` TTLs, warm-up at boot, an index or pre-aggregated table for the `participants` aggregates, and moving the `LOOP BLOCKED` work off the main thread; measure first) or **U.4** (Champions tab empty for other players; sub-steps U.4a to U.4d). Default if the owner just says go: U.4.
+**U.3b1 check (owner):** redeploy, then `docker compose restart api` twice and paste `docker compose logs api | grep -E "SLOW|LOOP"` (see `docs/PERF.md`, last section). Then **U.3b2** (stale-while-revalidate for `/v1/draft/data` and `/v1/champions`) and **U.3b3** (boot-time main-thread blocks), or **U.4** (Champions tab empty for other players) if the owner says so.
 
 ## Files to Read Next
 1. `PLAN.md`, only the U.x line the owner names; `docs/PERF.md`.
-2. U.3b: `docs/PERF.md`, `services/api/src/reads.ts`, `memoScan` and the `radar-reference` / `patch-trends` / `draft/data` routes in `app.ts` (grep first).
+2. U.3b2 / U.3b3: `docs/PERF.md`, `cached()` and `ttlOf` in `app.ts` (grep first), `services/api/src/server.ts`, `store.ts` (boot migration, `DELETE FROM kv`, timeline pick; grep first).
 3. U.4: the same plus `apps/desktop/src/lib/api/index.ts`.
 
 ## Do Not Touch

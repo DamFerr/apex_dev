@@ -51,3 +51,7 @@ The startup `LOOP BLOCKED 14 s` (migration `UPDATE matches SET platform`, timeli
 ## U.3 re-check after the light lane (Dec 18, VPS, after `docker compose restart api`)
 `/matches?limit=20`: `handler 268.9, rows 173.5, summaries 36.4, riot 0 fetched` (before: `rows` 5,493 ms). The lane fix works; one sample, 173 ms is above the 0 to 50 ms hope (cold file).
 Cold scans seen in `docker compose logs api` after the restart (NOT fixed): `/v1/radar-reference` 40.7 s (SQL 40.1 s), `/v1/patch-trends?role=*` 53.8 s, `/v1/draft/data` 62.4 s (SQL 52.1 s damage / role aggregate over `participants`), `bans` by patch 11.2 s; `LOOP BLOCKED` 11.6 s, 14.2 s, 3.1 s. Startup also has `DELETE FROM kv` 1.1 s and `tl_state IS NULL` picks of 1.0 to 1.5 s.
+
+## U.3b1 (Dec 18): what to look for after the redeploy
+Cause found in the code, not measured: the 40 to 62 s handlers are the boot warm-up (`server.ts` fired ~11 heavy requests at once; `radarTable`, patch totals and averages lived only in memory and were lost on every restart). Now: scans are also stored in `kv` (`scan:...`, same TTL), and the warm-up runs one request at a time.
+Check: `docker compose restart api` TWICE, then `docker compose logs api | grep -E "SLOW|LOOP"`. After the second restart `/v1/radar-reference` and `/v1/patch-trends` must NOT show up as SLOW (their copy is in `kv`; the first restart after this deploy still scans once). `/v1/draft/data` and `/v1/champions` can still be slow (U.3b2).

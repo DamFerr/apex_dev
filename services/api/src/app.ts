@@ -88,11 +88,21 @@ export async function buildApp(deps: Deps) {
   const cachedScan = <T,>(key: string, fn: () => Promise<T>, ttl = 10 * MIN) => cached<T>(`${key}|${store.recentPatches().join(",")}`, ttl, fn);
   /** M.4: the same 10 minutes for the two synchronous reference averages (profile radar, recap), which each scan every game row. In memory only. */
   const memo = new Map<string, { at: number; value: unknown }>();
+  /**
+   * U.3b1: the scan answers also live in the `kv` table (key `scan:...`), because the in-memory copy died with every restart or redeploy and the
+   * 6 h reference scans then ran cold (40 to 60 s on the 3.7 GB file). Maps (the patch totals) are stored as `{ $map: [[k, v], ...] }`.
+   */
+  const toJson = (v: unknown): string => JSON.stringify(v, (_k, x) => (x instanceof Map ? { $map: [...x] } : x));
+  const fromJson = <T,>(s: string): T => JSON.parse(s, (_k, x) => (x && typeof x === "object" && Array.isArray((x as { $map?: unknown }).$map) ? new Map((x as { $map: [unknown, unknown][] }).$map) : x)) as T;
   const memoScan = <T,>(key: string, fn: () => Promise<T>, ttl = 10 * MIN): Promise<T> => {
     const k = `${key}|${store.recentPatches().join(",")}`, hit = memo.get(k);
     if (hit && now() - hit.at < ttl) return hit.value as Promise<T>;
+    const saved = cache.get(`scan:${k}`);
+    if (saved && now() - saved.at < ttl) {
+      try { const value = Promise.resolve(fromJson<T>(saved.value)); memo.set(k, { at: saved.at, value }); return value; } catch { /* unreadable copy: scan again */ }
+    }
     const value = fn(); memo.set(k, { at: now(), value });   // the promise is kept, so requests arriving meanwhile share it
-    value.catch(() => memo.delete(k));
+    value.then((v) => { try { cache.set(`scan:${k}`, toJson(v), now()); } catch { /* the copy is only a shortcut */ } }, () => memo.delete(k));
     return value;
   };
   /** M.3b: radar and recap reference averages move very slowly but each scan blocks the whole server for seconds, so they live 6 hours (not 10 minutes). */

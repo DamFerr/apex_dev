@@ -39,9 +39,16 @@ const reads = workerReads(config.dbPath);
 const app = await buildApp({ read: reads.read, riot, cache, dd: ddLoader(), store, collector, defaultPlatform: config.platform, accessToken: config.accessToken, adminToken: config.adminToken, clientRatePerMin: config.clientRatePerMin, trustProxy: config.trustProxy, latestMinGames: LATEST_MIN_GAMES });
 await app.listen({ host: config.host, port: config.port }); // default 127.0.0.1 = this computer only; HOST=0.0.0.0 on a server
 // M.1 warm-up: the stats answers are cached for 10 minutes, so ask for the default views (latest patch AND all patches, the app uses both) right after start and again just after each expiry; the app then rarely hits a cold (slow) request.
-const warm = () => { for (const url of ["/v1/filters", "/v1/champions", "/v1/draft/data", "/v1/champions?patch=all", "/v1/draft/data?patch=all", "/v1/radar-reference", ...["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"].map((r) => `/v1/patch-trends?role=${r}`)]) void app.inject({ method: "GET", url, ...(config.accessToken ? { headers: { authorization: `Bearer ${config.accessToken}` } } : {}) }).catch(() => undefined); };
-watchEventLoop((line) => console.warn(line));   // M.5: say so in the log whenever the server was frozen for 3 s or more
-warm(); setInterval(warm, 10 * 60_000 + 5_000).unref();
+// U.3b1: ONE request at a time (it used to fire about 11 at once, which kept both heavy workers busy for a minute after every start and made user requests wait).
+const warmUrls = ["/v1/filters", "/v1/champions", "/v1/draft/data", "/v1/champions?patch=all", "/v1/draft/data?patch=all", "/v1/radar-reference", ...["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"].map((r) => `/v1/patch-trends?role=${r}`)];
+let warming = false;
+const warm = async () => {
+  if (warming) return;
+  warming = true;
+  try { for (const url of warmUrls) await app.inject({ method: "GET", url, ...(config.accessToken ? { headers: { authorization: `Bearer ${config.accessToken}` } } : {}) }).catch(() => undefined); }
+  finally { warming = false; }
+};
+void warm(); setInterval(() => void warm(), 10 * 60_000 + 5_000).unref();
 console.log(`Apex API running on http://${config.host}:${config.port}${config.accessToken ? " (access token required)" : ""}${config.adminToken ? " (admin token for collector start/stop)" : ""} (platform ${config.platform}, limits ${config.ratePerSecond}/s and ${config.ratePer2Min}/2min). The API key is not printed.`);
 if (config.autoCollect) { collector.start(); console.log(`Collector started: ${collector.cfg.platforms.length} regions x ${collector.cfg.tiers.length} ranks, ${collector.cfg.concurrency} workers. Pause it any time from Settings.`); }
 else console.log("Collector is disabled (COLLECT_DISABLED=1). Resume it from Settings.");
